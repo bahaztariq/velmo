@@ -61,14 +61,23 @@ def test_regression(project, houses):
     assert exp.metrics["test_r2"] > 0.8
 
 
-def test_image_cnn(project, stripes_zip):
+def test_image_cnn_and_predict_image(project, stripes_zip):
+    import base64
+    import zipfile
+
     ds = make_dataset(project, stripes_zip, "stripes")
     layers = [{"type": "conv2d", "params": {"filters": 8}}, {"type": "activation", "params": {"fn": "relu"}},
               {"type": "maxpool2d", "params": {"pool": 2}}, {"type": "global_avg_pool"}, {"type": "output"}]
-    exp = run(make_experiment(project, ds, "classification", "cnn", framework="keras", layers=layers, image={"size": 16, "channels": 3},
-                              training={"epochs": 15, "lr": 1e-2, "batch_size": 16, "patience": 0}))
+    exp_id = make_experiment(project, ds, "classification", "cnn", framework="keras", layers=layers, image={"size": 16, "channels": 3},
+                             training={"epochs": 15, "lr": 1e-2, "batch_size": 16, "patience": 0})
+    exp = run(exp_id)
     assert exp.status == RunStatus.completed, exp.error
     assert exp.metrics["test_accuracy"] >= 0.9
+    with zipfile.ZipFile(stripes_zip) as z:
+        name = next(n for n in z.namelist() if not n.endswith("/"))
+        raw = z.read(name)
+    out = worker.predict_image(artifact(exp_id, "keras").path, base64.b64encode(raw).decode())
+    assert out["predictions"][0] == name.split("/")[-2]
 
 
 def test_pause_and_resume(project, churn, monkeypatch):
