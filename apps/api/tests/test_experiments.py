@@ -174,3 +174,15 @@ async def test_pipeline_preview_uses_worker(client, project, dataset, monkeypatc
 async def test_notifications(client, user):
     assert (await client.get("/api/notifications")).json() == []
     assert (await client.post("/api/notifications/read-all")).status_code == 204
+
+
+async def test_eda_plot_endpoints(client, project, dataset):
+    base = f"/api/datasets/{dataset['id']}/eda"
+    for path, params in [("kde", {"column": "age", "by": "churn"}), ("violin", {"column": "usage", "by": "plan"}),
+                         ("ecdf", {"column": "age"}), ("strip", {"column": "age", "by": "plan"}),
+                         ("bar", {"x": "plan", "y": "usage", "hue": "churn"}), ("line", {"x": "age", "y": "usage"}),
+                         ("regression", {"x": "age", "y": "usage"}), ("joint", {"x": "age", "y": "usage"}),
+                         ("pair", {"columns": ["age", "usage"], "hue": "churn"}), ("cluster-correlation", {})]:
+        r = await client.get(f"{base}/{path}", params=params)
+        assert r.status_code == 200, (path, r.text)
+    assert (await client.get(f"{base}/pair", params={"columns": ["age", "plan"]})).status_code == 422
