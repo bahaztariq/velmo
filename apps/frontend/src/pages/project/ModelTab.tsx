@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Play, Search } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { Code2, Play, Search } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { CodeDialog } from '@/components/CodeDialog'
 import { columnsOf, DatasetSelect, useTabularDatasets } from '@/components/DatasetSelect'
 import { ParamInput } from '@/components/ParamInput'
 import { Button } from '@/components/ui/button'
@@ -72,27 +73,58 @@ function ClassicModel({ project }: { project: Project }) {
   const columns = columnsOf(ds)
   const algos = useMemo(() => Object.entries(catalog.data?.algorithms ?? {}).filter(([, a]) => a.task === task), [catalog.data, task])
   useEffect(() => { if (algos.length && !algos.some(([k]) => k === algorithm)) setAlgorithm(algos[0][0]) }, [algos, algorithm])
-  useEffect(() => { setParams({}); setSpace({}) }, [algorithm])
+  const pending = useRef<{ params?: Record<string, any>; space?: Record<string, Range> } | null>(null)
+  useEffect(() => { setParams(pending.current?.params ?? {}); setSpace(pending.current?.space ?? {}); pending.current = null }, [algorithm])
   useEffect(() => { if (columns.length && !columns.includes(target)) setTarget(columns.at(-1)!) }, [columns.join()]) // eslint-disable-line react-hooks/exhaustive-deps
   const spec = catalog.data?.algorithms[algorithm]
   const supervised = catalog.data?.supervised.includes(task) ?? true
 
+  const [showCode, setShowCode] = useState(false)
+  const config = () => ({
+    target: supervised ? target : undefined,
+    features: features.length ? features : undefined,
+    preprocessing: stripIds(steps),
+    params,
+    seed,
+    split: { test_size: testSize / 100, val_size: valSize / 100, stratify, method: splitMethod,
+      order_by: splitMethod === 'time' ? orderBy || columns[0] : undefined, group_by: splitMethod === 'group' ? groupBy || columns[0] : undefined },
+    cv: { folds, strategy: cvStrategy, repeats, metric: metric || undefined },
+    search: method === 'none' ? { method } : { method, n_trials: trials, space, metric: metric || undefined },
+  })
+  const body = () => ({ name: name || `${spec?.label ?? algorithm} on ${ds?.name ?? 'data'}`, task, algorithm, dataset_id: dsId, config: config() })
+  // Loads an edited setup back into the form. Unknown keys are ignored; missing ones keep their current value.
+  const applySetup = (c: any) => {
+    if (c.task) setTask(c.task)
+    const se = c.search ?? {}
+    if (c.algorithm && c.algorithm !== algorithm) {
+      pending.current = { params: c.params ?? {}, space: se.space ?? {} }  // applied once the new algorithm's form is in place
+      setAlgorithm(c.algorithm)
+    } else {
+      if (c.params) setParams(c.params)
+      if (se.space) setSpace(se.space)
+    }
+    if (c.target !== undefined) setTarget(c.target ?? '')
+    if (Array.isArray(c.features)) setFeatures(c.features)
+    if (Array.isArray(c.preprocessing)) setSteps(withIds(c.preprocessing))
+    if (c.seed !== undefined) setSeed(+c.seed)
+    const sp = c.split ?? {}
+    if (sp.test_size !== undefined) setTestSize(Math.round(sp.test_size * 100))
+    if (sp.val_size !== undefined) setValSize(Math.round(sp.val_size * 100))
+    if (sp.stratify !== undefined) setStratify(!!sp.stratify)
+    if (sp.method) setSplitMethod(sp.method)
+    if (sp.order_by) setOrderBy(sp.order_by)
+    if (sp.group_by) setGroupBy(sp.group_by)
+    const cv = c.cv ?? {}
+    if (cv.folds !== undefined) setFolds(+cv.folds)
+    if (cv.strategy) setCvStrategy(cv.strategy)
+    if (cv.repeats) setRepeats(+cv.repeats)
+    if (cv.metric !== undefined) setMetric(cv.metric ?? '')
+    if (se.method) setMethod(se.method)
+    if (se.n_trials) setTrials(+se.n_trials)
+  }
+
   const launch = useMutation({
-    mutationFn: () => api.createExperiment(project.id, {
-      name: name || `${spec?.label ?? algorithm} on ${ds?.name ?? 'data'}`,
-      task, algorithm, dataset_id: dsId,
-      config: {
-        target: supervised ? target : undefined,
-        features: features.length ? features : undefined,
-        preprocessing: stripIds(steps),
-        params,
-        seed,
-        split: { test_size: testSize / 100, val_size: valSize / 100, stratify, method: splitMethod,
-          order_by: splitMethod === 'time' ? orderBy || columns[0] : undefined, group_by: splitMethod === 'group' ? groupBy || columns[0] : undefined },
-        cv: { folds, strategy: cvStrategy, repeats, metric: metric || undefined },
-        search: method === 'none' ? { method } : { method, n_trials: trials, space, metric: metric || undefined },
-      },
-    }),
+    mutationFn: () => api.createExperiment(project.id, body()),
     onSuccess: (e) => nav(`/experiments/${e.id}`),
   })
 
@@ -230,10 +262,13 @@ function ClassicModel({ project }: { project: Project }) {
             <Field label="Run name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder={`${spec.label} on ${ds?.name ?? 'data'}`} /></Field>
             <ErrorText error={launch.error} />
             <Button variant="primary" className="w-full" disabled={launch.isPending || !dsId}><Play />{launch.isPending ? 'Starting…' : 'Start training'}</Button>
+            <Button type="button" className="w-full" disabled={!dsId} onClick={() => setShowCode(true)}><Code2 />View or edit as code</Button>
             <p className="text-[11px] text-faint">Runs on the classic ML worker. You can leave this page; progress is saved.</p>
           </div>
         </Panel>
       </div>
+      <CodeDialog open={showCode} onOpenChange={setShowCode} title={`${spec.label} as code`} load={() => api.setupCode(project.id, body())}
+        config={{ task, algorithm, ...config() }} onApply={applySetup} />
     </form>
   )
 }
