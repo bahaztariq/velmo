@@ -23,9 +23,10 @@ from sklearn.model_selection import (
     train_test_split,
 )
 
-from kerniq_api.catalog import ALGORITHMS, SUPERVISED
+from kerniq_api.catalog import ALGORITHMS, PREPROCESSING_STEPS, SUPERVISED
 from kerniq_api.models import ArtifactKind
 from kerniq_api.runtime import Run, experiment_dir
+from kerniq_classic import automl
 from kerniq_classic.data import load_frame
 from kerniq_classic.model import KerniqModel
 from kerniq_classic.preprocess import FeaturePipeline, TargetEncoder, apply_row_steps, apply_train_row_steps
@@ -275,6 +276,16 @@ def train(run: Run) -> None:
     features = [c for c in (cfg.get("features") or df.columns.tolist()) if c != target and c in df.columns]
     if not features:
         raise ValueError("No feature columns selected")
+    automl_why = None
+    if algorithm == "automl":
+        if task not in ("classification", "regression"):
+            raise ValueError("AutoML covers classification and regression")
+        fit_steps = [st for st in steps if PREPROCESSING_STEPS.get(st.get("type"), {}).get("stage") != "rows"]
+        if not fit_steps and (cfg.get("automl") or {}).get("recommend_preprocessing", True):
+            rec, automl_why = automl.recommend(df, features, task)
+            df = apply_row_steps(df, [st for st in rec if PREPROCESSING_STEPS[st["type"]]["stage"] == "rows"])
+            features = [c for c in features if c in df.columns]
+            steps = steps + rec
     X_all = df[features]
     y_all = df[target] if supervised else None
     if len(df) < 10:
@@ -338,6 +349,18 @@ def train(run: Run) -> None:
     Xva = None if X_val is None else pre.transform(X_val.reset_index(drop=True))
     Xte = None if X_test is None else pre.transform(X_test.reset_index(drop=True))
 
+    automl_info = None
+    if algorithm == "automl":
+        a_cv = dict(cfg.get("cv") or {})
+        if method == "time" and a_cv.get("strategy", "auto") == "auto":
+            a_cv["strategy"] = "timeseries"
+        groups_a = None if g_train is None else g_train.reset_index(drop=True)
+        algorithm, automl_info = automl.select(run, cfg, X_train, y_train, groups_a, task, seed, steps,
+                                               make_cv(a_cv, task, seed, groups_a), a_cv.get("metric") or default_metric(task),
+                                               build_estimator, FeaturePipeline, apply_train_row_steps)
+        automl_info["preprocessing"] = steps
+        automl_info["preprocessing_reasons"] = automl_why or []
+
     run.running(f"Training {ALGORITHMS[algorithm]['label']}")
     params = dict(cfg.get("params") or {})
     search_info = None
@@ -352,6 +375,8 @@ def train(run: Run) -> None:
     results: dict = {"split_sizes": sizes, "features_in": features, "features_out": list(Xtr.columns), "params": params}
     if search_info:
         results["search"] = search_info
+    if automl_info:
+        results["automl"] = automl_info
 
     folds = int((cfg.get("cv") or {}).get("folds") or 0)
     if supervised and folds >= 2:
