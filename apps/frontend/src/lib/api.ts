@@ -83,6 +83,13 @@ export type ColumnSummary = {
 export type Notification = { id: string; kind: string; title: string; link: string; read: boolean; created_at: string }
 export type Workers = { reachable: boolean; workers: Record<string, string[]>; queued: Record<string, number>; error?: string }
 
+export type Layer = { id?: string; type: string; params?: Record<string, any> }
+export type LayerSpec = { label: string; group: string; params: ParamSpec[] }
+export type DeepCatalog = { layers: Record<string, LayerSpec>; templates: Record<string, { label: string; input: 'tabular' | 'image'; layers: Layer[] }>; optimizers: string[]; schedulers: string[]; tasks: string[] }
+export type NetCheck = { ok: true; layers: { type: string; shape: number[]; params: number }[]; total_params: number; output_shape: number[] } | { ok: false; error: string; index: number }
+export type Architecture = { id: string; project_id: string; name: string; framework: 'pytorch' | 'keras'; graph: { input?: 'tabular' | 'image'; layers?: Layer[] }; updated_at: string }
+export type ExportFormat = 'pickle' | 'onnx' | 'torchscript' | 'safetensors' | 'savedmodel'
+
 export const api = {
   setup: () => request<{ needs_setup: boolean; allow_signup: boolean }>('/auth/setup'),
   me: () => request<User>('/auth/me'),
@@ -135,18 +142,31 @@ export const api = {
   catalog: () => request<Catalog>('/catalog/classic'),
   experiments: (projectId: string) => request<Experiment[]>(`/projects/${projectId}/experiments`),
   workspaceExperiments: (wsId: string, active = false) => request<Experiment[]>(`/workspaces/${wsId}/experiments?active=${active}`),
-  createExperiment: (projectId: string, d: { name: string; task: string; algorithm: string; dataset_id: string; dataset_version?: number; config: Record<string, any>; tags?: string[] }) =>
+  createExperiment: (projectId: string, d: { name: string; framework?: string; task: string; algorithm: string; dataset_id: string; dataset_version?: number; config: Record<string, any>; tags?: string[] }) =>
     request<Experiment>(`/projects/${projectId}/experiments`, json('POST', d)),
   experiment: (id: string) => request<Experiment>(`/experiments/${id}`),
   updateExperiment: (id: string, d: { name?: string; tags?: string[] }) => request<Experiment>(`/experiments/${id}`, json('PATCH', d)),
   experimentMetrics: (id: string) => request<Record<string, [number, number][]>>(`/experiments/${id}/metrics`),
+  pauseExperiment: (id: string) => request<Experiment>(`/experiments/${id}/pause`, { method: 'POST' }),
+  resumeExperiment: (id: string) => request<Experiment>(`/experiments/${id}/resume`, { method: 'POST' }),
+  predictImage: (id: string, file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return request<{ predictions: unknown[]; probabilities?: Record<string, number>[] }>(`/experiments/${id}/predict-image`, { method: 'POST', body: fd })
+  },
+  deepCatalog: () => request<DeepCatalog>('/catalog/deep'),
+  checkNetwork: (d: { layers: Layer[]; input_shape: number[]; n_outputs: number }) => request<NetCheck>('/netspec/check', json('POST', d)),
+  architectures: (projectId: string) => request<Architecture[]>(`/projects/${projectId}/architectures`),
+  saveArchitecture: (projectId: string, d: Pick<Architecture, 'name' | 'framework' | 'graph'>, id?: string) =>
+    request<Architecture>(id ? `/architectures/${id}` : `/projects/${projectId}/architectures`, json(id ? 'PUT' : 'POST', d)),
+  deleteArchitecture: (id: string) => request<void>(`/architectures/${id}`, { method: 'DELETE' }),
   cancelExperiment: (id: string) => request<Experiment>(`/experiments/${id}/cancel`, { method: 'POST' }),
   reproduceExperiment: (id: string) => request<Experiment>(`/experiments/${id}/reproduce`, { method: 'POST' }),
   deleteExperiment: (id: string) => request<void>(`/experiments/${id}`, { method: 'DELETE' }),
   compare: (ids: string[]) => request<Experiment[]>(`/experiments/compare?${ids.map((i) => `ids=${i}`).join('&')}`),
   artifacts: (id: string) => request<Artifact[]>(`/experiments/${id}/artifacts`),
   artifactUrl: (id: string) => `/api/artifacts/${id}/download`,
-  exportArtifact: (id: string, format: 'pickle' | 'onnx') => request<Artifact>(`/artifacts/${id}/export`, json('POST', { format })),
+  exportArtifact: (id: string, format: ExportFormat) => request<Artifact>(`/artifacts/${id}/export`, json('POST', { format })),
   predict: (id: string, rows: Record<string, unknown>[]) => request<{ predictions: unknown[]; probabilities?: Record<string, number>[] }>(`/experiments/${id}/predict`, json('POST', { rows })),
 
   pipelines: (projectId: string) => request<Pipeline[]>(`/projects/${projectId}/pipelines`),
