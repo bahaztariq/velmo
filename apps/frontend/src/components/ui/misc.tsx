@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Meter as BoardMeter } from '@/components/base/meter/meter'
 import { cn } from '@/lib/utils'
 
 export function Badge({ children, className, color }: { children: ReactNode; className?: string; color?: string }) {
@@ -41,10 +42,11 @@ export function ErrorText({ error }: { error: unknown }) {
   return <p className="text-xs text-bad">{error instanceof Error ? error.message : String(error)}</p>
 }
 
-export function Meter({ value, color = 'var(--color-accent)' }: { value: number; color?: string }) {
-  return (
-    <div className="h-1 w-full overflow-hidden rounded-full bg-line" role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
-      <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${Math.min(100, Math.max(0, value))}%`, background: color }} />
-    </div>
-  )
+const TONE: Record<string, 'accent' | 'success' | 'warning' | 'error'> = {
+  'var(--color-ok)': 'success', 'var(--color-sun)': 'warning', 'var(--color-bad)': 'error',
+}
+
+/** BoardUI Meter. Our call sites pass a 0-100 value and an optional brand colour. */
+export function Meter({ value, color = 'var(--color-accent)', label }: { value: number; color?: string; label?: string }) {
+  return <BoardMeter aria-label={label ?? 'Progress'} value={Math.min(100, Math.max(0, value))} size="sm" tone={TONE[color] ?? 'accent'} />
 }
