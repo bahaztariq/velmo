@@ -13,7 +13,15 @@ from fastapi.responses import FileResponse
 from sqlalchemy import delete, select
 
 from kerniq_api import jobs, netspec
-from kerniq_api.catalog import ALGORITHMS, PREPROCESSING_STEPS, SUPERVISED, TASKS
+from kerniq_api.catalog import (
+    ALGORITHMS,
+    CV_STRATEGIES,
+    PREPROCESSING_STEPS,
+    SCORING,
+    SPLIT_METHODS,
+    SUPERVISED,
+    TASKS,
+)
 from kerniq_api.deps import DB, CurrentUser, require_project
 from kerniq_api.models import (
     ACTIVE_STATUSES,
@@ -57,7 +65,7 @@ SCHEDULERS = ["none", "step", "cosine", "plateau"]
 @router.get("/catalog/classic")
 async def classic_catalog() -> dict:
     return {"tasks": TASKS, "supervised": sorted(SUPERVISED), "algorithms": ALGORITHMS,
-            "preprocessing": PREPROCESSING_STEPS}
+            "preprocessing": PREPROCESSING_STEPS, "scoring": SCORING, "split_methods": SPLIT_METHODS, "cv_strategies": CV_STRATEGIES}
 
 
 @router.get("/catalog/deep")
@@ -135,6 +143,24 @@ def _validate_classic(body: ExperimentIn, columns: list[str]) -> None:
     folds = int((cfg.get("cv") or {}).get("folds") or 0)
     if folds and not 2 <= folds <= 20:
         bad("Cross-validation folds must be between 2 and 20")
+    method = split.get("method", "random")
+    if method not in SPLIT_METHODS:
+        bad(f"Split method must be one of {', '.join(SPLIT_METHODS)}")
+    for key, needed in (("order_by", "time"), ("group_by", "group")):
+        if method == needed:
+            col = split.get(key)
+            if not col:
+                bad(f"Choose the column for the {needed} split")
+            if columns and col not in columns:
+                bad(f"Column '{col}' isn't in the dataset")
+    cv = cfg.get("cv") or {}
+    if cv.get("strategy", "auto") not in CV_STRATEGIES:
+        bad(f"Cross-validation strategy must be one of {', '.join(CV_STRATEGIES)}")
+    if cv.get("strategy") == "group" and method != "group":
+        bad("Group folds need a group split, so rows of one group stay together")
+    for metric in (cv.get("metric"), search.get("metric")):
+        if metric and metric not in SCORING.get(body.task, []):
+            bad(f"'{metric}' isn't a {body.task} metric")
 
 
 def _validate_deep(body: ExperimentIn, version: DatasetVersion, fmt: DatasetFormat) -> None:

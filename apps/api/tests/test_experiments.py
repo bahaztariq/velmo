@@ -186,3 +186,20 @@ async def test_eda_plot_endpoints(client, project, dataset):
         r = await client.get(f"{base}/{path}", params=params)
         assert r.status_code == 200, (path, r.text)
     assert (await client.get(f"{base}/pair", params={"columns": ["age", "plan"]})).status_code == 422
+
+
+@pytest.mark.parametrize("cfg,msg", [
+    ({"split": {"method": "time"}}, "time split"),
+    ({"split": {"method": "group", "group_by": "nope"}}, "isn't in the dataset"),
+    ({"cv": {"strategy": "group", "folds": 3}}, "group split"),
+    ({"cv": {"folds": 3, "metric": "r2"}}, "isn't a classification metric"),
+])
+async def test_split_and_cv_validation(client, project, dataset, queued, cfg, msg):
+    r = await client.post(f"/api/projects/{project['id']}/experiments", json=body(dataset, **cfg))
+    assert r.status_code == 422 and msg in r.text, r.text
+
+
+async def test_time_split_accepted(client, project, dataset, queued):
+    r = await client.post(f"/api/projects/{project['id']}/experiments",
+                          json=body(dataset, split={"method": "time", "order_by": "age"}, cv={"folds": 3, "metric": "balanced_accuracy"}))
+    assert r.status_code == 201, r.text

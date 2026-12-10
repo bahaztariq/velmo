@@ -243,3 +243,14 @@ PREPROCESSING_STEPS: dict[str, dict] = {
     "custom_python": {"label": "Custom Python", "group": "Custom", "stage": "rows",
                       "params": [P("code", "code", "def transform(df):\n    # df is a pandas DataFrame\n    return df\n")]},
 }
+
+# Scoring names (scikit-learn scorer strings) offered for cross-validation and search.
+SCORING: dict[str, list[str]] = {
+    "classification": ["f1_weighted", "f1_macro", "accuracy", "balanced_accuracy", "precision_weighted", "recall_weighted",
+                       "roc_auc_ovr_weighted", "average_precision", "neg_log_loss", "matthews_corrcoef"],
+    "regression": ["neg_root_mean_squared_error", "neg_mean_absolute_error", "r2", "neg_mean_absolute_percentage_error",
+                   "neg_median_absolute_error", "explained_variance", "neg_mean_squared_log_error"],
+}
+SPLIT_METHODS = ["random", "time", "group"]
+CV_STRATEGIES = ["auto", "kfold", "stratified", "repeated", "group", "timeseries"]
+
