@@ -56,6 +56,12 @@ function ClassicModel({ project }: { project: Project }) {
   const [stratify, setStratify] = useState(true)
   const [seed, setSeed] = useState(42)
   const [folds, setFolds] = useState(0)
+  const [splitMethod, setSplitMethod] = useState('random')
+  const [orderBy, setOrderBy] = useState('')
+  const [groupBy, setGroupBy] = useState('')
+  const [cvStrategy, setCvStrategy] = useState('auto')
+  const [repeats, setRepeats] = useState(3)
+  const [metric, setMetric] = useState('')
   const [method, setMethod] = useState('none')
   const [trials, setTrials] = useState(20)
   const [space, setSpace] = useState<Record<string, Range>>({})
@@ -81,9 +87,10 @@ function ClassicModel({ project }: { project: Project }) {
         preprocessing: stripIds(steps),
         params,
         seed,
-        split: { test_size: testSize / 100, val_size: valSize / 100, stratify },
-        cv: { folds },
-        search: method === 'none' ? { method } : { method, n_trials: trials, space },
+        split: { test_size: testSize / 100, val_size: valSize / 100, stratify, method: splitMethod,
+          order_by: splitMethod === 'time' ? orderBy || columns[0] : undefined, group_by: splitMethod === 'group' ? groupBy || columns[0] : undefined },
+        cv: { folds, strategy: cvStrategy, repeats, metric: metric || undefined },
+        search: method === 'none' ? { method } : { method, n_trials: trials, space, metric: metric || undefined },
       },
     }),
     onSuccess: (e) => nav(`/experiments/${e.id}`),
@@ -182,11 +189,37 @@ function ClassicModel({ project }: { project: Project }) {
           <div className="space-y-4 p-4">
             {supervised ? (
               <>
+                <Field label="How to split rows">
+                  <Select value={splitMethod} onChange={(e) => { setSplitMethod(e.target.value); if (e.target.value === 'group') setCvStrategy('group'); else if (cvStrategy === 'group') setCvStrategy('auto') }}>
+                    <option value="random">Random{task === 'classification' ? ' (stratified)' : ''}</option>
+                    <option value="time">By time: test on the latest rows</option>
+                    <option value="group">By group: keep each group in one split</option>
+                  </Select>
+                </Field>
+                {splitMethod === 'time' && <Field label="Order rows by"><Select value={orderBy || columns[0]} onChange={(e) => setOrderBy(e.target.value)}>{columns.map((c) => <option key={c}>{c}</option>)}</Select></Field>}
+                {splitMethod === 'group' && <Field label="Group column" hint="For example a customer or patient id"><Select value={groupBy || columns[0]} onChange={(e) => setGroupBy(e.target.value)}>{columns.map((c) => <option key={c}>{c}</option>)}</Select></Field>}
                 <Field label={`Test split: ${testSize}%`}><input type="range" min={5} max={50} value={testSize} onChange={(e) => setTestSize(+e.target.value)} className="w-full accent-[var(--color-accent)]" /></Field>
                 <Field label={`Validation split: ${valSize}%`}><input type="range" min={0} max={30} value={valSize} onChange={(e) => setValSize(+e.target.value)} className="w-full accent-[var(--color-accent)]" /></Field>
                 <p className="text-[11px] text-faint">Training gets {100 - testSize - valSize}% of rows. Preprocessing is fitted on those rows only.</p>
-                {task === 'classification' && <label className="flex items-center justify-between text-xs text-dim">Stratify by target<input type="checkbox" className="accent-[var(--color-accent)]" checked={stratify} onChange={(e) => setStratify(e.target.checked)} /></label>}
-                <Field label="Cross-validation folds" hint="0 turns it off"><Input type="number" min={0} max={20} value={folds} onChange={(e) => setFolds(+e.target.value)} /></Field>
+                {task === 'classification' && splitMethod === 'random' && <label className="flex items-center justify-between text-xs text-dim">Stratify by target<input type="checkbox" className="accent-[var(--color-accent)]" checked={stratify} onChange={(e) => setStratify(e.target.checked)} /></label>}
+                <Field label="Cross-validation folds" hint="0 turns it off. Search always uses folds (3 if this is 0)."><Input type="number" min={0} max={20} value={folds} onChange={(e) => setFolds(+e.target.value)} /></Field>
+                <Field label="Fold strategy">
+                  <Select value={cvStrategy} onChange={(e) => setCvStrategy(e.target.value)}>
+                    <option value="auto">Automatic{splitMethod === 'time' ? ' (time series)' : splitMethod === 'group' ? ' (group)' : task === 'classification' ? ' (stratified)' : ' (k-fold)'}</option>
+                    <option value="kfold">K-fold</option>
+                    {task === 'classification' && <option value="stratified">Stratified k-fold</option>}
+                    <option value="repeated">Repeated k-fold</option>
+                    {splitMethod === 'group' && <option value="group">Group k-fold</option>}
+                    <option value="timeseries">Time series (expanding window)</option>
+                  </Select>
+                </Field>
+                {cvStrategy === 'repeated' && <Field label="Repeats"><Input type="number" min={2} max={20} value={repeats} onChange={(e) => setRepeats(+e.target.value)} /></Field>}
+                <Field label="Metric for folds and search">
+                  <Select value={metric} onChange={(e) => setMetric(e.target.value)}>
+                    <option value="">Default ({task === 'classification' ? 'weighted F1' : 'RMSE'})</option>
+                    {(catalog.data.scoring?.[task] ?? []).map((m) => <option key={m} value={m}>{m.replace(/^neg_/, '').replace(/_/g, ' ')}</option>)}
+                  </Select>
+                </Field>
               </>
             ) : <p className="text-xs text-dim">Unsupervised runs fit on all rows after preprocessing.</p>}
             <Field label="Random seed" hint="Same seed, data and settings give the same result"><Input type="number" value={seed} onChange={(e) => setSeed(+e.target.value)} /></Field>
