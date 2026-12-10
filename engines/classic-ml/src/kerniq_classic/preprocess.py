@@ -17,9 +17,13 @@ from sklearn.feature_selection import SelectKBest, f_classif, f_regression
 from sklearn.impute import KNNImputer, SimpleImputer
 from sklearn.preprocessing import (
     LabelEncoder,
+    MaxAbsScaler,
     MinMaxScaler,
+    Normalizer,
     OneHotEncoder,
     OrdinalEncoder,
+    PowerTransformer,
+    QuantileTransformer,
     RobustScaler,
     StandardScaler,
 )
@@ -67,15 +71,28 @@ def apply_row_steps(df: pd.DataFrame, steps: list[dict]) -> pd.DataFrame:
 
 # ------------------------------------------------------------------ stage: fit
 
+def outlier_bounds(X, method: str = "iqr", factor: float = 1.5, lower_pct: float = 1.0, upper_pct: float = 99.0):
+    """Per-column (low, high) limits. IQR: Tukey fences, factor × IQR. Z-score: mean ± factor × std. Percentile: the given percentiles."""
+    X = np.asarray(X, dtype=float)
+    if method == "zscore":
+        mu, sd = np.nanmean(X, axis=0), np.nanstd(X, axis=0)
+        return mu - factor * sd, mu + factor * sd
+    if method == "percentile":
+        return np.nanpercentile(X, lower_pct, axis=0), np.nanpercentile(X, upper_pct, axis=0)
+    if method != "iqr":
+        raise ValueError(f"Unknown outlier method {method!r}")
+    q1, q3 = np.nanpercentile(X, 25, axis=0), np.nanpercentile(X, 75, axis=0)
+    return q1 - factor * (q3 - q1), q3 + factor * (q3 - q1)
+
+
 class _IQRClipper(BaseEstimator, TransformerMixin):
-    def __init__(self, factor=1.5):
-        self.factor = factor
+    """Caps values at limits learned on the training rows (IQR, z-score or percentile)."""
+
+    def __init__(self, factor=1.5, method="iqr", lower_pct=1.0, upper_pct=99.0):
+        self.factor, self.method, self.lower_pct, self.upper_pct = factor, method, lower_pct, upper_pct
 
     def fit(self, X, y=None):
-        X = np.asarray(X, dtype=float)
-        q1, q3 = np.nanpercentile(X, 25, axis=0), np.nanpercentile(X, 75, axis=0)
-        iqr = q3 - q1
-        self.low_, self.high_ = q1 - self.factor * iqr, q3 + self.factor * iqr
+        self.low_, self.high_ = outlier_bounds(X, self.method, self.factor, self.lower_pct, self.upper_pct)
         return self
 
     def transform(self, X):
@@ -160,14 +177,32 @@ class FeaturePipeline(BaseEstimator, TransformerMixin):
             return (method if method == "onehot" else "ordinal", cols, enc.fit(data))
         if kind == "scale":
             cols = _cols(X, step, numeric_only=True)
-            scaler = {"standard": StandardScaler, "minmax": MinMaxScaler, "robust": RobustScaler}[p.get("method", "standard")]()
+            scaler = {"standard": StandardScaler, "minmax": MinMaxScaler, "robust": RobustScaler, "maxabs": MaxAbsScaler}[p.get("method", "standard")]()
             return ("numeric", cols, scaler.fit(X[cols])) if cols else None
         if kind == "log_transform":
             cols = _cols(X, step, numeric_only=True)
             return ("numeric", cols, _Log1p().fit(X[cols])) if cols else None
         if kind == "clip_outliers":
             cols = _cols(X, step, numeric_only=True)
-            return ("numeric", cols, _IQRClipper(float(p.get("factor", 1.5))).fit(X[cols])) if cols else None
+            clip = _IQRClipper(float(p.get("factor", 1.5)), p.get("method", "iqr"), float(p.get("lower_pct", 1.0)), float(p.get("upper_pct", 99.0)))
+            return ("numeric", cols, clip.fit(X[cols])) if cols else None
+        if kind == "normalize":
+            cols = _cols(X, step, numeric_only=True)
+            if cols and X[cols].isna().any().any():
+                raise ValueError("Normalize rows can't handle missing values. Add Fill missing values before it.")
+            return ("numeric", cols, Normalizer(norm=p.get("norm", "l2")).fit(X[cols])) if cols else None
+        if kind == "power_transform":
+            cols = _cols(X, step, numeric_only=True)
+            if not cols:
+                return None
+            method = p.get("method", "yeo-johnson")
+            if method == "box-cox" and (X[cols] <= 0).any().any():
+                raise ValueError("Box-Cox needs strictly positive values. Use Yeo-Johnson for zeros or negatives.")
+            if method.startswith("quantile"):
+                est = QuantileTransformer(output_distribution=method.split("-")[1], n_quantiles=min(1000, len(X)), random_state=0)
+            else:
+                est = PowerTransformer(method=method)
+            return ("numeric", cols, est.fit(X[cols]))
         if kind == "select_features":
             if y is None or self.task not in ("classification", "regression"):
                 return None
@@ -218,9 +253,9 @@ def apply_train_row_steps(X: pd.DataFrame, y: pd.Series | None, steps: list[dict
             cols = [c for c in _cols(X, step, numeric_only=True) if c in X.columns]
             if not cols:
                 continue
-            q1, q3 = X[cols].quantile(0.25), X[cols].quantile(0.75)
-            f = float(p.get("factor", 1.5))
-            mask = ~((X[cols] < q1 - f * (q3 - q1)) | (X[cols] > q3 + f * (q3 - q1))).any(axis=1)
+            low, high = outlier_bounds(X[cols], p.get("method", "iqr"), float(p.get("factor", 1.5)),
+                                       float(p.get("lower_pct", 1.0)), float(p.get("upper_pct", 99.0)))
+            mask = ~((X[cols] < low) | (X[cols] > high)).any(axis=1)
             X = X[mask].reset_index(drop=True)
             y = y[mask.values].reset_index(drop=True) if y is not None else None
         elif kind == "smote":
