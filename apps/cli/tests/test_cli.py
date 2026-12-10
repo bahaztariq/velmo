@@ -31,8 +31,8 @@ def test_status_shows_gpu_worker_variant(capsys):
     from kerniq_cli import main
     from kerniq_cli.docker import Service
 
-    names = ["postgres", "redis", "api", "worker-classic", "worker-torch-gpu", "worker-keras-gpu", "frontend"]
+    names = ["postgres", "redis", "api", "worker-classic", "worker-torch-gpu", "worker-keras-gpu", "worker-finetune-gpu", "frontend"]
     assert main._print_services([Service(n, "running", "") for n in names]) is True
     out = capsys.readouterr().out
-    assert "PyTorch Worker (GPU)" in out and "Keras Worker (GPU)" in out
+    assert "PyTorch Worker (GPU)" in out and "Keras Worker (GPU)" in out and "Fine-tuning Worker (GPU)" in out
     assert main._print_services([Service(n, "running", "") for n in names if "keras" not in n]) is False
