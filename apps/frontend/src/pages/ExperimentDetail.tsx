@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { PageHeader } from '@/components/AppShell'
 import { ChartFrame, LineSeries } from '@/components/charts'
 import { CodeDialog } from '@/components/CodeDialog'
+import { DeployPanel } from '@/components/Deploy'
 import { EvaluationView } from '@/components/Evaluation'
 import { ChatTest, FineTuneCharts, Samples } from '@/components/FineTuneRun'
 import { duration, StatusPill } from '@/components/RunStatus'
@@ -184,6 +185,7 @@ export function ExperimentDetailPage() {
             {!ft && !script && exp.status === 'completed' && <EvaluationView exp={exp} series={series.data} />}
             {!ft && !script && (active || exp.status === 'paused') && series.data && Object.keys(series.data).length > 0 && <EvaluationView exp={{ ...exp, results: {}, metrics: {} }} series={series.data} />}
             {!ft && !script && exp.status === 'completed' && exp.task !== 'dimensionality_reduction' && exp.task !== 'clustering' && (exp.results?.input_shape?.length === 3 ? <PredictImage exp={exp} /> : <Predict exp={exp} />)}
+            {!script && exp.status === 'completed' && artifacts.data?.some((a) => a.kind === 'model') && <DeployPanel exp={exp} />}
           </div>
           <div className="space-y-4">
             <Panel title="Run details">

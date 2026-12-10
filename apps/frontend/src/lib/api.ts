@@ -97,6 +97,8 @@ export type FitCheck = { ok: boolean; problems: string[]; warnings: string[]; es
 export type Script = { id: string; project_id: string; name: string; code: string; environment: string; dataset_ids: string[]; timeout_s: number; memory_gb: number; updated_at: string }
 export type CodeCatalog = { environments: Record<string, { queue: string; label: string }>; templates: Record<string, { label: string; environment: string; code: string }> }
 export type RunLog = { text: string; offset: number; done: boolean; status: RunStatus; error: string; files: { id: string; name: string; size_bytes: number }[] }
+export type DeploymentT = { id: string; project_id: string; experiment_id: string; name: string; status: 'active' | 'stopped'; key_prefix: string; requests: number; last_used_at: string | null; created_at: string; api_key?: string }
+export type Snippets = { path: string; payload: string; curl: string; python: string; javascript: string }
 export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string }
 
 export type CodeExport = { filename: string; code: string; config: Record<string, any>; input_shape?: number[] }
@@ -181,6 +183,14 @@ export const api = {
   artifacts: (id: string) => request<Artifact[]>(`/experiments/${id}/artifacts`),
   artifactUrl: (id: string) => `/api/artifacts/${id}/download`,
   exportArtifact: (id: string, format: ExportFormat, outtype?: string) => request<Artifact>(`/artifacts/${id}/export`, json('POST', { format, ...(outtype ? { outtype } : {}) })),
+
+  deployments: (projectId: string) => request<DeploymentT[]>(`/projects/${projectId}/deployments`),
+  deploy: (expId: string, name: string) => request<DeploymentT>(`/experiments/${expId}/deployments`, json('POST', { name })),
+  setDeploymentStatus: (id: string, status: 'active' | 'stopped') => request<DeploymentT>(`/deployments/${id}`, json('PATCH', { status })),
+  rotateKey: (id: string) => request<DeploymentT>(`/deployments/${id}/rotate-key`, { method: 'POST' }),
+  deleteDeployment: (id: string) => request<void>(`/deployments/${id}`, { method: 'DELETE' }),
+  snippets: (id: string) => request<Snippets>(`/deployments/${id}/snippets`),
+  bundleUrl: (id: string) => `/api/deployments/${id}/bundle`,
 
   codeCatalog: () => request<CodeCatalog>('/code/catalog'),
   scripts: (projectId: string) => request<Script[]>(`/projects/${projectId}/scripts`),
