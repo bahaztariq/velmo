@@ -16,7 +16,7 @@ const STAGE_NOTE: Record<string, string> = {
   fit: 'Learned from training rows only',
   train_rows: 'Changes training rows only',
 }
-const STAGE_COLOR: Record<string, string> = { rows: 'var(--color-dim)', fit: '#4a74ff', train_rows: '#ff6200' }
+const STAGE_COLOR: Record<string, string> = { rows: 'var(--color-dim)', fit: 'var(--color-chart-1)', train_rows: 'var(--color-chart-2)' }
 const uid = () => Math.random().toString(36).slice(2, 9)
 
 type StepData = { step: Step; label: string; stage: string; summary: string; selected: boolean; index: number }
@@ -142,7 +142,7 @@ function FrameTable({ frame, highlight }: { frame: Frame; highlight?: Set<string
   return (
     <div className="max-h-72 overflow-auto">
       <table className="text-left text-[11px]">
-        <thead className="sticky top-0 bg-panel text-dim"><tr>{frame.columns.map((c) => <th key={c} className={cn('whitespace-nowrap px-2 py-1.5 font-medium', highlight?.has(c) && 'text-[#4a74ff]')}>{c}</th>)}</tr></thead>
+        <thead className="sticky top-0 bg-panel text-dim"><tr>{frame.columns.map((c) => <th key={c} className={cn('whitespace-nowrap px-2 py-1.5 font-medium', highlight?.has(c) && 'text-chart-1')}>{c}</th>)}</tr></thead>
         <tbody className="divide-y divide-line">
           {frame.rows.map((r, i) => <tr key={i}>{frame.columns.map((c) => <td key={c} className="tabular whitespace-nowrap px-2 py-1 text-dim">{r[c] == null ? <span className="text-sun">∅</span> : typeof r[c] === 'number' ? Number(r[c]).toPrecision(4).replace(/\.?0+$/, '') : String(r[c])}</td>)}</tr>)}
         </tbody>

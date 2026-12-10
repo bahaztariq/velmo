@@ -1,24 +1,25 @@
-// Chart building blocks. Series colors come from a validated categorical order
-// (checked for colour-vision deficiency against the panel surface); status colours stay reserved.
+// Chart building blocks on BoardUI chart tokens (chart-1..5, chart-track, chart-cursor).
+// Kerniq re-steps chart-1..5 in index.css so adjacent series pass a colour-vision check.
 import type { ReactNode } from 'react'
 import {
   Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis,
 } from 'recharts'
 
-export const SERIES = ['#4a74ff', '#ff6200', '#12a8f8', '#c08f00', '#c85cb8']
+export const SERIES = [1, 2, 3, 4, 5].map((i) => `var(--color-chart-${i})`)
 export const seriesColor = (i: number) => SERIES[i % SERIES.length]
 
-const axis = { stroke: 'var(--color-line-strong)', tick: { fill: 'var(--color-faint)', fontSize: 11 }, tickLine: false }
-const grid = <CartesianGrid stroke="var(--color-line)" strokeDasharray="0" vertical={false} />
+const axis = { stroke: 'var(--color-chart-track)', tick: { fill: 'var(--color-text-tertiary)', fontSize: 11 }, tickLine: false }
+const grid = <CartesianGrid stroke="var(--color-chart-track)" strokeDasharray="0" vertical={false} />
 const tip = {
-  contentStyle: { background: 'var(--color-raised)', border: '1px solid var(--color-line-strong)', borderRadius: 6, fontSize: 12 },
-  labelStyle: { color: 'var(--color-dim)' },
-  itemStyle: { color: 'var(--color-fg)' },
-  cursor: { stroke: 'var(--color-line-strong)', fill: 'color-mix(in srgb, var(--color-hover) 60%, transparent)' },
+  contentStyle: { background: 'var(--color-background-secondary-default)', border: '1px solid var(--color-chart-cursor)', borderRadius: 10, fontSize: 12, boxShadow: '0 8px 24px rgb(0 0 0 / .35)' },
+  labelStyle: { color: 'var(--color-text-tertiary)' },
+  itemStyle: { color: 'var(--color-text-primary)' },
+  cursor: { stroke: 'var(--color-chart-cursor)', fill: 'color-mix(in srgb, var(--color-chart-cursor) 35%, transparent)' },
 }
 
 export const fmt = (v: unknown) => {
   if (typeof v !== 'number' || !Number.isFinite(v)) return String(v ?? '—')
+  if (Number.isInteger(v) && Math.abs(v) < 1e9) return v.toLocaleString()
   const a = Math.abs(v)
   if (a !== 0 && (a < 1e-3 || a >= 1e6)) return v.toExponential(2)
   return a >= 100 ? v.toFixed(0) : a >= 1 ? v.toFixed(2) : v.toFixed(3)
@@ -26,7 +27,7 @@ export const fmt = (v: unknown) => {
 
 export function ChartFrame({ title, note, children, height = 220, legend }: { title: ReactNode; note?: ReactNode; children: ReactNode; height?: number; legend?: ReactNode }) {
   return (
-    <figure className="rounded-lg border border-line bg-panel">
+    <figure className="rounded-2xl border border-line bg-background-secondary-default">
       <figcaption className="flex items-baseline justify-between gap-3 border-b border-line px-4 py-2.5">
         <span className="text-[13px] font-medium">{title}</span>
         {note && <span className="truncate text-[11px] text-faint">{note}</span>}
@@ -132,7 +133,7 @@ export function Heatmap({ rows, cols, values, diverging = false, rowLabel, colLa
   const bg = (v: number | null) => {
     if (v == null) return 'transparent'
     const t = Math.abs(v) / max
-    const hue = diverging && v < 0 ? '#ff6200' : '#4a74ff'
+    const hue = diverging && v < 0 ? 'var(--color-chart-2)' : 'var(--color-chart-1)'
     return `color-mix(in srgb, ${hue} ${Math.round(8 + t * 72)}%, var(--color-panel))`
   }
   const small = cols.length > 12

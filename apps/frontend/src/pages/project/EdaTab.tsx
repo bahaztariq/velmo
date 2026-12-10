@@ -132,7 +132,7 @@ function BoxPlot({ groups }: { groups: { group: string; n: number; q1: number; m
           <span className="w-24 truncate text-right text-[11px] text-dim">{g.group}</span>
           <div className="relative h-5 flex-1">
             <div className="absolute top-1/2 h-px bg-line-strong" style={{ left: pos(g.whisker_low), right: `calc(100% - ${pos(g.whisker_high)})` }} />
-            <div className="absolute inset-y-0 rounded-sm bg-[#4a74ff]/40 ring-1 ring-[#4a74ff]" style={{ left: pos(g.q1), width: `calc(${pos(g.q3)} - ${pos(g.q1)})` }} />
+            <div className="absolute inset-y-0 rounded-sm bg-chart-1/40 ring-1 ring-chart-1" style={{ left: pos(g.q1), width: `calc(${pos(g.q3)} - ${pos(g.q1)})` }} />
             <div className="absolute inset-y-0 w-0.5 bg-fg" style={{ left: pos(g.median) }} />
           </div>
           <span className="tabular w-14 text-[11px] text-faint">{g.outliers ? `${g.outliers} out` : ''}</span>
