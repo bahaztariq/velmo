@@ -8,7 +8,7 @@ import pytest
 
 _tmp = Path(os.environ.setdefault("KERNIQ_TEST_TMP", "/tmp/kerniq-classic-tests"))
 _tmp.mkdir(parents=True, exist_ok=True)
-os.environ["KERNIQ_DATABASE_URL"] = f"sqlite+aiosqlite:///{_tmp}/test.db"
+os.environ["KERNIQ_DATABASE_URL"] = os.environ.get("KERNIQ_TEST_DATABASE_URL", f"sqlite+aiosqlite:///{_tmp}/test.db")
 os.environ["KERNIQ_DATA_DIR"] = str(_tmp / "home")
 os.environ["KERNIQ_REDIS_URL"] = "redis://127.0.0.1:1/0"  # nothing listens: events are skipped
 os.environ.setdefault("KERNIQ_SECRET_KEY", "test")
