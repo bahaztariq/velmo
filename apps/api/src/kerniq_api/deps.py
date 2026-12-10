@@ -1,6 +1,7 @@
 """Shared request dependencies: current user and workspace/project access checks."""
 
 import uuid
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -40,7 +41,10 @@ async def current_user(
 
 CurrentUser = Annotated[User, Depends(current_user)]
 
-ROLE_RANK = {WorkspaceRole.member: 0, WorkspaceRole.admin: 1, WorkspaceRole.owner: 2}
+ROLE_RANK = {WorkspaceRole.viewer: -1, WorkspaceRole.member: 0, WorkspaceRole.admin: 1, WorkspaceRole.owner: 2}
+
+# Set per request by middleware in main.py: viewers may read (GET) anything a member can, and change nothing.
+request_method: ContextVar[str] = ContextVar("request_method", default="GET")
 
 
 async def workspace_role(db: AsyncSession, workspace_id: uuid.UUID, user: User) -> WorkspaceRole:
@@ -55,6 +59,10 @@ async def workspace_role(db: AsyncSession, workspace_id: uuid.UUID, user: User) 
 async def require_workspace(db: AsyncSession, workspace_id: uuid.UUID, user: User,
                             min_role: WorkspaceRole = WorkspaceRole.member) -> Workspace:
     role = await workspace_role(db, workspace_id, user)
+    if role == WorkspaceRole.viewer and min_role == WorkspaceRole.member and request_method.get() in ("GET", "HEAD"):
+        role = WorkspaceRole.member  # read access
+    if role == WorkspaceRole.viewer:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Viewers can look but not change anything. Ask an admin for the member role.")
     if ROLE_RANK[role] < ROLE_RANK[min_role]:
         raise HTTPException(status.HTTP_403_FORBIDDEN, f"Requires {min_role.value} role")
     ws = await db.get(Workspace, workspace_id)

@@ -3,6 +3,7 @@
 import uuid
 
 from fastapi import APIRouter, HTTPException, status
+from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from kerniq_api.deps import DB, CurrentUser, require_workspace
@@ -137,3 +138,23 @@ async def remove_member(workspace_id: uuid.UUID, user_id: uuid.UUID, db: DB,
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "The owner can't be removed")
     await db.delete(m)
     await db.commit()
+
+
+class RoleIn(BaseModel):
+    role: WorkspaceRole
+
+
+@router.patch("/{workspace_id}/members/{user_id}", response_model=MemberOut)
+async def change_role(workspace_id: uuid.UUID, user_id: uuid.UUID, body: RoleIn, db: DB, user: CurrentUser) -> WorkspaceMember:
+    await require_workspace(db, workspace_id, user, WorkspaceRole.admin)
+    if body.role == WorkspaceRole.owner:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "A workspace has a single owner")
+    m = await db.scalar(select(WorkspaceMember).where(WorkspaceMember.workspace_id == workspace_id, WorkspaceMember.user_id == user_id))
+    if m is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not a member")
+    if m.role == WorkspaceRole.owner:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "The owner's role can't be changed")
+    m.role = body.role
+    await db.commit()
+    await db.refresh(m, ["user"])
+    return m
