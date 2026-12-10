@@ -52,13 +52,13 @@ def session() -> Session:
 
 
 def experiment_dir(exp: Experiment) -> Path:
-    d = get_settings().data_dir / "data" / "experiments" / str(exp.project_id) / str(exp.id)
+    d = get_settings().data_dir / "artifacts" / "experiments" / str(exp.project_id) / str(exp.id)
     d.mkdir(parents=True, exist_ok=True)
     return d
 
 
 def checkpoint_dir(exp: Experiment) -> Path:
-    d = get_settings().data_dir / "checkpoints" / str(exp.id)
+    d = get_settings().data_dir / "artifacts" / "checkpoints" / str(exp.id)
     d.mkdir(parents=True, exist_ok=True)
     return d
 
