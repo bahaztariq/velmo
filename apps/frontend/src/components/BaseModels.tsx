@@ -10,6 +10,7 @@ import { formatBytes } from '@/lib/utils'
 
 export function formatParams(n?: number | null) {
   if (!n) return '—'
+  if (n < 1e6) return n.toLocaleString()
   return n >= 1e9 ? `${(n / 1e9).toFixed(n >= 1e10 ? 0 : 1)}B` : `${Math.round(n / 1e6)}M`
 }
 

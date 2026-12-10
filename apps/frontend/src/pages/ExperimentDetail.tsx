@@ -184,11 +184,12 @@ export function ExperimentDetailPage() {
                   ...(deep ? [['Framework', exp.framework === 'pytorch' ? 'PyTorch' : 'Keras'], ['Parameters', exp.metrics.parameters?.toLocaleString() ?? '—'], ['Epochs run', exp.metrics.epochs_run ?? '—'], ['Device', exp.results?.device ?? '—']] : []),
                   ['Task', exp.task.replace(/_/g, ' ')],
                   ['Dataset', exp.dataset_id ? <Link key="d" to={`/datasets/${exp.dataset_id}`} className="hover:underline">version {exp.dataset_version}</Link> : '—'],
-                  ['Target', cfg.target ?? '—'],
+                  ...(ft ? [] : [['Target', cfg.target ?? '—']]),
                   ['Seed', cfg.seed],
                   ['Duration', duration(exp)],
                   ['Worker', exp.worker || '—'],
-                  ['Rows (train / val / test)', exp.results?.split_sizes ? `${exp.results.split_sizes.train} / ${exp.results.split_sizes.validation} / ${exp.results.split_sizes.test}` : '—'],
+                  ...(ft ? [['Rows (train / eval)', exp.metrics.train_rows != null ? `${exp.metrics.train_rows} / ${exp.metrics.eval_rows ?? 0}` : '—']] : []),
+                  ...(ft ? [] : [['Rows (train / val / test)', exp.results?.split_sizes ? `${exp.results.split_sizes.train} / ${exp.results.split_sizes.validation} / ${exp.results.split_sizes.test}` : '—']]),
                   ['Created', new Date(exp.created_at).toLocaleString()],
                 ].map(([k, v]) => <div key={String(k)} className="flex justify-between gap-3 px-4 py-2"><dt className="text-dim">{k}</dt><dd className="truncate text-right">{v}</dd></div>)}
               </dl>
