@@ -1,12 +1,13 @@
 import * as DM from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  Boxes, Check, ChevronsUpDown, Code2, Cpu, Database, FlaskConical, FolderKanban, LayoutGrid, LogOut, Plus, Settings, Timer,
+  Boxes, Check, ChevronsUpDown, Code2, Cpu, Database, FlaskConical, FolderKanban, LayoutGrid, LogOut, Moon, Plus, Settings, Sun, Timer,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { api } from '@/lib/api'
 import { useSession, useSignOut } from '@/lib/session'
+import { useTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { LogoMark } from './Logo'
 import { NotificationBell } from './Notifications'
@@ -106,6 +107,7 @@ function WorkspaceSwitcher() {
 export function AppShell() {
   const { user } = useSession()
   const signOut = useSignOut()
+  const [theme, toggleTheme] = useTheme()
   return (
     <div className="flex min-h-screen">
       <aside className="sticky top-0 flex h-screen w-[228px] shrink-0 flex-col border-r border-line bg-panel px-2.5 py-3 max-md:hidden">
@@ -119,6 +121,9 @@ export function AppShell() {
             <span className="grid size-6 place-items-center rounded-full bg-hover text-[11px] font-semibold">{user.name.slice(0, 1).toUpperCase()}</span>
             <span className="min-w-0 flex-1 truncate text-xs text-dim">{user.email}</span>
             <NotificationBell />
+            <button onClick={toggleTheme} className="rounded p-1 text-faint hover:bg-hover hover:text-fg" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
+              {theme === 'dark' ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
+            </button>
             <button onClick={signOut} className="rounded p-1 text-faint hover:bg-hover hover:text-fg" aria-label="Sign out" title="Sign out">
               <LogOut className="size-3.5" />
             </button>
