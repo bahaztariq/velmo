@@ -1,0 +1,176 @@
+import uuid
+
+import pytest
+
+from kerniq_api import jobs
+
+CSV = b"age,plan,usage,churn\n" + b"".join(
+    f"{20 + i % 50},{['basic', 'pro', 'team'][i % 3]},{(i * 7) % 13 / 2},{'yes' if i % 4 == 0 else 'no'}\n".encode()
+    for i in range(200))
+
+
+@pytest.fixture
+def queued(monkeypatch):
+    sent = []
+    monkeypatch.setattr(jobs, "enqueue_training", lambda exp_id, fw: sent.append((exp_id, fw)) or f"task-{len(sent)}")
+    return sent
+
+
+@pytest.fixture
+async def dataset(client, project):
+    r = await client.post(f"/api/projects/{project['id']}/datasets", files={"file": ("churn.csv", CSV)})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def body(dataset, **cfg):
+    return {"name": "rf", "task": "classification", "algorithm": "random_forest", "dataset_id": dataset["id"],
+            "config": {"target": "churn", **cfg}}
+
+
+async def test_catalog(client, user):
+    r = await client.get("/api/catalog/classic")
+    assert r.status_code == 200
+    data = r.json()
+    assert "xgboost" in data["algorithms"] and "smote" in data["preprocessing"]
+
+
+async def test_create_queues_job(client, project, dataset, queued):
+    r = await client.post(f"/api/projects/{project['id']}/experiments", json=body(dataset))
+    assert r.status_code == 201, r.text
+    exp = r.json()
+    assert exp["status"] == "queued" and exp["dataset_version"] == 1
+    assert queued == [(exp["id"], "sklearn")]
+    listed = (await client.get(f"/api/projects/{project['id']}/experiments")).json()
+    assert [e["id"] for e in listed] == [exp["id"]]
+
+
+@pytest.mark.parametrize("cfg,msg", [
+    ({"target": "nope"}, "isn't in the dataset"),
+    ({"target": None}, "target"),
+    ({"split": {"test_size": 0.6, "val_size": 0.4}}, "10%"),
+    ({"preprocessing": [{"type": "rm -rf"}]}, "Unknown preprocessing"),
+    ({"search": {"method": "bayesian", "space": {"bogus": [1]}}}, "no parameter"),
+])
+async def test_validation(client, project, dataset, queued, cfg, msg):
+    r = await client.post(f"/api/projects/{project['id']}/experiments", json=body(dataset, **cfg))
+    assert r.status_code == 422
+    assert msg in r.text
+    assert queued == []
+
+
+async def test_wrong_task_for_algorithm(client, project, dataset, queued):
+    b = body(dataset)
+    b["algorithm"] = "ridge"
+    r = await client.post(f"/api/projects/{project['id']}/experiments", json=b)
+    assert r.status_code == 422 and "regression" in r.text
+
+
+async def test_unbuilt_engine_rejected(client, project, dataset, queued):
+    b = body(dataset)
+    b["framework"] = "pytorch"
+    r = await client.post(f"/api/projects/{project['id']}/experiments", json=b)
+    assert r.status_code == 422 and "isn't available" in r.text
+
+
+async def test_queue_down_marks_failed(client, project, dataset, monkeypatch):
+    def boom(*_):
+        raise ConnectionError("redis unreachable")
+
+    monkeypatch.setattr(jobs, "enqueue_training", boom)
+    r = await client.post(f"/api/projects/{project['id']}/experiments", json=body(dataset))
+    assert r.status_code == 201
+    assert r.json()["status"] == "failed" and "redis unreachable" in r.json()["error"]
+
+
+async def test_cancel_reproduce_delete(client, project, dataset, queued, monkeypatch):
+    monkeypatch.setattr(jobs, "cancel", lambda task_id: None)
+    exp = (await client.post(f"/api/projects/{project['id']}/experiments", json=body(dataset))).json()
+    r = await client.delete(f"/api/experiments/{exp['id']}")
+    assert r.status_code == 409
+    r = await client.post(f"/api/experiments/{exp['id']}/cancel")
+    assert r.json()["status"] == "cancelled"
+    assert (await client.post(f"/api/experiments/{exp['id']}/cancel")).status_code == 409
+    rerun = (await client.post(f"/api/experiments/{exp['id']}/reproduce")).json()
+    assert rerun["parent_id"] == exp["id"] and rerun["config"] == exp["config"]
+    assert (await client.delete(f"/api/experiments/{exp['id']}")).status_code == 204
+    assert (await client.get(f"/api/experiments/{exp['id']}")).status_code == 404
+
+
+async def test_metrics_series_and_compare(client, project, dataset, queued):
+    from kerniq_api.db import get_session
+    from kerniq_api.main import app
+    from kerniq_api.models import ExperimentMetric
+
+    exp = (await client.post(f"/api/projects/{project['id']}/experiments", json=body(dataset))).json()
+    gen = app.dependency_overrides[get_session]()
+    db = await gen.__anext__()
+    for step, v in enumerate([0.5, 0.4, 0.3]):
+        db.add(ExperimentMetric(experiment_id=uuid.UUID(exp["id"]), name="loss", step=step, value=v))
+    await db.commit()
+    await gen.aclose()
+    series = (await client.get(f"/api/experiments/{exp['id']}/metrics")).json()
+    assert series == {"loss": [[0, 0.5], [1, 0.4], [2, 0.3]]}
+    r = await client.get("/api/experiments/compare", params={"ids": [exp["id"]]})
+    assert r.status_code == 200 and r.json()[0]["id"] == exp["id"]
+
+
+async def test_other_users_cannot_see(client, project, dataset, queued, monkeypatch):
+    from conftest import register
+
+    from kerniq_api.config import get_settings
+
+    exp = (await client.post(f"/api/projects/{project['id']}/experiments", json=body(dataset))).json()
+    monkeypatch.setattr(get_settings(), "allow_signup", True)
+    client.cookies.clear()
+    await register(client, email="eve@example.com", name="Eve")
+    assert (await client.get(f"/api/experiments/{exp['id']}")).status_code == 404
+    assert (await client.get(f"/api/experiments/{exp['id']}/metrics")).status_code == 404
+    assert (await client.post(f"/api/experiments/{exp['id']}/cancel")).status_code == 404
+    assert (await client.get(f"/api/datasets/{dataset['id']}/eda/summary")).status_code == 404
+
+
+async def test_eda(client, project, dataset):
+    base = f"/api/datasets/{dataset['id']}/eda"
+    s = (await client.get(f"{base}/summary")).json()
+    cols = {c["name"]: c for c in s["columns"]}
+    assert cols["age"]["kind"] == "numeric" and cols["plan"]["kind"] == "categorical"
+    assert s["rows_used"] == 200 and s["sampled"] is False
+    h = (await client.get(f"{base}/histogram", params={"column": "age", "bins": 10})).json()
+    assert sum(h["counts"]) == 200
+    vc = (await client.get(f"{base}/value-counts", params={"column": "churn"})).json()
+    assert {v["value"]: v["count"] for v in vc["values"]} == {"no": 150, "yes": 50}
+    c = (await client.get(f"{base}/correlation")).json()
+    assert c["columns"] == ["age", "usage"] and c["matrix"][0][0] == pytest.approx(1.0)
+    sc = (await client.get(f"{base}/scatter", params={"x": "age", "y": "usage", "color": "churn"})).json()
+    assert len(sc["x"]) == 200 and len(sc["color"]) == 200
+    b = (await client.get(f"{base}/boxplot", params={"column": "usage", "by": "plan"})).json()
+    assert len(b["groups"]) == 3
+    o = (await client.get(f"{base}/outliers")).json()
+    assert {r["column"] for r in o["columns"]} == {"age", "usage"}
+    assert (await client.get(f"{base}/histogram", params={"column": "missing"})).status_code == 404
+
+
+async def test_pipelines_crud(client, project, dataset):
+    r = await client.post(f"/api/projects/{project['id']}/pipelines",
+                          json={"name": "basic", "dataset_id": dataset["id"], "steps": [{"type": "impute", "params": {}}]})
+    assert r.status_code == 201, r.text
+    pid = r.json()["id"]
+    r = await client.put(f"/api/pipelines/{pid}", json={"name": "basic2", "steps": [{"type": "scale"}]})
+    assert r.json()["name"] == "basic2"
+    assert (await client.post(f"/api/projects/{project['id']}/pipelines",
+                              json={"name": "x", "steps": [{"type": "nope"}]})).status_code == 422
+    assert (await client.delete(f"/api/pipelines/{pid}")).status_code == 204
+
+
+async def test_pipeline_preview_uses_worker(client, project, dataset, monkeypatch):
+    calls = []
+    monkeypatch.setattr(jobs, "run_sync", lambda name, args, queue, timeout: calls.append((name, queue)) or {"ok": 1})
+    r = await client.post(f"/api/projects/{project['id']}/pipelines/preview",
+                          json={"dataset_id": dataset["id"], "steps": []})
+    assert r.json() == {"ok": 1} and calls == [("kerniq.classic.preview", "classic")]
+
+
+async def test_notifications(client, user):
+    assert (await client.get("/api/notifications")).json() == []
+    assert (await client.post("/api/notifications/read-all")).status_code == 204
