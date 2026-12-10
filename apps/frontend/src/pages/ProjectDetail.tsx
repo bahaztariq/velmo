@@ -14,6 +14,7 @@ import { Badge, Empty, ErrorText, Panel } from '@/components/ui/misc'
 import { api, CATEGORY_COLOR, CATEGORY_LABEL, type HubItem, type Project } from '@/lib/api'
 import { cn, formatBytes, formatCount, timeAgo } from '@/lib/utils'
 import { EdaTab } from './project/EdaTab'
+import { FineTuneTab } from './project/FineTuneTab'
 import { ModelTab } from './project/ModelTab'
 import { PreprocessTab } from './project/PreprocessTab'
 import { EvaluationTab, ExperimentsTab, TrainingTab } from './project/RunsTabs'
@@ -24,6 +25,7 @@ const TABS = [
   { id: 'eda', label: 'EDA' },
   { id: 'preprocessing', label: 'Preprocessing' },
   { id: 'model', label: 'Model selection' },
+  { id: 'finetune', label: 'Fine-tuning' },
   { id: 'training', label: 'Training' },
   { id: 'evaluation', label: 'Evaluation' },
   { id: 'experiments', label: 'Experiments' },
@@ -247,6 +249,7 @@ export function ProjectDetailPage() {
         {current === 'eda' && <EdaTab project={p} />}
         {current === 'preprocessing' && <PreprocessTab project={p} />}
         {current === 'model' && <ModelTab project={p} />}
+        {current === 'finetune' && <FineTuneTab project={p} />}
         {current === 'training' && <TrainingTab project={p} />}
         {current === 'evaluation' && <EvaluationTab project={p} />}
         {current === 'experiments' && <ExperimentsTab project={p} />}
