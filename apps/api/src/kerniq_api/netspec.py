@@ -14,7 +14,8 @@ def P(name, kind, default, **extra):
     return {"name": name, "type": kind, "default": default, **extra}
 
 
-ACTIVATIONS = ["relu", "gelu", "silu", "leaky_relu", "elu", "tanh", "sigmoid", "softmax"]
+ACTIVATIONS = ["relu", "gelu", "silu", "leaky_relu", "elu", "selu", "mish", "softplus", "tanh", "sigmoid", "softmax"]
+INITS = ["default", "xavier_uniform", "xavier_normal", "kaiming_uniform", "kaiming_normal", "orthogonal"]
 
 LAYERS: dict[str, dict] = {
     "dense": {"label": "Dense", "group": "Core", "params": [P("units", "int", 64, min=1, max=65536), P("bias", "bool", True)]},
@@ -29,6 +30,17 @@ LAYERS: dict[str, dict] = {
     "maxpool2d": {"label": "Max pool 2D", "group": "Convolution", "params": [P("pool", "int", 2, min=1, max=8)]},
     "avgpool2d": {"label": "Average pool 2D", "group": "Convolution", "params": [P("pool", "int", 2, min=1, max=8)]},
     "global_avg_pool": {"label": "Global average pool", "group": "Convolution", "params": []},
+    "global_max_pool": {"label": "Global max pool", "group": "Convolution", "params": []},
+    "residual_block": {"label": "Residual block", "group": "Convolution", "params": [P("kernel", "int", 3, min=1, max=7)]},
+    "dropout2d": {"label": "Spatial dropout", "group": "Regularization", "params": [P("rate", "float", 0.1, min=0.0, max=0.9)]},
+    "to_sequence": {"label": "Reshape to sequence", "group": "Sequence", "params": []},
+    "conv1d": {"label": "Conv 1D", "group": "Sequence", "params": [
+        P("filters", "int", 32, min=1, max=4096), P("kernel", "int", 3, min=1, max=31), P("stride", "int", 1, min=1, max=8),
+        P("padding", "choice", "same", choices=["same", "valid"])]},
+    "maxpool1d": {"label": "Max pool 1D", "group": "Sequence", "params": [P("pool", "int", 2, min=1, max=16)]},
+    "avgpool1d": {"label": "Average pool 1D", "group": "Sequence", "params": [P("pool", "int", 2, min=1, max=16)]},
+    "simple_rnn": {"label": "Simple RNN", "group": "Sequence", "params": [P("units", "int", 64, min=1, max=4096), P("return_sequences", "bool", False), P("bidirectional", "bool", False)]},
+    "attention": {"label": "Self-attention", "group": "Sequence", "params": [P("heads", "int", 4, min=1, max=64)]},
     "embedding": {"label": "Embedding", "group": "Sequence", "params": [P("vocab", "int", 10000, min=2, max=1_000_000), P("dim", "int", 64, min=1, max=4096)]},
     "lstm": {"label": "LSTM", "group": "Sequence", "params": [P("units", "int", 64, min=1, max=4096), P("return_sequences", "bool", False), P("bidirectional", "bool", False)]},
     "gru": {"label": "GRU", "group": "Sequence", "params": [P("units", "int", 64, min=1, max=4096), P("return_sequences", "bool", False), P("bidirectional", "bool", False)]},
@@ -134,21 +146,58 @@ def infer(layers: list[dict], input_shape: list[int], n_outputs: int) -> dict:
                 if shape[1] < p or shape[2] < p:
                     raise ValueError(f"pool {p} is larger than the {shape[1]}×{shape[2]} input")
                 shape = [shape[0], shape[1] // p, shape[2] // p]
-            elif kind == "global_avg_pool":
+            elif kind in ("global_avg_pool", "global_max_pool"):
+                if len(shape) == 3:
+                    shape = [shape[0]]
+                elif len(shape) == 2:
+                    shape = [shape[1]]  # a sequence (T, F) pools over time
+                else:
+                    raise ValueError(f"needs an image (C, H, W) or a sequence (T, F), got {tuple(shape)}")
+            elif kind in ("residual_block", "dropout2d"):
                 if len(shape) != 3:
                     raise ValueError(f"needs an image-shaped input (C, H, W), got {tuple(shape)}")
-                shape = [shape[0]]
+                if kind == "residual_block":
+                    c, k = shape[0], _param(layer, "kernel")
+                    params = 2 * (c * c * k * k + c) + 2 * 2 * c  # two convs and two batch norms; shape unchanged
+                else:
+                    _param(layer, "rate")
+            elif kind == "to_sequence":
+                if len(shape) != 1:
+                    raise ValueError(f"turns a flat input into (T, 1), got {tuple(shape)}")
+                shape = [shape[0], 1]
+            elif kind == "conv1d":
+                if len(shape) != 2:
+                    raise ValueError(f"needs a sequence (T, F), got {tuple(shape)}. Add Reshape to sequence or Embedding first")
+                f, k, st, pad = (_param(layer, n) for n in ("filters", "kernel", "stride", "padding"))
+                if pad == "valid" and shape[0] < k:
+                    raise ValueError(f"kernel {k} is longer than the sequence ({shape[0]})")
+                params = shape[1] * f * k + f
+                shape = [_conv_out(shape[0], k, st, pad), f]
+            elif kind in ("maxpool1d", "avgpool1d"):
+                if len(shape) != 2:
+                    raise ValueError(f"needs a sequence (T, F), got {tuple(shape)}")
+                pool = _param(layer, "pool")
+                if shape[0] < pool:
+                    raise ValueError(f"pool {pool} is longer than the sequence ({shape[0]})")
+                shape = [shape[0] // pool, shape[1]]
+            elif kind == "attention":
+                if len(shape) != 2:
+                    raise ValueError(f"needs a sequence (T, F), got {tuple(shape)}")
+                heads, f = _param(layer, "heads"), shape[1]
+                if f % heads:
+                    raise ValueError(f"{f} features can't be split evenly into {heads} heads")
+                params = 4 * f * f + 4 * f
             elif kind == "embedding":
                 if len(shape) != 1:
                     raise ValueError(f"needs a sequence of token ids (T,), got {tuple(shape)}")
                 vocab, dim = _param(layer, "vocab"), _param(layer, "dim")
                 params = vocab * dim
                 shape = [shape[0], dim]
-            elif kind in ("lstm", "gru"):
+            elif kind in ("lstm", "gru", "simple_rnn"):
                 if len(shape) != 2:
                     raise ValueError(f"needs a sequence (T, features), got {tuple(shape)}")
                 units, seq, bi = _param(layer, "units"), _param(layer, "return_sequences"), _param(layer, "bidirectional")
-                gates = 4 if kind == "lstm" else 3
+                gates = {"lstm": 4, "gru": 3, "simple_rnn": 1}[kind]
                 d = 2 if bi else 1
                 params = d * gates * (shape[1] * units + units * units + 2 * units)  # PyTorch counts two bias vectors
                 shape = [shape[0], units * d] if seq else [units * d]
