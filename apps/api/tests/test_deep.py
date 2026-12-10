@@ -9,7 +9,7 @@ from kerniq_api.netspec import TEMPLATES
 MLP = TEMPLATES["mlp"]["layers"]
 
 
-def dl(ds, framework="pytorch", layers=MLP, **training):  # noqa: F811
+def dl(ds, framework="pytorch", layers=MLP, **training):
     return {"name": "net", "framework": framework, "task": "classification", "algorithm": "mlp", "dataset_id": ds["id"],
             "config": {"target": "churn", "layers": layers, "training": training}}
 
