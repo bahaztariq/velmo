@@ -3,7 +3,7 @@
 ## Mark
 
 `kerniq-mark.svg` — "Prism K": a pink stem with a sky-blue arm and a yellow leg.
-Where the arm crosses the stem it turns royal blue, like overlapping glass.
+Where the arm crosses the stem it turns orange (`#FF6200`).
 
 Wordmark: **kerniq** in lowercase, Inter Display Bold, letter-spacing −3%.
 
