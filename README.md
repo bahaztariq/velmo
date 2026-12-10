@@ -13,7 +13,7 @@
 Kerniq runs on your own Linux server or GPU box. The browser is the management
 interface; all datasets, models and computation stay on your infrastructure.
 
-> **Status:** Phases 1 and 2 (foundation, CLI, classic ML) are done. Only what is
+> **Status:** Phases 1 to 3 (foundation, CLI, classic ML, deep learning) are done. Only what is
 > listed under "Implemented" below actually works today.
 
 ## Implemented
@@ -74,9 +74,29 @@ interface; all datasets, models and computation stay on your infrastructure.
 | **EDA** | **Comparing runs** |
 | ![EDA](docs/screenshots/eda.png) | ![Experiment comparison](docs/screenshots/experiments.png) |
 
+### Deep learning (Phase 3)
+
+- Visual network builder (React Flow): dense, convolution, pooling, normalization,
+  dropout, embedding, LSTM and GRU layers, with output shapes and parameter counts
+  checked by the API as you edit. Templates: MLP, small CNN, LeNet-5, VGG-style
+- Save networks per project and reuse them
+- Train the same network with PyTorch or Keras (TensorFlow backend), each in its own
+  worker image, on tables or on a .zip of images in class folders
+- Optimizers (AdamW, Adam, SGD, RMSprop), learning rate schedules (step, cosine,
+  on plateau), weight decay, gradient clipping, label smoothing, mixed precision
+  (PyTorch on GPU), early stopping, image flips
+- Live loss, accuracy and learning rate curves; best and last checkpoints every epoch;
+  pause and resume from the last checkpoint; NaN losses fail the run with a clear message
+- Exports: TorchScript, ONNX and safetensors (PyTorch); SavedModel (Keras). Predictions
+  from table rows or an uploaded image
+- The CLI starts the GPU workers when it finds an NVIDIA GPU and the Container Toolkit,
+  and CPU workers otherwise
+
+> GPU training paths (CUDA, mixed precision, multi-GPU hosts) are written but have not
+> been run on real GPU hardware yet. Everything else above was tested on CPU.
+
 ## Planned
 
-- Phase 3: deep learning and the visual network builder
 - Phase 4: LLM fine-tuning, including model downloads from Hugging Face and Kaggle
 - Phase 5: AutoML, Code Studio, deployment
 
@@ -106,7 +126,7 @@ cd apps/frontend && npm install && npm run dev  # http://localhost:5173
 
 # Full stack
 cp .env.example .env    # set KERNIQ_DB_PASSWORD and KERNIQ_SECRET_KEY
-docker compose --env-file .env up -d --build --wait
+COMPOSE_PROFILES=cpu docker compose --env-file .env up -d --build --wait   # or gpu
 open http://localhost:8988
 ```
 
@@ -117,6 +137,8 @@ apps/api/          FastAPI server (lightweight, no ML dependencies)
 apps/frontend/     React + TypeScript + Vite dashboard
 apps/cli/          kerniq command-line tool (Typer + Rich)
 engines/classic-ml Classic ML worker (scikit-learn, XGBoost, LightGBM, CatBoost)
+engines/torch      PyTorch worker
+engines/keras      Keras / TensorFlow worker
 install.sh         One-line installer
 infrastructure/    Dockerfiles and scripts
 docker-compose.yml Service definitions used by the CLI
