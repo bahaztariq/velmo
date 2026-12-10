@@ -5,7 +5,15 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from kerniq_api import __version__
 from kerniq_api.config import get_settings
-from kerniq_api.routers import health
+from kerniq_api.routers import (
+    auth,
+    datasets,
+    health,
+    projects,
+    system,
+    users,
+    workspaces,
+)
 
 
 def create_app() -> FastAPI:
@@ -24,7 +32,8 @@ def create_app() -> FastAPI:
             allow_methods=["*"],
             allow_headers=["*"],
         )
-    app.include_router(health.router, prefix="/api")
+    for r in (health, auth, users, workspaces, projects, datasets, system):
+        app.include_router(r.router, prefix="/api")
     return app
 
 
