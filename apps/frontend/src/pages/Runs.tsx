@@ -3,6 +3,7 @@ import { Boxes, Download, FlaskConical, Timer } from 'lucide-react'
 import { Link } from 'react-router'
 import { PageHeader } from '@/components/AppShell'
 import { fmt } from '@/components/charts'
+import { BaseModelsPanel } from '@/components/BaseModels'
 import { ExperimentTable } from '@/components/ExperimentTable'
 import { headline } from '@/components/RunStatus'
 import { Badge, Empty, Panel } from '@/components/ui/misc'
@@ -70,7 +71,12 @@ export function ModelsPage() {
   return (
     <>
       <PageHeader title="Models" />
-      <div className="px-8 py-6">
+      <div className="space-y-6 px-8 py-6">
+        <section className="space-y-3">
+          <h2 className="text-[13px] font-semibold">Base models for fine-tuning</h2>
+          <BaseModelsPanel />
+        </section>
+        <h2 className="text-[13px] font-semibold">Trained models</h2>
         {q.isSuccess && !done.length ? <Panel><Empty icon={<Boxes />} title="No trained models yet">Every completed run saves a model you can download, export to ONNX, or test here.</Empty></Panel> : (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {done.map((e) => {
