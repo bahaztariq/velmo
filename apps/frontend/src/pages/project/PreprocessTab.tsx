@@ -1,8 +1,9 @@
 import '@xyflow/react/dist/style.css'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Background, Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react'
-import { ArrowDown, ArrowUp, Database, Eye, Plus, Save, Target, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Code2, Database, Eye, Plus, Save, Target, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { CodeDialog } from '@/components/CodeDialog'
 import { columnsOf, DatasetSelect, useTabularDatasets } from '@/components/DatasetSelect'
 import { ParamInput } from '@/components/ParamInput'
 import { Button } from '@/components/ui/button'
@@ -173,6 +174,7 @@ export function PreprocessTab({ project }: { project: Project }) {
   const [steps, setSteps] = useState<Step[]>([])
   const [current, setCurrent] = useState<Pipeline | null>(null)
   const [name, setName] = useState('Pipeline')
+  const [showCode, setShowCode] = useState(false)
   useEffect(() => { if (!dsId && datasets.data?.length) setDsId(datasets.data[0].id) }, [datasets.data, dsId])
   const ds = datasets.data?.find((d) => d.id === dsId)
   const columns = columnsOf(ds)
@@ -208,11 +210,19 @@ export function PreprocessTab({ project }: { project: Project }) {
           {columns.map((c) => <option key={c}>{c}</option>)}
         </Select>
         <div className="flex-1" />
+        <Button onClick={() => setShowCode(true)} disabled={!dsId}><Code2 />Code</Button>
         <Button onClick={() => preview.mutate()} disabled={!dsId || preview.isPending}><Eye />{preview.isPending ? 'Running…' : 'Preview'}</Button>
         <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending}><Save />{current ? 'Save changes' : 'Save pipeline'}</Button>
       </div>
       <ErrorText error={save.error} />
       <StepsEditor catalog={catalog.data} steps={steps} setSteps={setSteps} columns={columns} />
+      <CodeDialog open={showCode} onOpenChange={setShowCode} title={`${name} as code`} config={stripIds(steps)}
+        load={() => api.pipelineCode(project.id, { dataset_id: dsId, steps: stripIds(steps), target: target || undefined })}
+        onApply={(c) => {
+          const list = Array.isArray(c) ? c : c?.steps
+          if (!Array.isArray(list) || list.some((x) => !x || !catalog.data!.preprocessing[x.type])) throw new Error('Expected a list of steps, each with a known "type"')
+          setSteps(withIds(list))
+        }} />
       <ErrorText error={preview.error} />
       {preview.data && (
         <div className="grid gap-4 lg:grid-cols-2">

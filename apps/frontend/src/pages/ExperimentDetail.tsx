@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Download, FileDown, Pause, Play, RotateCcw, Square, Trash2, Upload } from 'lucide-react'
+import { Code2, Copy, Download, FileDown, Pause, Play, RotateCcw, Square, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { PageHeader } from '@/components/AppShell'
+import { CodeDialog } from '@/components/CodeDialog'
 import { EvaluationView } from '@/components/Evaluation'
 import { duration, StatusPill } from '@/components/RunStatus'
 import { Button } from '@/components/ui/button'
@@ -92,6 +93,7 @@ export function ExperimentDetailPage() {
   const { id = '' } = useParams()
   const nav = useNavigate()
   const qc = useQueryClient()
+  const [showCode, setShowCode] = useState(false)
   const q = useQuery({
     queryKey: ['experiment', id], queryFn: () => api.experiment(id),
     refetchInterval: (s) => (s.state.data && ACTIVE.includes(s.state.data.status) ? 4000 : false),
@@ -202,9 +204,12 @@ export function ExperimentDetailPage() {
                 {model && <p className="border-t border-line px-4 py-2 text-[11px] text-faint">{EXPORT_NOTE[model.format]}</p>}
               </Panel>
             )}
-            <Panel title="Configuration" action={<Button size="icon" variant="ghost" aria-label="Copy configuration" onClick={() => navigator.clipboard.writeText(JSON.stringify(cfg, null, 2))}><Copy /></Button>}>
+            <Panel title="Configuration" action={<span className="flex gap-1">
+              {['sklearn', 'pytorch', 'keras'].includes(exp.framework) && <Button size="sm" variant="ghost" onClick={() => setShowCode(true)}><Code2 />Code</Button>}
+              <Button size="icon" variant="ghost" aria-label="Copy configuration" onClick={() => navigator.clipboard.writeText(JSON.stringify(cfg, null, 2))}><Copy /></Button></span>}>
               <pre className="max-h-80 overflow-auto p-4 font-mono text-[11px] text-dim">{JSON.stringify(cfg, null, 2)}</pre>
             </Panel>
+            <CodeDialog open={showCode} onOpenChange={setShowCode} title={`${exp.name} as code`} load={() => api.experimentCode(exp.id)} />
             {Object.keys(exp.hardware ?? {}).length > 0 && (
               <Panel title="Hardware used">
                 <pre className="overflow-auto p-4 font-mono text-[11px] text-dim">{JSON.stringify(exp.hardware, null, 2)}</pre>
