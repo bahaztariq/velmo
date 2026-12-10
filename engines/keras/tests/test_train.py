@@ -109,3 +109,63 @@ def test_nan_fails(project, houses):
     exp = run(make_experiment(project, ds, "regression", "mlp", framework="keras", target="price", layers=MLP,
                               training={"epochs": 5, "lr": 1e6, "optimizer": "sgd"}))
     assert exp.status == RunStatus.failed and "NaN" in exp.error
+
+
+NEW_LAYERS = [
+    ([3, 16, 16], [{"type": "conv2d", "params": {"filters": 8}}, {"type": "residual_block", "params": {}},
+                   {"type": "dropout2d", "params": {"rate": 0.1}}, {"type": "global_max_pool", "params": {}}, {"type": "output", "params": {}}]),
+    ([12], [{"type": "to_sequence", "params": {}}, {"type": "conv1d", "params": {"filters": 8}}, {"type": "maxpool1d", "params": {}},
+            {"type": "avgpool1d", "params": {}}, {"type": "simple_rnn", "params": {"units": 8, "return_sequences": True}},
+            {"type": "attention", "params": {"heads": 2}}, {"type": "global_avg_pool", "params": {}}, {"type": "output", "params": {}}]),
+]
+
+
+@pytest.mark.parametrize("shape,layers", NEW_LAYERS)
+def test_new_layers_match_spec_params(shape, layers):
+    from kerniq_api.netspec import infer
+
+    model = build(layers, shape, 3, "classification", init="kaiming_normal")
+    assert model.output_shape == (None, 3)
+    for layer, spec in zip(model.layers, infer(layers, shape, 3)["layers"], strict=True):
+        out = list(layer.output.shape[1:])
+        assert (out if len(out) != 3 else [out[2], out[0], out[1]]) == spec["shape"], spec["type"]
+        if spec["type"] != "simple_rnn":  # the spec counts PyTorch's second recurrent bias; Keras has one
+            assert sum(w.shape.num_elements() for w in layer.trainable_weights) == spec["params"], spec["type"]
+
+
+@pytest.mark.parametrize("opt,sched,loss", [("nadam", "exponential", "focal"), ("adamax", "cosine_restarts", "cross_entropy"),
+                                            ("adagrad", "none", "cross_entropy")])
+def test_training_options(project, churn, opt, sched, loss):
+    ds = make_dataset(project, churn)
+    exp = run(make_experiment(project, ds, "classification", "mlp", framework="keras", target="churn", layers=MLP,
+                              training={"epochs": 12, "lr": 1e-2, "patience": 0, "optimizer": opt, "scheduler": sched,
+                                        "loss": loss, "class_weight": "balanced", "init": "xavier_normal"}))
+    assert exp.status == RunStatus.completed, exp.error
+    assert exp.metrics["test_accuracy"] > 0.7
+
+
+@pytest.mark.parametrize("loss", ["mae", "huber"])
+def test_regression_losses(project, houses, loss):
+    ds = make_dataset(project, houses)
+    exp = run(make_experiment(project, ds, "regression", "mlp", framework="keras", target="price", layers=MLP,
+                              training={"epochs": 40, "lr": 3e-3, "patience": 0, "loss": loss}))
+    assert exp.status == RunStatus.completed, exp.error
+
+
+def test_wrong_loss_fails(project, houses):
+    ds = make_dataset(project, houses)
+    exp = run(make_experiment(project, ds, "regression", "mlp", framework="keras", target="price", layers=MLP,
+                              training={"epochs": 2, "loss": "focal"}))
+    assert exp.status == RunStatus.failed
+    assert "isn't a regression loss" in exp.error
+
+
+def test_jitter_and_crop_keeps_size():
+    from PIL import Image
+
+    from kerniq_keras.data import jitter_and_crop
+
+    img = Image.new("RGB", (20, 16), (100, 120, 140))
+    out = jitter_and_crop(img, {"brightness": 0.3, "contrast": 0.3, "zoom": 0.3}, [0.9, 0.1, 0.8, 0.5])
+    assert out.size == (20, 16)
+    assert out.getpixel((0, 0)) != (100, 120, 140)
