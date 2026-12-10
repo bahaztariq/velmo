@@ -13,8 +13,8 @@
 Kerniq runs on your own Linux server or GPU box. The browser is the management
 interface; all datasets, models and computation stay on your infrastructure.
 
-> **Status:** Phase 1 (foundation and CLI) in progress. Only what is listed under
-> "Implemented" below actually works today.
+> **Status:** Phases 1 and 2 (foundation, CLI, classic ML) are done. Only what is
+> listed under "Implemented" below actually works today.
 
 ## Implemented
 
@@ -44,9 +44,38 @@ interface; all datasets, models and computation stay on your infrastructure.
 |---|---|
 | ![Dataset fields and preview](docs/screenshots/dataset.png) | ![Dataset picker](docs/screenshots/picker.png) |
 
+### Classic ML (Phase 2)
+
+- EDA on a bounded random sample (stats, histograms, box plots, scatter, Pearson and
+  Spearman correlation, outliers, class balance). Charts say when they use a sample.
+- Visual preprocessing builder (React Flow) with before/after previews: duplicates,
+  drop/filter, imputation (mean, median, mode, KNN), one-hot/ordinal encoding,
+  scaling, log transform, derived features, feature selection, IQR clipping and
+  removal, SMOTE, and custom Python that runs in the worker, never in the API
+- No data leakage by construction: split first, fit preprocessing on training rows
+  only, resample (SMOTE, outlier removal) training rows only
+- 28 algorithms: scikit-learn, XGBoost, LightGBM and CatBoost for classification and
+  regression; K-Means, DBSCAN, hierarchical, Gaussian mixture; PCA, t-SNE, UMAP;
+  Isolation Forest, One-Class SVM
+- Train/validation/test split, stratification, k-fold cross-validation, and grid,
+  random or Bayesian (Optuna) hyperparameter search
+- Classic ML worker (Celery) in its own image; jobs survive page reloads; live
+  progress over WebSockets; cancel, rerun with the same seed, delete
+- Evaluation: confusion matrix, ROC and PR curves, per-class F1, residuals,
+  predicted vs actual, cluster projections, explained variance, feature importance,
+  boosting curves; experiment comparison
+- Model files: joblib (with preprocessing), pickle and ONNX export; a prediction
+  form on each run; notifications when runs finish or fail
+- UI built on [BoardUI](https://www.boardui.com) components, re-tinted to the Kerniq palette
+
+| Run results | Preprocessing builder |
+|---|---|
+| ![Run results](docs/screenshots/run.png) | ![Preprocessing builder](docs/screenshots/preprocess.png) |
+| **EDA** | **Comparing runs** |
+| ![EDA](docs/screenshots/eda.png) | ![Experiment comparison](docs/screenshots/experiments.png) |
+
 ## Planned
 
-- Phase 2: EDA, preprocessing, classic ML training workers, experiments, model export
 - Phase 3: deep learning and the visual network builder
 - Phase 4: LLM fine-tuning, including model downloads from Hugging Face and Kaggle
 - Phase 5: AutoML, Code Studio, deployment
@@ -87,6 +116,7 @@ open http://localhost:8988
 apps/api/          FastAPI server (lightweight, no ML dependencies)
 apps/frontend/     React + TypeScript + Vite dashboard
 apps/cli/          kerniq command-line tool (Typer + Rich)
+engines/classic-ml Classic ML worker (scikit-learn, XGBoost, LightGBM, CatBoost)
 install.sh         One-line installer
 infrastructure/    Dockerfiles and scripts
 docker-compose.yml Service definitions used by the CLI
