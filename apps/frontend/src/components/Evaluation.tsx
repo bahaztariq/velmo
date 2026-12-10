@@ -1,4 +1,4 @@
-import { Bars, ChartFrame, fmt, Heatmap, Histogram, LineSeries, Points } from '@/components/charts'
+import { Bars, ChartFrame, fmt, Heatmap, Histogram, Legend, LineSeries, Points } from '@/components/charts'
 import type { Experiment } from '@/lib/api'
 
 const pretty = (k: string) => k.replace(/_/g, ' ')
@@ -29,7 +29,11 @@ export function MetricGrid({ metrics }: { metrics: Record<string, number> }) {
 
 export function EvaluationView({ exp, series }: { exp: Experiment; series?: Record<string, [number, number][]> }) {
   const r = exp.results ?? {}
-  const curves = Object.fromEntries(Object.entries(series ?? {}).filter(([k]) => !k.startsWith('cv_') && k !== 'search_score'))
+  const pick = (names: string[]) => Object.fromEntries(names.filter((n) => series?.[n]?.length).map((n) => [n.replace(/_/g, ' '), series![n]]))
+  const deep = !!series?.train_loss
+  const curves = deep ? {} : Object.fromEntries(Object.entries(series ?? {}).filter(([k]) => !k.startsWith('cv_') && k !== 'search_score'))
+  const loss = pick(['train_loss', 'val_loss'])
+  const acc = pick(['train_accuracy', 'val_accuracy'])
   return (
     <div className="space-y-4">
       <MetricGrid metrics={exp.metrics} />
@@ -37,6 +41,26 @@ export function EvaluationView({ exp, series }: { exp: Experiment; series?: Reco
         {Object.keys(curves).length > 0 && (
           <ChartFrame title="Training curves" note="Per boosting iteration">
             <LineSeries series={curves} xLabel="iteration" />
+          </ChartFrame>
+        )}
+        {deep && (
+          <ChartFrame title="Loss per epoch" legend={<Legend items={Object.keys(loss)} />}>
+            <LineSeries series={loss} xLabel="epoch" />
+          </ChartFrame>
+        )}
+        {deep && Object.keys(acc).length > 0 && (
+          <ChartFrame title="Accuracy per epoch" legend={<Legend items={Object.keys(acc)} />}>
+            <LineSeries series={acc} xLabel="epoch" />
+          </ChartFrame>
+        )}
+        {deep && series?.batch_loss && (
+          <ChartFrame title="Loss per batch" note="Sampled about 20 times per epoch">
+            <LineSeries series={{ 'batch loss': series.batch_loss }} xLabel="batch" />
+          </ChartFrame>
+        )}
+        {deep && series?.lr && (
+          <ChartFrame title="Learning rate per epoch">
+            <LineSeries series={{ 'learning rate': series.lr }} xLabel="epoch" />
           </ChartFrame>
         )}
         {series?.search_score && (
