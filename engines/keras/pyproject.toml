@@ -1,0 +1,47 @@
+[project]
+name = "kerniq-keras"
+version = "0.1.0"
+description = "Kerniq deep learning engine (Keras on TensorFlow)"
+readme = "README.md"
+authors = [
+    { name = "TARIQ BAHAZ", email = "174254437+bahaztariq@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "keras>=3.16.0",
+    "kerniq-api>=0.1.0",
+    "numpy>=2.5.5",
+    "pandas>=3.1.2",
+    "pillow>=13.0.0",
+    "psycopg[binary]>=3.3.10",
+    "pyarrow>=26.0.1",
+    "scikit-learn>=1.10.0",
+    "tensorflow>=2.22.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.32,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+kerniq-api = { path = "../../apps/api", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 170
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["kerniq_keras", "kerniq_api", "conftest"]
+
+[dependency-groups]
+dev = [
+    "aiosqlite>=0.22.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
