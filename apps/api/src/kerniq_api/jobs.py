@@ -15,7 +15,14 @@ QUEUE = {
     Framework.pytorch: "torch",
     Framework.keras: "tensorflow",
     Framework.finetune: "finetune",
-    Framework.python: "python",
+    Framework.python: "classic",
+}
+# Code Studio environments: each is an engine image, so a script gets that engine's libraries.
+ENVIRONMENTS = {
+    "classic": ("classic", "Classic ML: pandas, NumPy, scikit-learn, XGBoost, LightGBM, CatBoost, matplotlib, seaborn"),
+    "torch": ("torch", "PyTorch and torchvision, plus pandas and NumPy"),
+    "tensorflow": ("tensorflow", "TensorFlow and Keras, plus pandas and NumPy"),
+    "finetune": ("finetune", "Transformers, PEFT, TRL, datasets and PyTorch"),
 }
 
 celery_app = Celery("kerniq", broker=get_settings().redis_url, backend=get_settings().redis_url)
@@ -31,8 +38,11 @@ celery_app.conf.update(
 )
 
 
-def enqueue_training(experiment_id: str, framework: Framework) -> str:
-    result = celery_app.send_task("kerniq.train", args=[experiment_id], queue=QUEUE[framework])
+def enqueue_training(experiment_id: str, framework: Framework, environment: str | None = None) -> str:
+    if framework == Framework.python:  # Code Studio scripts run on the engine worker of their environment
+        result = celery_app.send_task("kerniq.script", args=[experiment_id], queue=ENVIRONMENTS[environment or "classic"][0])
+    else:
+        result = celery_app.send_task("kerniq.train", args=[experiment_id], queue=QUEUE[framework])
     return result.id
 
 

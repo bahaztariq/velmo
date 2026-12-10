@@ -267,7 +267,8 @@ async def _launch(db, exp: Experiment) -> None:
     exp.message = "Waiting for a worker"
     await db.commit()
     try:
-        exp.task_id = await run_in_threadpool(jobs.enqueue_training, str(exp.id), exp.framework)
+        args = (str(exp.id), exp.framework) + (((exp.config or {}).get("environment"),) if exp.framework == Framework.python else ())
+        exp.task_id = await run_in_threadpool(jobs.enqueue_training, *args)
     except Exception as exc:  # noqa: BLE001
         exp.status = RunStatus.failed
         exp.message = "Failed"

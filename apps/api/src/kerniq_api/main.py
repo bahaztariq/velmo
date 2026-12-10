@@ -11,6 +11,7 @@ from kerniq_api.config import get_settings
 from kerniq_api.routers import (
     architectures,
     auth,
+    code,
     datasets,
     eda,
     experiments,
@@ -54,7 +55,7 @@ def create_app() -> FastAPI:
             allow_headers=["*"],
         )
     for r in (health, auth, users, architectures, workspaces, projects, datasets, eda, pipelines, experiments, notifications, live,
-              hub, system, finetune):
+              hub, system, finetune, code):
         app.include_router(r.router, prefix="/api")
     return app
 
