@@ -13,19 +13,35 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin
-from sklearn.feature_selection import SelectKBest, f_classif, f_regression
-from sklearn.impute import KNNImputer, SimpleImputer
+from sklearn.experimental import enable_iterative_imputer  # noqa: F401 - registers IterativeImputer
+from sklearn.feature_selection import (
+    RFE,
+    SelectFromModel,
+    SelectKBest,
+    VarianceThreshold,
+    chi2,
+    f_classif,
+    f_regression,
+    mutual_info_classif,
+    mutual_info_regression,
+)
+from sklearn.impute import IterativeImputer, KNNImputer, SimpleImputer
 from sklearn.preprocessing import (
+    KBinsDiscretizer,
     LabelEncoder,
     MaxAbsScaler,
     MinMaxScaler,
     Normalizer,
     OneHotEncoder,
     OrdinalEncoder,
+    PolynomialFeatures,
     PowerTransformer,
     QuantileTransformer,
     RobustScaler,
     StandardScaler,
+)
+from sklearn.preprocessing import (
+    TargetEncoder as SkTargetEncoder,
 )
 
 from kerniq_api.catalog import PREPROCESSING_STEPS
@@ -56,6 +72,38 @@ def apply_row_steps(df: pd.DataFrame, steps: list[dict]) -> pd.DataFrame:
             df = df.drop(columns=[c for c in p.get("columns", []) if c in df.columns])
         elif kind == "filter_rows" and p.get("query"):
             df = df.query(p["query"], engine="python").reset_index(drop=True)
+        elif kind == "drop_missing":
+            cols = [c for c in (p.get("columns") or []) if c in df.columns] or df.columns.tolist()
+            limit = float(p.get("max_missing_pct", 0.0)) / 100
+            if p.get("axis", "rows") == "columns":
+                df = df.drop(columns=[c for c in cols if df[c].isna().mean() > limit])
+            else:
+                df = df[df[cols].isna().mean(axis=1) <= limit].reset_index(drop=True)
+        elif kind == "fill_forward":
+            if p.get("order_by") and p["order_by"] in df.columns:
+                df = df.sort_values(p["order_by"], kind="stable").reset_index(drop=True)
+            cols = [c for c in (p.get("columns") or []) if c in df.columns] or df.columns.tolist()
+            how = p.get("direction", "forward")
+            if how == "interpolate":
+                num = [c for c in cols if pd.api.types.is_numeric_dtype(df[c])]
+                df[num] = df[num].interpolate(limit_direction="both")
+            else:
+                df[cols] = df[cols].ffill() if how == "forward" else df[cols].bfill()
+        elif kind == "datetime_features":
+            cols = [c for c in (p.get("columns") or []) if c in df.columns]
+            if not cols:  # empty: every column that already is, or parses as, a date
+                cols = [c for c in df.columns if pd.api.types.is_datetime64_any_dtype(df[c])]
+            parts = {"date": ["year", "month", "day", "dayofweek"], "date+time": ["year", "month", "day", "dayofweek", "hour", "minute"],
+                     "all": ["year", "quarter", "month", "day", "dayofweek", "dayofyear", "hour", "minute", "second"]}[p.get("parts", "date")]
+            for c in cols:
+                d = pd.to_datetime(df[c], errors="coerce")
+                if d.notna().sum() == 0:
+                    raise ValueError(f"Column {c!r} has no values that read as dates")
+                for part in parts:
+                    df[f"{c}_{part}"] = getattr(d.dt, part)
+                df[f"{c}_is_weekend"] = (d.dt.dayofweek >= 5).astype("Int8")
+                if p.get("drop_original", True):
+                    df = df.drop(columns=[c])
         elif kind == "create_feature" and p.get("name") and p.get("expression"):
             df[p["name"]] = df.eval(p["expression"], engine="python")
         elif kind == "custom_python" and p.get("code"):
@@ -109,6 +157,42 @@ class _Log1p(BaseEstimator, TransformerMixin):
         return np.log1p(np.asarray(X, dtype=float) + self.shift_)
 
 
+class _FrequencyEncoder(BaseEstimator, TransformerMixin):
+    """Replaces each category by its share of the training rows (unseen categories get 0)."""
+
+    def fit(self, X, y=None):
+        X = pd.DataFrame(X).astype(str)
+        self.maps_ = {c: X[c].value_counts(normalize=True).to_dict() for c in X.columns}
+        return self
+
+    def transform(self, X):
+        X = pd.DataFrame(X).astype(str)
+        return np.column_stack([X[c].map(self.maps_[c]).fillna(0.0).to_numpy(float) for c in X.columns])
+
+
+class _Tfidf(BaseEstimator, TransformerMixin):
+    """TF-IDF per text column, with column-prefixed feature names."""
+
+    def __init__(self, max_features=500, ngram_max=1, min_df=1):
+        self.max_features, self.ngram_max, self.min_df = max_features, ngram_max, min_df
+
+    def fit(self, X, y=None):
+        from sklearn.feature_extraction.text import TfidfVectorizer
+
+        X = pd.DataFrame(X)
+        self.cols_ = list(X.columns)
+        self.vecs_ = [TfidfVectorizer(max_features=self.max_features, ngram_range=(1, self.ngram_max), min_df=self.min_df)
+                      .fit(X[c].fillna("").astype(str)) for c in self.cols_]
+        return self
+
+    def transform(self, X):
+        X = pd.DataFrame(X)
+        return np.hstack([v.transform(X[c].fillna("").astype(str)).toarray() for c, v in zip(self.cols_, self.vecs_, strict=True)])
+
+    def get_feature_names_out(self, input_features=None):
+        return np.array([f"{c}__{t}" for c, v in zip(self.cols_, self.vecs_, strict=True) for t in v.get_feature_names_out()])
+
+
 class FeaturePipeline(BaseEstimator, TransformerMixin):
     """Applies the 'fit' stage steps to DataFrames, column by column.
 
@@ -153,25 +237,46 @@ class FeaturePipeline(BaseEstimator, TransformerMixin):
     def _fit_step(self, kind, p, X, y, step):
         if kind == "impute":
             strategy = p.get("strategy", "median")
-            num = strategy in ("mean", "median", "knn")
+            num = strategy in ("mean", "median", "knn", "iterative")
             cols = _cols(X, step, numeric_only=num)
             cols = [c for c in cols if X[c].isna().any()] or cols
             if not cols:
                 return None
+            indicator = bool(p.get("add_indicator", False))
             if strategy == "knn":
-                imp = KNNImputer(n_neighbors=int(p.get("k", 5)))
+                imp = KNNImputer(n_neighbors=int(p.get("k", 5)), add_indicator=indicator)
+            elif strategy == "iterative":
+                imp = IterativeImputer(random_state=0, add_indicator=indicator)
+            elif strategy == "constant":
+                fill = p.get("fill_value", "")
+                if all(pd.api.types.is_numeric_dtype(X[c]) for c in cols):
+                    try:
+                        fill = float(fill or 0)
+                    except ValueError:
+                        raise ValueError(f"Fill value {fill!r} isn't a number, and these columns are numeric") from None
+                imp = SimpleImputer(strategy="constant", fill_value=fill if fill != "" else "missing", add_indicator=indicator)
             else:
-                imp = SimpleImputer(strategy=strategy)
-            data = X[cols] if num else X[cols].astype(object)
-            return ("impute", cols, imp.fit(data))
+                imp = SimpleImputer(strategy=strategy, add_indicator=indicator)
+            data = X[cols] if num or (strategy == "constant" and isinstance(imp.fill_value, float)) else X[cols].astype(object)
+            imp.fit(data)
+            return ("expand" if indicator else "impute", cols, imp)
         if kind == "encode":
             cols = _cols(X, step, categorical_only=True)
             if not cols:
                 return None
             method = p.get("method", "onehot")
             data = X[cols].astype(str)
+            if method == "frequency":
+                return ("numeric_str", cols, _FrequencyEncoder().fit(data))
+            if method == "target":
+                if y is None or self.task not in ("classification", "regression"):
+                    raise ValueError("Target encoding needs a classification or regression target")
+                enc = SkTargetEncoder(target_type="auto", random_state=0).fit(data, y)
+                return ("expand_str", cols, enc)
             if method == "onehot":
-                enc = OneHotEncoder(handle_unknown="ignore", sparse_output=False, max_categories=50)
+                drop = None if p.get("drop", "none") == "none" else p["drop"]
+                enc = OneHotEncoder(handle_unknown="infrequent_if_exist" if drop else "ignore", sparse_output=False,
+                                    max_categories=int(p.get("max_categories", 50)), drop=drop)
             else:
                 enc = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
             return (method if method == "onehot" else "ordinal", cols, enc.fit(data))
@@ -203,15 +308,73 @@ class FeaturePipeline(BaseEstimator, TransformerMixin):
             else:
                 est = PowerTransformer(method=method)
             return ("numeric", cols, est.fit(X[cols]))
-        if kind == "select_features":
-            if y is None or self.task not in ("classification", "regression"):
+        if kind == "polynomial":
+            cols = _cols(X, step, numeric_only=True)
+            if not cols:
                 return None
+            if X[cols].isna().any().any():
+                raise ValueError("Polynomial features can't handle missing values. Add Fill missing values before it.")
+            pf = PolynomialFeatures(int(p.get("degree", 2)), interaction_only=bool(p.get("interaction_only", False)), include_bias=False)
+            return ("expand", cols, pf.fit(X[cols]))
+        if kind == "binning":
+            cols = _cols(X, step, numeric_only=True)
+            if cols and X[cols].isna().any().any():
+                raise ValueError("Binning can't handle missing values. Add Fill missing values before it.")
+            kb = KBinsDiscretizer(int(p.get("n_bins", 5)), encode="ordinal", strategy=p.get("strategy", "quantile"),
+                                  quantile_method="averaged_inverted_cdf" if p.get("strategy", "quantile") == "quantile" else "warn")
+            return ("numeric", cols, kb.fit(X[cols])) if cols else None
+        if kind == "text_tfidf":
+            cols = [c for c in (p.get("columns") or []) if c in X.columns]
+            if not cols:
+                raise ValueError("Choose the text columns to turn into TF-IDF features")
+            tf = _Tfidf(int(p.get("max_features", 500)), int(p.get("ngram_max", 1)), int(p.get("min_df", 1)))
+            return ("expand", cols, tf.fit(X[cols]))
+        if kind == "select_features":
             num = X.select_dtypes(include="number")
-            k = min(int(p.get("k", 10)), num.shape[1])
-            score = f_classif if self.task == "classification" else f_regression
-            sel = SelectKBest(score, k=k).fit(num.fillna(0), y)
-            keep = list(num.columns[sel.get_support()]) + X.select_dtypes(exclude="number").columns.tolist()
-            return ("select", keep, None)
+            other = X.select_dtypes(exclude="number").columns.tolist()
+            if num.shape[1] == 0:
+                return None
+            method = p.get("method", "f_test")
+            k = max(1, min(int(p.get("k", 10)), num.shape[1]))
+            thr = float(p.get("threshold", 0.0))
+            filled = num.fillna(num.median())
+            if method == "variance":
+                keep = list(num.columns[VarianceThreshold(thr).fit(filled).get_support()])
+            elif method == "correlation":
+                corr = filled.corr().abs().fillna(0)
+                limit = thr or 0.9
+                keep = []
+                for c in num.columns:  # keep a column unless it is near-duplicate of one already kept
+                    if all(corr.loc[c, k2] < limit for k2 in keep):
+                        keep.append(c)
+            else:
+                if y is None or self.task not in ("classification", "regression"):
+                    return None
+                cls = self.task == "classification"
+                if method in ("f_test", "mutual_info", "chi2"):
+                    if method == "chi2" and not cls:
+                        raise ValueError("Chi-squared selection needs a classification target")
+                    if method == "chi2" and (filled < 0).any().any():
+                        raise ValueError("Chi-squared selection needs non-negative features. Scale with min-max first.")
+                    score = {"f_test": f_classif if cls else f_regression, "chi2": chi2,
+                             "mutual_info": mutual_info_classif if cls else mutual_info_regression}[method]
+                    sel = SelectKBest(score, k=k).fit(filled, y)
+                else:
+                    from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+                    from sklearn.linear_model import Lasso, LogisticRegression
+
+                    if method == "tree_importance":
+                        model = (RandomForestClassifier if cls else RandomForestRegressor)(n_estimators=100, random_state=0, n_jobs=-1)
+                    elif cls:
+                        model = LogisticRegression(l1_ratio=1.0, solver="liblinear", C=1.0)
+                    else:
+                        model = Lasso(alpha=0.01)
+                    if method == "rfe":
+                        sel = RFE(LogisticRegression(max_iter=1000) if cls else Lasso(alpha=0.01), n_features_to_select=k).fit(filled, y)
+                    else:
+                        sel = SelectFromModel(model, max_features=k, threshold=-np.inf if method == "tree_importance" else None).fit(filled, y)
+                keep = list(num.columns[sel.get_support()])
+            return ("select", keep + other, None)
         return None
 
     @staticmethod
@@ -226,6 +389,18 @@ class FeaturePipeline(BaseEstimator, TransformerMixin):
             X = X.drop(columns=cols)
             return pd.concat([X.reset_index(drop=True), pd.DataFrame(arr, columns=names)], axis=1)
         if kind == "ordinal":
+            X[cols] = est.transform(X[cols].astype(str))
+            return X
+        if kind in ("expand", "expand_str"):
+            data = X[cols].astype(str) if kind == "expand_str" else X[cols]
+            if isinstance(est, SimpleImputer) and not np.issubdtype(np.asarray(est.statistics_).dtype, np.number):
+                data = X[cols].astype(object)  # categorical imputer with a missing-indicator
+            arr = est.transform(data)
+            names = [f"{c}" for c in est.get_feature_names_out(cols)]
+            X = X.drop(columns=cols)
+            new = pd.DataFrame(np.asarray(arr), columns=names).infer_objects()
+            return pd.concat([X.reset_index(drop=True), new], axis=1)
+        if kind == "numeric_str":
             X[cols] = est.transform(X[cols].astype(str))
             return X
         if kind == "impute":
@@ -261,12 +436,22 @@ def apply_train_row_steps(X: pd.DataFrame, y: pd.Series | None, steps: list[dict
         elif kind == "smote":
             if task != "classification" or y is None:
                 continue
-            from imblearn.over_sampling import SMOTE
+            from imblearn import combine, over_sampling, under_sampling
 
+            method = p.get("method", "smote")
             k = min(int(p.get("k_neighbors", 5)), int(y.value_counts().min()) - 1)
-            if k < 1:
-                raise ValueError("SMOTE needs at least 2 rows in every class")
-            Xr, yr = SMOTE(k_neighbors=k, random_state=seed).fit_resample(X, y)
+            if method in ("smote", "borderline_smote", "adasyn", "smote_tomek") and k < 1:
+                raise ValueError("SMOTE-style balancing needs at least 2 rows in every class")
+            sampler = {
+                "smote": lambda k=k: over_sampling.SMOTE(k_neighbors=k, random_state=seed),
+                "borderline_smote": lambda k=k: over_sampling.BorderlineSMOTE(k_neighbors=k, random_state=seed),
+                "adasyn": lambda k=k: over_sampling.ADASYN(n_neighbors=k, random_state=seed),
+                "smote_tomek": lambda k=k: combine.SMOTETomek(smote=over_sampling.SMOTE(k_neighbors=k, random_state=seed), random_state=seed),
+                "random_over": lambda k=k: over_sampling.RandomOverSampler(random_state=seed),
+                "random_under": lambda k=k: under_sampling.RandomUnderSampler(random_state=seed),
+                "near_miss": lambda k=k: under_sampling.NearMiss(n_neighbors=max(1, k)),
+            }[method]()
+            Xr, yr = sampler.fit_resample(X, y)
             X, y = pd.DataFrame(Xr, columns=X.columns), pd.Series(yr, name=y.name)
     return X, y
 
