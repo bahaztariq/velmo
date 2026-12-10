@@ -200,3 +200,228 @@ def outliers(table: pa.Table) -> list[dict]:
                 out.append({"column": name, "outliers": b["outliers"], "pct": b["outliers"] / b["n"],
                             "low": b["whisker_low"], "high": b["whisker_high"]})
     return sorted(out, key=lambda r: -r["outliers"])
+
+
+# ------------------------------------------------------------------ seaborn-style plots
+# Groups that get a colour are capped at the 5-slot chart palette (top 4 + Other);
+# groups laid out along an axis (violin, strip, bar categories) are capped at 15.
+HUE_LIMIT = 5
+AXIS_LIMIT = 15
+KDE_POINTS = 5_000
+
+
+def _labels(table: pa.Table, name: str) -> list[str]:
+    return ["(missing)" if v is None else str(v) for v in column(table, name).to_pylist()]
+
+
+def _groups(table: pa.Table, by: str | None, limit: int, fold: bool, rows: np.ndarray | None = None) -> list[tuple[str, np.ndarray]]:
+    """[(label, row indices)] largest first. With fold, groups past the limit merge into 'Other'."""
+    rows = np.arange(table.num_rows) if rows is None else rows
+    if not by:
+        return [("all", rows)]
+    labels = np.array(_labels(table, by), dtype=object)[rows]
+    names, inv, counts = np.unique(labels.astype(str), return_inverse=True, return_counts=True)
+    order = np.argsort(-counts, kind="stable")
+    keep = order[: limit - 1] if fold and len(names) > limit else order[:limit]
+    out = [(str(names[k]), rows[inv == k]) for k in keep]
+    if fold and len(names) > limit:
+        rest = np.isin(inv, order[limit - 1:])
+        out.append(("Other", rows[rest]))
+    return out
+
+
+def _finite(x: np.ndarray) -> np.ndarray:
+    return x[np.isfinite(x)]
+
+
+def _bandwidth(x: np.ndarray) -> float:
+    sd = x.std(ddof=1) if len(x) > 1 else 0.0
+    q1, q3 = np.percentile(x, [25, 75]) if len(x) else (0, 0)
+    spread = min(sd, (q3 - q1) / 1.349) if q3 > q1 else sd
+    return float(0.9 * spread * len(x) ** -0.2) if spread > 0 else 1.0
+
+
+def _density(x: np.ndarray, grid: np.ndarray, seed: int = 0) -> list[float]:
+    """Gaussian KDE (Silverman bandwidth), evaluated on a shared grid."""
+    if len(x) < 2:
+        return [0.0] * len(grid)
+    if len(x) > KDE_POINTS:
+        x = np.random.default_rng(seed).choice(x, KDE_POINTS, replace=False)
+    h = _bandwidth(x)
+    z = (grid[:, None] - x[None, :]) / h
+    return (np.exp(-0.5 * z * z).sum(axis=1) / (len(x) * h * np.sqrt(2 * np.pi))).tolist()
+
+
+def _grid(values: list[np.ndarray], n: int = 120) -> np.ndarray:
+    allv = np.concatenate([v for v in values if len(v)]) if any(len(v) for v in values) else np.array([0.0, 1.0])
+    lo, hi = float(allv.min()), float(allv.max())
+    pad = _bandwidth(allv) * 2 if len(allv) > 1 else 1.0
+    return np.linspace(lo - pad, hi + pad, n)
+
+
+def kde(table: pa.Table, name: str, by: str | None = None) -> dict:
+    x = numeric(column(table, name))
+    groups = [(g, _finite(x[idx])) for g, idx in _groups(table, by, HUE_LIMIT, fold=True)]
+    grid = _grid([v for _, v in groups])
+    return {"grid": grid.tolist(), "series": [{"group": g, "n": len(v), "density": _density(v, grid)} for g, v in groups]}
+
+
+def violin(table: pa.Table, name: str, by: str | None = None) -> dict:
+    x = numeric(column(table, name))
+    groups = [(g, _finite(x[idx])) for g, idx in _groups(table, by, AXIS_LIMIT, fold=False)]
+    lo = min((v.min() for _, v in groups if len(v)), default=0.0)
+    hi = max((v.max() for _, v in groups if len(v)), default=1.0)
+    grid = np.linspace(lo, hi, 80)  # violins are cut at the data range, as seaborn's cut=0
+    return {"grid": grid.tolist(), "groups": [{"group": g, "density": _density(v, grid), **_box(v)} for g, v in groups]}
+
+
+def ecdf(table: pa.Table, name: str, by: str | None = None, points: int = 300) -> dict:
+    x = numeric(column(table, name))
+    out = []
+    for g, idx in _groups(table, by, HUE_LIMIT, fold=True):
+        v = np.sort(_finite(x[idx]))
+        if not len(v):
+            continue
+        pick = np.unique(np.linspace(0, len(v) - 1, min(points, len(v))).astype(int))
+        out.append({"group": g, "n": len(v), "x": v[pick].tolist(), "y": ((pick + 1) / len(v)).tolist()})
+    return {"series": out}
+
+
+def strip(table: pa.Table, name: str, by: str | None = None, per_group: int = 150, seed: int = 0) -> dict:
+    x = numeric(column(table, name))
+    rng = np.random.default_rng(seed)
+    out = []
+    for g, idx in _groups(table, by, AXIS_LIMIT, fold=False):
+        v = _finite(x[idx])
+        shown = rng.choice(v, per_group, replace=False) if len(v) > per_group else v
+        out.append({"group": g, "n": len(v), "values": shown.tolist()})
+    return {"groups": out}
+
+
+def _mean_ci(v: np.ndarray) -> tuple[float | None, float | None, float | None]:
+    if not len(v):
+        return None, None, None
+    m = float(v.mean())
+    half = 1.96 * float(v.std(ddof=1)) / np.sqrt(len(v)) if len(v) > 1 else 0.0
+    return m, m - half, m + half
+
+
+def bar(table: pa.Table, x: str, y: str | None = None, hue: str | None = None) -> dict:
+    """Count plot without y; mean of y with a 95% confidence interval with y (seaborn barplot)."""
+    cats = _groups(table, x, AXIS_LIMIT, fold=False)
+    hues = [g for g, _ in _groups(table, hue, HUE_LIMIT, fold=True)] if hue else ["all"]
+    hue_of = None
+    if hue:
+        hue_of = np.empty(table.num_rows, dtype=object)
+        for g, idx in _groups(table, hue, HUE_LIMIT, fold=True):
+            hue_of[idx] = g
+    yv = numeric(column(table, y)) if y else None
+    series = []
+    for h in hues:
+        vals, lows, highs = [], [], []
+        for _, idx in cats:
+            sel = idx if hue_of is None else idx[hue_of[idx] == h]
+            if yv is None:
+                vals.append(len(sel))
+                lows.append(None)
+                highs.append(None)
+            else:
+                m, lo, hi = _mean_ci(_finite(yv[sel]))
+                vals.append(m)
+                lows.append(lo)
+                highs.append(hi)
+        series.append({"group": h, "values": vals, "ci_low": lows, "ci_high": highs})
+    return {"categories": [g for g, _ in cats], "series": series, "stat": "mean" if y else "count"}
+
+
+def line(table: pa.Table, x: str, y: str, hue: str | None = None, bins: int = 60) -> dict:
+    """Mean of y over x with a 95% band (seaborn lineplot). Many distinct x values are binned."""
+    xv, yv = numeric(column(table, x)), numeric(column(table, y))
+    ok = np.isfinite(xv) & np.isfinite(yv)
+    uniq = np.unique(xv[ok])
+    binned = len(uniq) > bins
+    edges = np.linspace(uniq.min(), uniq.max(), bins + 1) if binned and len(uniq) else None
+    out = []
+    for g, idx in _groups(table, hue, HUE_LIMIT, fold=True):
+        idx = idx[ok[idx]]
+        keys = np.clip(np.digitize(xv[idx], edges[1:-1]), 0, bins - 1) if binned else xv[idx]
+        pts = []
+        for k in np.unique(keys):
+            sel = idx[keys == k]
+            m, lo, hi = _mean_ci(yv[sel])
+            at = float((edges[int(k)] + edges[int(k) + 1]) / 2) if binned else float(k)
+            pts.append({"x": at, "y": m, "low": lo, "high": hi, "n": len(sel)})
+        out.append({"group": g, "points": pts})
+    return {"series": out, "binned": binned}
+
+
+def regression(table: pa.Table, x: str, y: str, seed: int = 0) -> dict:
+    """Least-squares line with a 95% confidence band for the mean (seaborn regplot), plus a point sample."""
+    xv, yv = numeric(column(table, x)), numeric(column(table, y))
+    ok = np.isfinite(xv) & np.isfinite(yv)
+    xs, ys = xv[ok], yv[ok]
+    n = len(xs)
+    pts = scatter(table, x, y, None, seed)
+    if n < 3 or np.ptp(xs) == 0:
+        return {**pts, "fit": None}
+    slope, intercept = np.polyfit(xs, ys, 1)
+    resid = ys - (slope * xs + intercept)
+    s = np.sqrt((resid ** 2).sum() / (n - 2))
+    sxx = ((xs - xs.mean()) ** 2).sum()
+    gx = np.linspace(xs.min(), xs.max(), 50)
+    gy = slope * gx + intercept
+    half = 1.96 * s * np.sqrt(1 / n + (gx - xs.mean()) ** 2 / sxx)
+    r = float(np.corrcoef(xs, ys)[0, 1])
+    return {**pts, "fit": {"slope": float(slope), "intercept": float(intercept), "r": r, "r2": r * r, "n": n,
+                           "x": gx.tolist(), "y": gy.tolist(), "low": (gy - half).tolist(), "high": (gy + half).tolist()}}
+
+
+def joint(table: pa.Table, x: str, y: str, hue: str | None = None, seed: int = 0) -> dict:
+    """Scatter with each axis' marginal distribution (seaborn jointplot)."""
+    return {**scatter(table, x, y, hue, seed), "x_hist": histogram(table, x, 30), "y_hist": histogram(table, y, 30)}
+
+
+def pair(table: pa.Table, columns: list[str], hue: str | None = None, rows: int = 600, seed: int = 0) -> dict:
+    """A shared sample of complete rows for a pair grid (seaborn pairplot), plus per-column histograms."""
+    cols = [c for c in columns if is_numeric(column(table, c))][:5]
+    if len(cols) < 2:
+        raise ValueError("Pick at least two numeric columns")
+    m = np.column_stack([numeric(table.column(c)) for c in cols])
+    idx = np.flatnonzero(np.isfinite(m).all(axis=1))
+    if len(idx) > rows:
+        idx = np.sort(np.random.default_rng(seed).choice(idx, rows, replace=False))
+    out = {"columns": cols, "values": {c: m[idx, i].tolist() for i, c in enumerate(cols)}, "rows": len(idx),
+           "histograms": {c: histogram(table, c, 20) for c in cols}}
+    if hue:
+        labels = np.empty(table.num_rows, dtype=object)
+        for g, gi in _groups(table, hue, HUE_LIMIT, fold=True):
+            labels[gi] = g
+        out["hue"] = labels[idx].tolist()
+    return out
+
+
+def cluster_correlation(table: pa.Table, method: str = "pearson") -> dict:
+    """Correlation matrix reordered by average-linkage clustering on 1 − |r| (seaborn clustermap)."""
+    base = correlation(table, method)
+    names, mat = base["columns"], base.get("matrix") or []
+    if len(mat) < 2:
+        return {**base, "merges": [], "order": list(range(len(names)))}
+    r = np.nan_to_num(np.array(mat, dtype=float))
+    dist = 1 - np.abs(r)
+    clusters = {i: [i] for i in range(len(names))}
+    merges, next_id = [], len(names)
+    while len(clusters) > 1:
+        keys = list(clusters)
+        best = None
+        for a_i, a in enumerate(keys):
+            for b in keys[a_i + 1:]:
+                d = dist[np.ix_(clusters[a], clusters[b])].mean()
+                if best is None or d < best[0]:
+                    best = (d, a, b)
+        d, a, b = best
+        merges.append([a, b, float(d), len(clusters[a]) + len(clusters[b])])
+        clusters[next_id] = clusters.pop(a) + clusters.pop(b)
+        next_id += 1
+    order = next(iter(clusters.values()))
+    return {**base, "columns": [names[i] for i in order], "matrix": [[_f(r[i, j]) for j in order] for i in order],
+            "order": order, "original": names, "merges": merges}
