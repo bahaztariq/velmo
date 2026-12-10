@@ -12,16 +12,20 @@ import { Field, Input, Textarea } from '@/components/ui/input'
 import { Badge, Empty, ErrorText, Panel } from '@/components/ui/misc'
 import { api, CATEGORY_COLOR, CATEGORY_LABEL, type HubItem, type Project } from '@/lib/api'
 import { cn, formatBytes, formatCount, timeAgo } from '@/lib/utils'
+import { EdaTab } from './project/EdaTab'
+import { ModelTab } from './project/ModelTab'
+import { PreprocessTab } from './project/PreprocessTab'
+import { EvaluationTab, ExperimentsTab, TrainingTab } from './project/RunsTabs'
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'data', label: 'Data' },
-  { id: 'eda', label: 'EDA', soon: true },
-  { id: 'preprocessing', label: 'Preprocessing', soon: true },
-  { id: 'model', label: 'Model selection', soon: true },
-  { id: 'training', label: 'Training', soon: true },
-  { id: 'evaluation', label: 'Evaluation', soon: true },
-  { id: 'experiments', label: 'Experiments', soon: true },
+  { id: 'eda', label: 'EDA' },
+  { id: 'preprocessing', label: 'Preprocessing' },
+  { id: 'model', label: 'Model selection' },
+  { id: 'training', label: 'Training' },
+  { id: 'evaluation', label: 'Evaluation' },
+  { id: 'experiments', label: 'Experiments' },
   { id: 'settings', label: 'Settings' },
 ] as const
 type Tab = (typeof TABS)[number]['id']
@@ -234,10 +238,8 @@ export function ProjectDetailPage() {
           {TABS.map((t) => (
             <button
               key={t.id}
-              disabled={'soon' in t}
-              title={'soon' in t ? 'Arrives in a later phase' : undefined}
               onClick={() => nav(`/projects/${p.id}/${t.id}`)}
-              className={cn('shrink-0 border-b-2 pb-2', current === t.id ? 'border-accent text-fg' : 'border-transparent text-dim hover:text-fg', 'soon' in t && 'cursor-not-allowed text-faint hover:text-faint')}
+              className={cn('shrink-0 border-b-2 pb-2', current === t.id ? 'border-accent text-fg' : 'border-transparent text-dim hover:text-fg')}
             >
               {t.label}
             </button>
@@ -247,6 +249,12 @@ export function ProjectDetailPage() {
       <div className="px-8 py-6">
         {current === 'overview' && <OverviewTab project={p} />}
         {current === 'data' && <DataTab project={p} />}
+        {current === 'eda' && <EdaTab project={p} />}
+        {current === 'preprocessing' && <PreprocessTab project={p} />}
+        {current === 'model' && <ModelTab project={p} />}
+        {current === 'training' && <TrainingTab project={p} />}
+        {current === 'evaluation' && <EvaluationTab project={p} />}
+        {current === 'experiments' && <ExperimentsTab project={p} />}
         {current === 'settings' && <SettingsTab project={p} />}
       </div>
     </>
