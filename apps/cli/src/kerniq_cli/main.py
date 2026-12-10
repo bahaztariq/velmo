@@ -51,9 +51,15 @@ def _load_config(write: bool = True) -> dict[str, str]:
     return values
 
 
+def _gpu_profile() -> bool:
+    """Run the GPU monitor only when there is a GPU Docker can actually use."""
+    return bool(hardware.detect_gpus()[0]) and docker.nvidia_runtime_available()
+
+
 def _compose(values: dict[str, str]) -> Compose:
-    return Compose(paths.compose_file(), paths.config_file(),
-                   env={"KERNIQ_HOME": values["KERNIQ_HOME"]})
+    env = {"KERNIQ_HOME": values["KERNIQ_HOME"]}
+    env["COMPOSE_PROFILES"] = "gpu" if _gpu_profile() else ""
+    return Compose(paths.compose_file(), paths.config_file(), env=env)
 
 
 def _require_install() -> None:
@@ -86,6 +92,10 @@ def _print_services(services: list[docker.Service]) -> bool:
         else:
             ui.step(label, s.state.capitalize() or "Stopped", False)
             all_ok = False
+    if "gpu-monitor" in by_name:
+        s = by_name["gpu-monitor"]
+        ui.step("GPU Monitor", "Running" if s.state == "running" else s.state.capitalize(),
+                s.state == "running")
     # Training workers arrive in Phase 2; say so rather than pretending.
     ui.step("Training Workers", "Not installed yet", None)
     return all_ok
