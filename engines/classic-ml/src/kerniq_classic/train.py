@@ -1,0 +1,383 @@
+"""Classic ML training: split, leak-free preprocessing, optional search and CV, evaluation, export."""
+
+from __future__ import annotations
+
+import importlib
+import time
+
+import joblib
+import numpy as np
+import pandas as pd
+from sklearn import metrics as M
+from sklearn.decomposition import PCA
+from sklearn.model_selection import KFold, StratifiedKFold, cross_val_score, train_test_split
+
+from kerniq_api.catalog import ALGORITHMS, SUPERVISED
+from kerniq_api.models import ArtifactKind
+from kerniq_api.runtime import Run, experiment_dir
+from kerniq_classic.data import load_frame
+from kerniq_classic.model import KerniqModel
+from kerniq_classic.preprocess import FeaturePipeline, TargetEncoder, apply_row_steps, apply_train_row_steps
+
+MAX_POINTS = 1000
+
+
+def build_estimator(algorithm: str, params: dict, seed: int):
+    spec = ALGORITHMS[algorithm]
+    module, cls = spec["cls"].split(":")
+    Est = getattr(importlib.import_module(module), cls)
+    clean = {}
+    for p in spec["params"]:
+        v = params.get(p["name"], p["default"])
+        if v is None or v == "":
+            continue
+        if p["type"] == "int":
+            v = int(v)
+        elif p["type"] == "float":
+            v = float(v)
+        elif p["type"] == "choice" and isinstance(v, str) and v.replace(".", "", 1).isdigit():
+            v = float(v)
+        clean[p["name"]] = v
+    import inspect
+
+    sig = inspect.signature(Est.__init__).parameters
+    if "random_state" in sig and not ({"random_state", "random_seed"} & clean.keys()):
+        clean["random_state"] = seed
+    if algorithm == "catboost":
+        clean.setdefault("allow_writing_files", False)
+    return Est(**clean)
+
+
+def default_metric(task: str) -> str:
+    return {"classification": "f1_weighted", "regression": "neg_root_mean_squared_error"}.get(task, "")
+
+
+# ------------------------------------------------------------------ search
+
+def search_params(run: Run, algorithm, base_params, search, X, y, task, seed, cv_folds):
+    method = search.get("method", "none")
+    if method == "none":
+        return base_params, None
+    from sklearn.model_selection import GridSearchCV, RandomizedSearchCV
+
+    scoring = search.get("metric") or default_metric(task)
+    folds = max(2, int(cv_folds or 3))
+    cv = StratifiedKFold(folds, shuffle=True, random_state=seed) if task == "classification" else KFold(folds, shuffle=True, random_state=seed)
+    spec = {p["name"]: p for p in ALGORITHMS[algorithm]["params"]}
+    space = search.get("space") or {}
+    if not space:
+        raise ValueError("Choose at least one hyperparameter to search")
+    n_trials = int(search.get("n_trials", 20))
+    est = build_estimator(algorithm, base_params, seed)
+
+    if method in ("grid", "random"):
+        grid = {}
+        for name, values in space.items():
+            if isinstance(values, dict):  # range -> sample points
+                p = spec[name]
+                lo, hi = float(values["min"]), float(values["max"])
+                pts = np.geomspace(lo, hi, 5) if p.get("log") else np.linspace(lo, hi, 5)
+                values = sorted({int(round(v)) for v in pts}) if p["type"] == "int" else [float(v) for v in pts]
+            grid[name] = values
+        Search = GridSearchCV if method == "grid" else RandomizedSearchCV
+        kwargs = {"n_iter": n_trials, "random_state": seed} if method == "random" else {}
+        run.progress(0.2, f"{method.title()} search over {', '.join(grid)}")
+        s = Search(est, grid, scoring=scoring, cv=cv, n_jobs=1, **kwargs).fit(X, y)
+        for i, score in enumerate(s.cv_results_["mean_test_score"]):
+            run.log("search_score", i, float(score))
+        return {**base_params, **s.best_params_}, {"best_score": float(s.best_score_), "metric": scoring,
+                                                   "best_params": s.best_params_, "trials": len(s.cv_results_["params"])}
+
+    # Bayesian optimisation with Optuna
+    import optuna
+
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+
+    def objective(trial):
+        params = dict(base_params)
+        for name, rng in space.items():
+            p = spec[name]
+            if isinstance(rng, list):
+                params[name] = trial.suggest_categorical(name, rng)
+            elif p["type"] == "int":
+                params[name] = trial.suggest_int(name, int(rng["min"]), int(rng["max"]), log=bool(p.get("log")))
+            else:
+                params[name] = trial.suggest_float(name, float(rng["min"]), float(rng["max"]), log=bool(p.get("log")))
+        score = cross_val_score(build_estimator(algorithm, params, seed), X, y, scoring=scoring, cv=cv).mean()
+        run.log("search_score", trial.number, float(score))
+        run.progress(0.2 + 0.5 * (trial.number + 1) / n_trials, f"Bayesian search, trial {trial.number + 1} of {n_trials}")
+        return score
+
+    study = optuna.create_study(direction="maximize", sampler=optuna.samplers.TPESampler(seed=seed))
+    study.optimize(objective, n_trials=n_trials)
+    return {**base_params, **study.best_params}, {"best_score": float(study.best_value), "metric": scoring,
+                                                  "best_params": study.best_params, "trials": n_trials}
+
+
+# ------------------------------------------------------------------ evaluation
+
+def _sample_idx(n: int, seed: int) -> np.ndarray:
+    return np.random.default_rng(seed).choice(n, size=min(n, MAX_POINTS), replace=False)
+
+
+def eval_classification(est, X, y, classes) -> tuple[dict, dict]:
+    pred = est.predict(X)
+    m = {
+        "accuracy": M.accuracy_score(y, pred),
+        "precision": M.precision_score(y, pred, average="weighted", zero_division=0),
+        "recall": M.recall_score(y, pred, average="weighted", zero_division=0),
+        "f1": M.f1_score(y, pred, average="weighted", zero_division=0),
+        "f1_macro": M.f1_score(y, pred, average="macro", zero_division=0),
+    }
+    labels = sorted(np.unique(np.concatenate([np.asarray(y), np.asarray(pred)])).tolist())
+    names = [classes[i] if classes and 0 <= i < len(classes) else str(i) for i in labels]
+    r = {"confusion_matrix": {"labels": names, "matrix": M.confusion_matrix(y, pred, labels=labels).tolist()},
+         "per_class": {names[i]: {"precision": float(p), "recall": float(rc), "f1": float(f), "support": int(s)}
+                       for i, (p, rc, f, s) in enumerate(zip(*M.precision_recall_fscore_support(y, pred, labels=labels, zero_division=0), strict=True))}}
+    if hasattr(est, "predict_proba"):
+        try:
+            proba = est.predict_proba(X)
+            if proba.shape[1] == 2:
+                m["roc_auc"] = M.roc_auc_score(y, proba[:, 1])
+                fpr, tpr, _ = M.roc_curve(y, proba[:, 1])
+                prec, rec, _ = M.precision_recall_curve(y, proba[:, 1])
+                step = max(1, len(fpr) // 200)
+                r["roc_curve"] = {"fpr": fpr[::step].tolist(), "tpr": tpr[::step].tolist()}
+                step = max(1, len(prec) // 200)
+                r["pr_curve"] = {"precision": prec[::step].tolist(), "recall": rec[::step].tolist()}
+                m["average_precision"] = M.average_precision_score(y, proba[:, 1])
+            else:
+                m["roc_auc"] = M.roc_auc_score(y, proba, multi_class="ovr", labels=est.classes_)
+            m["log_loss"] = M.log_loss(y, proba, labels=est.classes_)
+        except ValueError:
+            pass  # e.g. a class missing from this split
+    return {k: float(v) for k, v in m.items()}, r
+
+
+def eval_regression(est, X, y, seed) -> tuple[dict, dict]:
+    pred = est.predict(X)
+    mse = M.mean_squared_error(y, pred)
+    m = {"mae": M.mean_absolute_error(y, pred), "mse": mse, "rmse": float(np.sqrt(mse)), "r2": M.r2_score(y, pred)}
+    if (np.asarray(y) != 0).all():
+        m["mape"] = M.mean_absolute_percentage_error(y, pred)
+    idx = _sample_idx(len(y), seed)
+    yv, pv = np.asarray(y)[idx], np.asarray(pred)[idx]
+    return {k: float(v) for k, v in m.items()}, {"pred_vs_actual": {"actual": yv.tolist(), "predicted": pv.tolist()},
+                                                 "residuals": (yv - pv).tolist()}
+
+
+def projection(X: pd.DataFrame, seed: int) -> np.ndarray:
+    idx = _sample_idx(len(X), seed)
+    arr = np.asarray(X, dtype=float)[idx]
+    arr = np.nan_to_num(arr)
+    return idx, PCA(n_components=2, random_state=seed).fit_transform(arr) if arr.shape[1] > 2 else arr
+
+
+def feature_importance(est, columns) -> list[dict] | None:
+    vals = None
+    if hasattr(est, "feature_importances_"):
+        vals = np.asarray(est.feature_importances_, dtype=float)
+    elif hasattr(est, "coef_"):
+        coef = np.asarray(est.coef_, dtype=float)
+        vals = np.abs(coef).mean(axis=0) if coef.ndim > 1 else np.abs(coef)
+    if vals is None or len(vals) != len(columns):
+        return None
+    order = np.argsort(vals)[::-1][:30]
+    return [{"feature": columns[i], "importance": float(vals[i])} for i in order]
+
+
+def log_training_curves(run: Run, est) -> None:
+    """Record per-iteration validation curves that boosting libraries keep after fit."""
+    curves = {}
+    if hasattr(est, "evals_result_") and est.evals_result_:  # XGBoost / LightGBM
+        res = est.evals_result_() if callable(est.evals_result_) else est.evals_result_
+        for split, metrics in res.items():
+            for name, values in metrics.items():
+                curves[f"{split}_{name}"] = values
+    elif hasattr(est, "get_evals_result"):  # CatBoost
+        for split, metrics in est.get_evals_result().items():
+            for name, values in metrics.items():
+                curves[f"{split}_{name}"] = values
+    elif hasattr(est, "train_score_"):  # sklearn GradientBoosting
+        curves["train_loss"] = est.train_score_
+    for name, values in curves.items():
+        step = max(1, len(values) // 300)
+        for i in range(0, len(values), step):
+            run.log(name, i, float(values[i]))
+
+
+# ------------------------------------------------------------------ main
+
+def train(run: Run) -> None:
+    cfg = run.config
+    task, algorithm = cfg["task"], cfg["algorithm"]
+    seed = int(cfg.get("seed", 42))
+    np.random.seed(seed)
+    steps = cfg.get("preprocessing") or []
+    split = cfg.get("split") or {}
+
+    path, fmt = run.dataset_path()
+    run.progress(0.02, "Loading data")
+    df = load_frame(path, fmt)
+    df = apply_row_steps(df, steps)
+    supervised = task in SUPERVISED
+    target = cfg.get("target")
+    if supervised:
+        if target not in df.columns:
+            raise ValueError(f"Target column '{target}' isn't in the data")
+        df = df[df[target].notna()].reset_index(drop=True)
+    features = [c for c in (cfg.get("features") or df.columns.tolist()) if c != target and c in df.columns]
+    if not features:
+        raise ValueError("No feature columns selected")
+    X_all = df[features]
+    y_all = df[target] if supervised else None
+    if len(df) < 10:
+        raise ValueError(f"Only {len(df)} rows after preprocessing; need at least 10")
+
+    tenc = TargetEncoder()
+    if task == "classification":
+        y_all = tenc.fit_transform(y_all)
+        if y_all.nunique() < 2:
+            raise ValueError("The target has only one class")
+    elif task == "regression":
+        y_all = pd.to_numeric(y_all, errors="raise")
+
+    # ---- split before anything learns from the data
+    test_size = float(split.get("test_size", 0.2))
+    val_size = float(split.get("val_size", 0.1)) if supervised else 0.0
+    stratify = y_all if (task == "classification" and split.get("stratify", True) and y_all.value_counts().min() >= 2) else None
+    if supervised and test_size > 0:
+        X_tmp, X_test, y_tmp, y_test = train_test_split(X_all, y_all, test_size=test_size, random_state=seed, stratify=stratify)
+        strat2 = y_tmp if stratify is not None and y_tmp.value_counts().min() >= 2 else None
+        if val_size > 0:
+            X_train, X_val, y_train, y_val = train_test_split(X_tmp, y_tmp, test_size=val_size / (1 - test_size), random_state=seed, stratify=strat2)
+        else:
+            X_train, y_train, X_val, y_val = X_tmp, y_tmp, None, None
+    else:
+        X_train, y_train, X_val, y_val, X_test, y_test = X_all, y_all, None, None, None, None
+    sizes = {"train": len(X_train), "validation": 0 if X_val is None else len(X_val), "test": 0 if X_test is None else len(X_test)}
+
+    run.progress(0.1, "Fitting preprocessing on the training split")
+    pre = FeaturePipeline(steps, task).fit(X_train.reset_index(drop=True), None if y_train is None else y_train.reset_index(drop=True))
+    Xtr = pre.transform(X_train.reset_index(drop=True))
+    ytr = None if y_train is None else y_train.reset_index(drop=True)
+    Xtr, ytr = apply_train_row_steps(Xtr, ytr, steps, task, seed)
+    Xva = None if X_val is None else pre.transform(X_val.reset_index(drop=True))
+    Xte = None if X_test is None else pre.transform(X_test.reset_index(drop=True))
+
+    run.running(f"Training {ALGORITHMS[algorithm]['label']}")
+    params = dict(cfg.get("params") or {})
+    search_info = None
+    if supervised:
+        params, search_info = search_params(run, algorithm, params, cfg.get("search") or {}, Xtr, ytr, task, seed,
+                                            (cfg.get("cv") or {}).get("folds"))
+
+    metrics: dict = {}
+    results: dict = {"split_sizes": sizes, "features_in": features, "features_out": list(Xtr.columns), "params": params}
+    if search_info:
+        results["search"] = search_info
+
+    folds = int((cfg.get("cv") or {}).get("folds") or 0)
+    if supervised and folds >= 2:
+        run.progress(0.7, f"{folds}-fold cross-validation")
+        cv = StratifiedKFold(folds, shuffle=True, random_state=seed) if task == "classification" else KFold(folds, shuffle=True, random_state=seed)
+        scoring = default_metric(task)
+        scores = cross_val_score(build_estimator(algorithm, params, seed), Xtr, ytr, cv=cv, scoring=scoring)
+        for i, s in enumerate(scores):
+            run.log(f"cv_{scoring}", i, float(s))
+        metrics[f"cv_{scoring}_mean"], metrics[f"cv_{scoring}_std"] = float(scores.mean()), float(scores.std())
+
+    run.progress(0.8, "Fitting final model")
+    est = build_estimator(algorithm, params, seed)
+    t0 = time.time()
+    if task in SUPERVISED:
+        fit_kwargs = {}
+        if Xva is not None and algorithm in ("xgboost", "xgboost_regressor", "lightgbm", "catboost"):
+            if algorithm == "lightgbm":
+                fit_kwargs.update(eval_X=(Xva,), eval_y=(y_val.reset_index(drop=True),))
+            else:
+                fit_kwargs["eval_set"] = [(Xva, y_val.reset_index(drop=True))]
+            if algorithm.startswith("xgboost"):
+                fit_kwargs["verbose"] = False
+        est.fit(Xtr, ytr, **fit_kwargs)
+        log_training_curves(run, est)
+    elif task == "clustering":
+        labels = est.fit_predict(Xtr)
+    elif task == "dimensionality_reduction":
+        embedding = est.fit_transform(Xtr)
+    else:
+        est.fit(Xtr)
+    metrics["fit_seconds"] = round(time.time() - t0, 3)
+
+    run.progress(0.9, "Evaluating")
+    if task == "classification":
+        tr_m, _ = eval_classification(est, Xtr, ytr, tenc.classes)
+        metrics.update({f"train_{k}": v for k, v in tr_m.items()})
+        if Xva is not None:
+            va_m, _ = eval_classification(est, Xva, y_val.reset_index(drop=True), tenc.classes)
+            metrics.update({f"val_{k}": v for k, v in va_m.items()})
+        if Xte is not None:
+            te_m, te_r = eval_classification(est, Xte, y_test.reset_index(drop=True), tenc.classes)
+            metrics.update({f"test_{k}": v for k, v in te_m.items()})
+            results.update(te_r)
+        results["classes"] = tenc.classes
+    elif task == "regression":
+        tr_m, _ = eval_regression(est, Xtr, ytr, seed)
+        metrics.update({f"train_{k}": v for k, v in tr_m.items()})
+        if Xva is not None:
+            va_m, _ = eval_regression(est, Xva, y_val.reset_index(drop=True), seed)
+            metrics.update({f"val_{k}": v for k, v in va_m.items()})
+        if Xte is not None:
+            te_m, te_r = eval_regression(est, Xte, y_test.reset_index(drop=True), seed)
+            metrics.update({f"test_{k}": v for k, v in te_m.items()})
+            results.update(te_r)
+    elif task == "clustering":
+        labels = np.asarray(labels)
+        n_clusters = len(set(labels) - {-1})
+        metrics["n_clusters"] = n_clusters
+        metrics["noise_points"] = int((labels == -1).sum())
+        if 2 <= n_clusters < len(Xtr):
+            sample = _sample_idx(len(Xtr), seed) if len(Xtr) > 10_000 else np.arange(len(Xtr))
+            arr = np.nan_to_num(np.asarray(Xtr, dtype=float))
+            metrics["silhouette"] = float(M.silhouette_score(arr[sample], labels[sample]))
+            metrics["davies_bouldin"] = float(M.davies_bouldin_score(arr, labels))
+            metrics["calinski_harabasz"] = float(M.calinski_harabasz_score(arr, labels))
+        idx, pts = projection(Xtr, seed)
+        results["cluster_sizes"] = {str(k): int(v) for k, v in zip(*np.unique(labels, return_counts=True), strict=True)}
+        results["projection"] = {"x": pts[:, 0].tolist(), "y": pts[:, 1].tolist(), "label": labels[idx].tolist()}
+    elif task == "dimensionality_reduction":
+        emb = np.asarray(embedding)
+        if hasattr(est, "explained_variance_ratio_"):
+            results["explained_variance"] = est.explained_variance_ratio_.tolist()
+            metrics["explained_variance_total"] = float(est.explained_variance_ratio_.sum())
+        idx = _sample_idx(len(emb), seed)
+        results["projection"] = {"x": emb[idx, 0].tolist(), "y": (emb[idx, 1] if emb.shape[1] > 1 else np.zeros(len(idx))).tolist()}
+        metrics["n_components"] = int(emb.shape[1])
+    elif task == "anomaly_detection":
+        pred = est.predict(Xtr)
+        scores = est.decision_function(Xtr)
+        metrics["anomalies"] = int((pred == -1).sum())
+        metrics["anomaly_rate"] = float((pred == -1).mean())
+        hist, edges = np.histogram(scores, bins=40)
+        results["score_histogram"] = {"counts": hist.tolist(), "edges": edges.tolist()}
+        idx, pts = projection(Xtr, seed)
+        results["projection"] = {"x": pts[:, 0].tolist(), "y": pts[:, 1].tolist(), "label": pred[idx].tolist()}
+
+    imp = feature_importance(est, list(Xtr.columns))
+    if imp:
+        results["feature_importance"] = imp
+
+    run.progress(0.95, "Saving model")
+    bundle = KerniqModel(task, features, steps, pre, est, tenc, target)
+    out = experiment_dir(run.exp)
+    path_joblib = out / "model.joblib"
+    joblib.dump(bundle, path_joblib, compress=3)
+    run.artifact(path_joblib, ArtifactKind.model, "joblib",
+                 {"features": features, "target": target, "task": task, "classes": tenc.classes})
+    run.complete(metrics, results)
+
+
+def task_handler(experiment_id: str, task_id: str = "") -> None:
+    from kerniq_api.runtime import run_training
+
+    run_training(experiment_id, task_id, train)
