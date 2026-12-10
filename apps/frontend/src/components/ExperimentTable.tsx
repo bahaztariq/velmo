@@ -13,6 +13,7 @@ import { cn, timeAgo } from '@/lib/utils'
 export function ExperimentTable({ rows, showProject }: { rows: Experiment[]; showProject?: Record<string, string> }) {
   const [picked, setPicked] = useState<string[]>([])
   const [comparing, setComparing] = useState(false)
+  const pickedTask = rows.find((r) => r.id === picked[0])?.task
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= 6 ? p : [...p, id]))
   return (
     <div className="space-y-4">
@@ -43,7 +44,7 @@ export function ExperimentTable({ rows, showProject }: { rows: Experiment[]; sho
               const h = headline(e)
               return (
                 <tr key={e.id} className="hover:bg-hover/40">
-                  <td className="px-3 py-2"><input type="checkbox" aria-label={`Select ${e.name}`} className="accent-[var(--color-accent)]" checked={picked.includes(e.id)} onChange={() => toggle(e.id)} disabled={e.status !== 'completed'} /></td>
+                  <td className="px-3 py-2"><input type="checkbox" aria-label={`Select ${e.name}`} className="accent-[var(--color-accent)]" checked={picked.includes(e.id)} onChange={() => toggle(e.id)} disabled={e.status !== 'completed' || (!!pickedTask && e.task !== pickedTask)} title={pickedTask && e.task !== pickedTask ? 'Compare runs of the same task' : undefined} /></td>
                   <td className="max-w-72 px-3 py-2"><Link to={`/experiments/${e.id}`} className="block truncate font-medium hover:underline">{e.name}</Link></td>
                   {showProject && <td className="px-3 py-2 text-dim"><Link to={`/projects/${e.project_id}/experiments`} className="hover:underline">{showProject[e.project_id] ?? '—'}</Link></td>}
                   <td className="px-3 py-2">

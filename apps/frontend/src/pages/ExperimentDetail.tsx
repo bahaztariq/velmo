@@ -70,7 +70,7 @@ export function ExperimentDetailPage() {
     <>
       <PageHeader
         crumbs={<>
-          <Link to="/projects" className="hover:text-fg">Projects</Link><span>/</span>
+          <Link to="/projects" className="hover:text-fg">Projects</Link><span className="mx-1.5">/</span>
           <Link to={`/projects/${exp.project_id}/experiments`} className="hover:text-fg">{project.data?.name ?? 'Project'}</Link>
         </>}
         title={<span className="flex items-center gap-3">{exp.name}<StatusPill status={exp.status} /></span>}
