@@ -23,11 +23,30 @@ interface; all datasets, models and computation stay on your infrastructure.
   - Only the dashboard port is published, on `127.0.0.1` by default
   - Health checks, restart policies, persistent data under `~/.kerniq/`
 
+- `install.sh`: checks distro, architecture, RAM, disk, Docker, Compose, NVIDIA
+  driver and Container Toolkit; supports `--dry-run`; never overwrites config;
+  keeps the previous version in `~/.kerniq/backups/` for rollback
+- `kerniq` CLI: `launch studio [-p PORT] [--host ADDR]`, `stop studio`,
+  `restart studio`, `status`, `doctor`, `logs [-f]`, `update`, `uninstall [--purge]`
+
 ## Planned (Phase 1)
 
-- `kerniq` CLI and `install.sh`
 - User auth, workspaces, projects, dataset upload, hardware stats
 - Dashboard UI
+
+## Install
+
+```bash
+curl -fsSL https://kerniq.ai/install.sh | bash      # or: bash install.sh --dry-run
+kerniq launch studio --port 8988
+```
+
+While the repository is private, install from a local checkout instead:
+
+```bash
+git clone https://github.com/bahaztariq/kerniq && cd kerniq
+KERNIQ_SOURCE_DIR=$PWD bash install.sh
+```
 
 ## Development
 
@@ -50,7 +69,8 @@ open http://localhost:8988
 ```
 apps/api/          FastAPI server (lightweight, no ML dependencies)
 apps/frontend/     React + TypeScript + Vite dashboard
-apps/cli/          kerniq command-line tool (coming next)
+apps/cli/          kerniq command-line tool (Typer + Rich)
+install.sh         One-line installer
 infrastructure/    Dockerfiles and scripts
 docker-compose.yml Service definitions used by the CLI
 ```
