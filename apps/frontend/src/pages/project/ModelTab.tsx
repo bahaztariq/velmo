@@ -1,0 +1,190 @@
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { Play, Search } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { columnsOf, DatasetSelect, useTabularDatasets } from '@/components/DatasetSelect'
+import { ParamInput } from '@/components/ParamInput'
+import { Button } from '@/components/ui/button'
+import { Field, Input, Select } from '@/components/ui/input'
+import { Empty, ErrorText, Panel } from '@/components/ui/misc'
+import { api, type ParamSpec, type Project, type Step } from '@/lib/api'
+import { cn } from '@/lib/utils'
+import { StepsEditor, stripIds, withIds } from './PreprocessTab'
+
+const TASK_LABEL: Record<string, string> = {
+  classification: 'Classification', regression: 'Regression', clustering: 'Clustering',
+  dimensionality_reduction: 'Dimensionality reduction', anomaly_detection: 'Anomaly detection',
+}
+const RECOMMENDED: Step[] = [
+  { type: 'impute', params: { strategy: 'median' } },
+  { type: 'encode', params: { method: 'onehot' } },
+  { type: 'scale', params: { method: 'standard' } },
+]
+type Range = { min: number; max: number } | (string | number | boolean)[]
+const searchable = (p: ParamSpec) => ['int', 'float', 'choice'].includes(p.type) && !(p.type !== 'choice' && (p.min == null || p.max == null)) && !['n_jobs', 'verbose'].includes(p.name)
+
+export function ModelTab({ project }: { project: Project }) {
+  const nav = useNavigate()
+  const catalog = useQuery({ queryKey: ['catalog'], queryFn: api.catalog, staleTime: Infinity })
+  const datasets = useTabularDatasets(project.id)
+  const pipelines = useQuery({ queryKey: ['pipelines', project.id], queryFn: () => api.pipelines(project.id) })
+  const [dsId, setDsId] = useState('')
+  const [task, setTask] = useState('classification')
+  const [algorithm, setAlgorithm] = useState('random_forest')
+  const [target, setTarget] = useState('')
+  const [features, setFeatures] = useState<string[]>([])
+  const [steps, setSteps] = useState<Step[]>(withIds(RECOMMENDED))
+  const [params, setParams] = useState<Record<string, any>>({})
+  const [testSize, setTestSize] = useState(20)
+  const [valSize, setValSize] = useState(10)
+  const [stratify, setStratify] = useState(true)
+  const [seed, setSeed] = useState(42)
+  const [folds, setFolds] = useState(0)
+  const [method, setMethod] = useState('none')
+  const [trials, setTrials] = useState(20)
+  const [space, setSpace] = useState<Record<string, Range>>({})
+  const [name, setName] = useState('')
+
+  useEffect(() => { if (!dsId && datasets.data?.length) setDsId(datasets.data[0].id) }, [datasets.data, dsId])
+  const ds = datasets.data?.find((d) => d.id === dsId)
+  const columns = columnsOf(ds)
+  const algos = useMemo(() => Object.entries(catalog.data?.algorithms ?? {}).filter(([, a]) => a.task === task), [catalog.data, task])
+  useEffect(() => { if (algos.length && !algos.some(([k]) => k === algorithm)) setAlgorithm(algos[0][0]) }, [algos, algorithm])
+  useEffect(() => { setParams({}); setSpace({}) }, [algorithm])
+  useEffect(() => { if (columns.length && !columns.includes(target)) setTarget(columns.at(-1)!) }, [columns.join()]) // eslint-disable-line react-hooks/exhaustive-deps
+  const spec = catalog.data?.algorithms[algorithm]
+  const supervised = catalog.data?.supervised.includes(task) ?? true
+
+  const launch = useMutation({
+    mutationFn: () => api.createExperiment(project.id, {
+      name: name || `${spec?.label ?? algorithm} on ${ds?.name ?? 'data'}`,
+      task, algorithm, dataset_id: dsId,
+      config: {
+        target: supervised ? target : undefined,
+        features: features.length ? features : undefined,
+        preprocessing: stripIds(steps),
+        params,
+        seed,
+        split: { test_size: testSize / 100, val_size: valSize / 100, stratify },
+        cv: { folds },
+        search: method === 'none' ? { method } : { method, n_trials: trials, space },
+      },
+    }),
+    onSuccess: (e) => nav(`/experiments/${e.id}`),
+  })
+
+  if (datasets.isSuccess && !datasets.data?.length) return <Panel><Empty title="No tabular datasets yet">Add one in the Data tab to train a model.</Empty></Panel>
+  if (!catalog.data || !spec) return null
+  const featureChoices = columns.filter((c) => c !== target)
+
+  return (
+    <form className="grid gap-5 xl:grid-cols-[1fr_320px]" onSubmit={(e) => { e.preventDefault(); launch.mutate() }}>
+      <div className="space-y-5">
+        <Panel title="Data and task">
+          <div className="grid gap-4 p-4 md:grid-cols-2">
+            <Field label="Dataset"><DatasetSelect datasets={datasets.data ?? []} value={dsId} onChange={setDsId} /></Field>
+            <Field label="Task">
+              <Select value={task} onChange={(e) => setTask(e.target.value)}>{catalog.data.tasks.map((t) => <option key={t} value={t}>{TASK_LABEL[t] ?? t}</option>)}</Select>
+            </Field>
+            {supervised && <Field label="Target column" hint="What the model learns to predict"><Select value={target} onChange={(e) => setTarget(e.target.value)}>{columns.map((c) => <option key={c}>{c}</option>)}</Select></Field>}
+            <Field label="Algorithm"><Select value={algorithm} onChange={(e) => setAlgorithm(e.target.value)}>{algos.map(([k, a]) => <option key={k} value={k}>{a.label}</option>)}</Select></Field>
+            <div className="md:col-span-2">
+              <ParamInput spec={{ name: 'feature_columns', type: 'columns', default: [] }} value={features} onChange={setFeatures} columns={featureChoices} />
+            </div>
+          </div>
+        </Panel>
+
+        <Panel title="Preprocessing" action={
+          <Select className="h-7 w-48" value="" onChange={(e) => {
+            const p = pipelines.data?.find((x) => x.id === e.target.value)
+            if (p) setSteps(withIds(p.steps))
+            if (e.target.value === 'recommended') setSteps(withIds(RECOMMENDED))
+            if (e.target.value === 'none') setSteps([])
+          }}>
+            <option value="">Load steps from…</option>
+            <option value="recommended">Recommended defaults</option>
+            <option value="none">No preprocessing</option>
+            {pipelines.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </Select>
+        }>
+          <div className="p-3"><StepsEditor catalog={catalog.data} steps={steps} setSteps={setSteps} columns={columns} /></div>
+        </Panel>
+
+        <Panel title={`${spec.label} settings`}>
+          <div className="grid gap-4 p-4 md:grid-cols-3">
+            {spec.params.map((p) => <ParamInput key={p.name} spec={p} value={params[p.name]} onChange={(v) => setParams({ ...params, [p.name]: v })} />)}
+          </div>
+        </Panel>
+
+        {supervised && (
+          <Panel title="Hyperparameter search" action={<Search className="size-3.5 text-faint" />}>
+            <div className="space-y-4 p-4">
+              <div className="flex flex-wrap gap-2">
+                {[['none', 'Off'], ['grid', 'Grid'], ['random', 'Random'], ['bayesian', 'Bayesian (Optuna)']].map(([k, l]) => (
+                  <button type="button" key={k} onClick={() => setMethod(k)} className={cn('h-7 rounded-md px-3 text-xs ring-1 ring-inset', method === k ? 'bg-accent/20 text-fg ring-accent/60' : 'text-dim ring-line hover:text-fg')}>{l}</button>
+                ))}
+              </div>
+              {method !== 'none' && (
+                <>
+                  <p className="text-xs text-dim">Each candidate is scored with cross-validation on the training split. {method === 'grid' ? 'Ranges are sampled at 5 points.' : ''}</p>
+                  {method !== 'grid' && <Field label="Trials"><Input type="number" min={1} max={500} value={trials} onChange={(e) => setTrials(+e.target.value)} className="w-28" /></Field>}
+                  <div className="divide-y divide-line rounded-md border border-line">
+                    {spec.params.filter(searchable).map((p) => {
+                      const on = p.name in space
+                      const r = space[p.name]
+                      return (
+                        <div key={p.name} className="flex flex-wrap items-center gap-3 px-3 py-2">
+                          <label className="flex w-44 items-center gap-2 text-xs">
+                            <input type="checkbox" className="accent-[var(--color-accent)]" checked={on} onChange={(e) => {
+                              const next = { ...space }
+                              if (e.target.checked) next[p.name] = p.type === 'choice' ? [...(p.choices ?? [])] : { min: p.min!, max: p.max! }
+                              else delete next[p.name]
+                              setSpace(next)
+                            }} />{p.name.replace(/_/g, ' ')}
+                          </label>
+                          {on && !Array.isArray(r) && r && (
+                            <span className="flex items-center gap-2 text-xs text-dim">
+                              <Input type="number" step="any" className="h-7 w-24" value={r.min} onChange={(e) => setSpace({ ...space, [p.name]: { ...r, min: +e.target.value } })} />to
+                              <Input type="number" step="any" className="h-7 w-24" value={r.max} onChange={(e) => setSpace({ ...space, [p.name]: { ...r, max: +e.target.value } })} />
+                              {p.log && <span className="text-faint">log scale</span>}
+                            </span>
+                          )}
+                          {on && Array.isArray(r) && <span className="text-xs text-dim">{r.join(', ')}</span>}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          </Panel>
+        )}
+      </div>
+
+      <div className="space-y-5">
+        <Panel title="Validation">
+          <div className="space-y-4 p-4">
+            {supervised ? (
+              <>
+                <Field label={`Test split: ${testSize}%`}><input type="range" min={5} max={50} value={testSize} onChange={(e) => setTestSize(+e.target.value)} className="w-full accent-[var(--color-accent)]" /></Field>
+                <Field label={`Validation split: ${valSize}%`}><input type="range" min={0} max={30} value={valSize} onChange={(e) => setValSize(+e.target.value)} className="w-full accent-[var(--color-accent)]" /></Field>
+                <p className="text-[11px] text-faint">Training gets {100 - testSize - valSize}% of rows. Preprocessing is fitted on those rows only.</p>
+                {task === 'classification' && <label className="flex items-center justify-between text-xs text-dim">Stratify by target<input type="checkbox" className="accent-[var(--color-accent)]" checked={stratify} onChange={(e) => setStratify(e.target.checked)} /></label>}
+                <Field label="Cross-validation folds" hint="0 turns it off"><Input type="number" min={0} max={20} value={folds} onChange={(e) => setFolds(+e.target.value)} /></Field>
+              </>
+            ) : <p className="text-xs text-dim">Unsupervised runs fit on all rows after preprocessing.</p>}
+            <Field label="Random seed" hint="Same seed, data and settings give the same result"><Input type="number" value={seed} onChange={(e) => setSeed(+e.target.value)} /></Field>
+          </div>
+        </Panel>
+        <Panel title="Run">
+          <div className="space-y-3 p-4">
+            <Field label="Run name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder={`${spec.label} on ${ds?.name ?? 'data'}`} /></Field>
+            <ErrorText error={launch.error} />
+            <Button variant="primary" className="w-full" disabled={launch.isPending || !dsId}><Play />{launch.isPending ? 'Starting…' : 'Start training'}</Button>
+            <p className="text-[11px] text-faint">Runs on the classic ML worker. You can leave this page; progress is saved.</p>
+          </div>
+        </Panel>
+      </div>
+    </form>
+  )
+}
