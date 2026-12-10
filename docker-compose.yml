@@ -91,6 +91,30 @@ services:
       redis: { condition: service_healthy }
     networks: [internal]
 
+  # Classic ML engine. Runs training jobs from the "classic" queue; user code in
+  # preprocessing steps runs here, never in the API.
+  worker-classic:
+    <<: *restart
+    image: kerniq/worker-classic:${KERNIQ_VERSION:-dev}
+    build:
+      context: .
+      dockerfile: infrastructure/docker/classic-worker.Dockerfile
+    user: "${KERNIQ_UID:-1000}:${KERNIQ_GID:-1000}"
+    environment:
+      KERNIQ_DATABASE_URL: postgresql+asyncpg://kerniq:${KERNIQ_DB_PASSWORD}@postgres:5432/kerniq
+      KERNIQ_REDIS_URL: redis://redis:6379/0
+      KERNIQ_SECRET_KEY: ${KERNIQ_SECRET_KEY:?set KERNIQ_SECRET_KEY}
+      KERNIQ_DATA_DIR: /var/lib/kerniq
+      KERNIQ_WORKER_CONCURRENCY: ${KERNIQ_CLASSIC_CONCURRENCY:-2}
+      HOME: /tmp
+    volumes:
+      - ${KERNIQ_HOME:-~/.kerniq}/data:/var/lib/kerniq/data
+      - ${KERNIQ_HOME:-~/.kerniq}/artifacts:/var/lib/kerniq/artifacts
+    depends_on:
+      api: { condition: service_healthy }
+    stop_grace_period: 60s
+    networks: [internal]
+
   frontend:
     <<: *restart
     image: kerniq/frontend:${KERNIQ_VERSION:-dev}
