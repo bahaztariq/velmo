@@ -102,3 +102,9 @@ async def test_overview_counts_datasets(client, workspace, project):
     await upload(client, project, "customers.csv", CSV)
     ov = (await client.get(f"/api/workspaces/{workspace['id']}/overview")).json()
     assert ov["datasets"] == 1 and ov["dataset_bytes"] == len(CSV) and ov["projects"] == 1
+
+
+async def test_workspace_dataset_list(client, workspace, project):
+    await upload(client, project, "customers.csv", CSV)
+    listed = (await client.get(f"/api/workspaces/{workspace['id']}/datasets")).json()
+    assert [d["name"] for d in listed] == ["customers"]

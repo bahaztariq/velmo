@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, Response
 from sqlalchemy import func, select
 
 from kerniq_api import profiling, storage
-from kerniq_api.deps import DB, CurrentUser, require_project
+from kerniq_api.deps import DB, CurrentUser, require_project, require_workspace
 from kerniq_api.models import Dataset, DatasetFormat, DatasetVersion, Project, User
 from kerniq_api.schemas import DatasetOut, DatasetPatch, Preview
 
@@ -68,6 +68,15 @@ async def list_datasets(project_id: uuid.UUID, db: DB, user: CurrentUser) -> lis
     await require_project(db, project_id, user)
     return list(await db.scalars(select(Dataset).where(Dataset.project_id == project_id)
                                  .order_by(Dataset.updated_at.desc())))
+
+
+@router.get("/workspaces/{workspace_id}/datasets", response_model=list[DatasetOut])
+async def list_workspace_datasets(workspace_id: uuid.UUID, db: DB, user: CurrentUser) -> list[Dataset]:
+    """All datasets across the workspace's projects, newest first."""
+    await require_workspace(db, workspace_id, user)
+    return list(await db.scalars(select(Dataset).join(Project, Project.id == Dataset.project_id)
+                                 .where(Project.workspace_id == workspace_id)
+                                 .order_by(Dataset.updated_at.desc()).limit(500)))
 
 
 @router.post("/projects/{project_id}/datasets", response_model=DatasetOut, status_code=201)
