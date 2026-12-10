@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="KERNIQ_", env_file=".env", extra="ignore")
 
     env: str = "production"
+    version: str = "dev"  # the image tag, used in generated deployment bundles
     database_url: str = "postgresql+asyncpg://kerniq:kerniq@localhost:5432/kerniq"
     redis_url: str = "redis://localhost:6379/0"
     data_dir: Path = Path("/var/lib/kerniq")
