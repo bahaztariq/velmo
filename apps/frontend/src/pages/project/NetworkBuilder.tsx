@@ -162,6 +162,11 @@ function Canvas({ catalog, layers, setLayers, inputLabel, image, check }: {
   )
 }
 
+const OPT_LABELS: Record<string, string> = { adamw: 'AdamW', adam: 'Adam', sgd: 'SGD with momentum', rmsprop: 'RMSprop', nadam: 'Nadam', radam: 'RAdam (PyTorch)', adamax: 'Adamax', adagrad: 'Adagrad', adadelta: 'Adadelta' }
+const SCHED_LABELS: Record<string, string> = { none: 'Constant', step: 'Step decay', cosine: 'Cosine', plateau: 'Reduce on plateau', exponential: 'Exponential decay', cosine_restarts: 'Cosine with warm restarts' }
+const LOSS_LABELS: Record<string, string> = { cross_entropy: 'Cross-entropy', focal: 'Focal (imbalanced classes)', mse: 'Mean squared error', mae: 'Mean absolute error', huber: 'Huber (robust to outliers)' }
+const INIT_LABELS: Record<string, string> = { default: 'Framework default', xavier_uniform: 'Xavier (Glorot) uniform', xavier_normal: 'Xavier (Glorot) normal', kaiming_uniform: 'Kaiming (He) uniform', kaiming_normal: 'Kaiming (He) normal', orthogonal: 'Orthogonal' }
+
 export function NetworkBuilder({ project }: { project: Project }) {
   const nav = useNavigate()
   const qc = useQueryClient()
@@ -177,12 +182,12 @@ export function NetworkBuilder({ project }: { project: Project }) {
   const [features, setFeatures] = useState<string[]>([])
   const [size, setSize] = useState(64)
   const [channels, setChannels] = useState(3)
-  const [augment, setAugment] = useState(true)
+  const [augment, setAugment] = useState({ flip: true, vflip: false, rotate: 0, brightness: 0, contrast: 0, zoom: 0 })
   const [template, setTemplate] = useState('')
   const [layers, setLayers] = useState<Layer[]>([])
   const [archId, setArchId] = useState<string | undefined>()
   const [archName, setArchName] = useState('')
-  const [t, setT] = useState({ epochs: 20, batch_size: 64, optimizer: 'adamw', lr: 0.001, weight_decay: 0, scheduler: 'none', patience: 5, grad_clip: 0, mixed_precision: false, label_smoothing: 0 })
+  const [t, setT] = useState({ epochs: 20, batch_size: 64, optimizer: 'adamw', lr: 0.001, weight_decay: 0, scheduler: 'none', step_size: 10, gamma: 0.5, patience: 5, grad_clip: 0, mixed_precision: false, label_smoothing: 0, loss: '', init: 'default', class_weight: 'none' })
   const [testSize, setTestSize] = useState(15)
   const [valSize, setValSize] = useState(15)
   const [seed, setSeed] = useState(42)
@@ -194,6 +199,8 @@ export function NetworkBuilder({ project }: { project: Project }) {
   const columns = columnsOf(ds)
   useEffect(() => { if (columns.length && !columns.includes(target)) setTarget(columns.at(-1)!) }, [columns.join()]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (image) setTask('classification') }, [image])
+  useEffect(() => { if (framework === 'keras' && t.optimizer === 'radam') setT((x) => ({ ...x, optimizer: 'adamw' })) }, [framework, t.optimizer])
+  useEffect(() => { setT((x) => ({ ...x, loss: '' })) }, [task])
   // Start from the template that fits the data, until the user picks one.
   useEffect(() => {
     if (!catalog.data || !ds || layers.length) return
@@ -222,8 +229,8 @@ export function NetworkBuilder({ project }: { project: Project }) {
       framework, task, algorithm: archName ? 'custom' : template || 'custom', dataset_id: dsId,
       config: {
         target: image ? undefined : target, features: !image && features.length ? features : undefined,
-        image: image ? { size, channels, augment: augment ? { flip: true } : undefined } : undefined,
-        layers: strip(layers), training: t, seed, split: { test_size: testSize / 100, val_size: valSize / 100 },
+        image: image ? { size, channels, augment: Object.fromEntries(Object.entries(augment).filter(([, v]) => v)) } : undefined,
+        layers: strip(layers), training: { ...t, loss: t.loss || undefined, class_weight: task === 'classification' ? t.class_weight : 'none' }, seed, split: { test_size: testSize / 100, val_size: valSize / 100 },
       },
     }),
     onSuccess: (e) => nav(`/experiments/${e.id}`),
@@ -297,10 +304,24 @@ export function NetworkBuilder({ project }: { project: Project }) {
           <div className="grid gap-4 p-4 md:grid-cols-3">
             <Field label="Epochs"><Input type="number" min={1} max={10000} value={t.epochs} onChange={(e) => setTv('epochs', +e.target.value)} /></Field>
             <Field label="Batch size"><Input type="number" min={1} value={t.batch_size} onChange={(e) => setTv('batch_size', +e.target.value)} /></Field>
-            <Field label="Optimizer"><Select value={t.optimizer} onChange={(e) => setTv('optimizer', e.target.value)}>{cat.optimizers.map((o) => <option key={o}>{o}</option>)}</Select></Field>
+            <Field label="Optimizer"><Select value={t.optimizer} onChange={(e) => setTv('optimizer', e.target.value)}>{cat.optimizers.filter((o) => framework === 'pytorch' || !cat.torch_only_optimizers?.includes(o)).map((o) => <option key={o} value={o}>{OPT_LABELS[o] ?? o}</option>)}</Select></Field>
             <Field label="Learning rate"><Input type="number" step="any" min={0} value={t.lr} onChange={(e) => setTv('lr', +e.target.value)} /></Field>
             <Field label="Weight decay"><Input type="number" step="any" min={0} value={t.weight_decay} onChange={(e) => setTv('weight_decay', +e.target.value)} /></Field>
-            <Field label="Learning rate schedule"><Select value={t.scheduler} onChange={(e) => setTv('scheduler', e.target.value)}>{cat.schedulers.map((o) => <option key={o}>{o}</option>)}</Select></Field>
+            <Field label="Learning rate schedule"><Select value={t.scheduler} onChange={(e) => setTv('scheduler', e.target.value)}>{cat.schedulers.map((o) => <option key={o} value={o}>{SCHED_LABELS[o] ?? o}</option>)}</Select></Field>
+            {['step', 'cosine_restarts'].includes(t.scheduler) && (
+              <Field label={t.scheduler === 'step' ? 'Step every N epochs' : 'First restart after N epochs'}><Input type="number" min={1} value={t.step_size} onChange={(e) => setTv('step_size', +e.target.value)} /></Field>
+            )}
+            {['step', 'plateau', 'exponential'].includes(t.scheduler) && (
+              <Field label="Decay factor" hint={t.scheduler === 'exponential' ? 'Learning rate is multiplied by this every epoch' : 'Learning rate is multiplied by this at each drop'}><Input type="number" step="any" min={0.01} max={1} value={t.gamma} onChange={(e) => setTv('gamma', +e.target.value)} /></Field>
+            )}
+            <Field label="Loss"><Select value={t.loss} onChange={(e) => setTv('loss', e.target.value)}>
+              <option value="">Default ({task === 'classification' ? 'cross-entropy' : 'MSE'})</option>
+              {(cat.losses?.[task] ?? []).map((o) => <option key={o} value={o}>{LOSS_LABELS[o] ?? o}</option>)}
+            </Select></Field>
+            <Field label="Weight init"><Select value={t.init} onChange={(e) => setTv('init', e.target.value)}>{(cat.inits ?? ['default']).map((o) => <option key={o} value={o}>{INIT_LABELS[o] ?? o}</option>)}</Select></Field>
+            {task === 'classification' && (
+              <Field label="Class weights" hint="Balanced weighs rare classes up in the loss"><Select value={t.class_weight} onChange={(e) => setTv('class_weight', e.target.value)}><option value="none">None</option><option value="balanced">Balanced</option></Select></Field>
+            )}
             <Field label="Early stopping patience" hint="Epochs without a better validation loss; 0 turns it off"><Input type="number" min={0} value={t.patience} onChange={(e) => setTv('patience', +e.target.value)} /></Field>
             <Field label="Gradient clipping" hint="Max gradient norm; 0 turns it off"><Input type="number" step="any" min={0} value={t.grad_clip} onChange={(e) => setTv('grad_clip', +e.target.value)} /></Field>
             {framework === 'pytorch' && task === 'classification' && (
@@ -312,9 +333,21 @@ export function NetworkBuilder({ project }: { project: Project }) {
               </label>
             )}
             {image && (
-              <label className="flex items-center justify-between gap-3 text-xs text-dim md:col-span-3">Random horizontal flips on training images
-                <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={augment} onChange={(e) => setAugment(e.target.checked)} />
-              </label>
+              <div className="grid gap-3 border-t border-line pt-3 md:col-span-3 md:grid-cols-3">
+                <p className="text-xs font-medium md:col-span-3">Augmentation on training images</p>
+                {(['flip', 'vflip'] as const).map((k) => (
+                  <label key={k} className="flex items-center justify-between gap-3 text-xs text-dim">{k === 'flip' ? 'Random horizontal flips' : 'Random vertical flips'}
+                    <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={augment[k]} onChange={(e) => setAugment({ ...augment, [k]: e.target.checked })} />
+                  </label>
+                ))}
+                <span className="hidden md:block" />
+                <Field label="Rotate up to (degrees)"><Input type="number" min={0} max={180} value={augment.rotate} onChange={(e) => setAugment({ ...augment, rotate: +e.target.value })} /></Field>
+                {(['brightness', 'contrast', 'zoom'] as const).map((k) => (
+                  <Field key={k} label={`${k[0].toUpperCase() + k.slice(1)} jitter: ${Math.round(augment[k] * 100)}%`}>
+                    <input type="range" min={0} max={50} value={augment[k] * 100} onChange={(e) => setAugment({ ...augment, [k]: +e.target.value / 100 })} className="w-full accent-[var(--color-accent)]" />
+                  </Field>
+                ))}
+              </div>
             )}
           </div>
         </Panel>

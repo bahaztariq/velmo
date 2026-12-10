@@ -85,7 +85,7 @@ export type Workers = { reachable: boolean; workers: Record<string, string[]>; q
 
 export type Layer = { id?: string; type: string; params?: Record<string, any> }
 export type LayerSpec = { label: string; group: string; params: ParamSpec[] }
-export type DeepCatalog = { layers: Record<string, LayerSpec>; templates: Record<string, { label: string; input: 'tabular' | 'image'; layers: Layer[] }>; optimizers: string[]; schedulers: string[]; tasks: string[] }
+export type DeepCatalog = { layers: Record<string, LayerSpec>; templates: Record<string, { label: string; input: 'tabular' | 'image'; layers: Layer[] }>; optimizers: string[]; schedulers: string[]; tasks: string[]; torch_only_optimizers?: string[]; losses?: Record<string, string[]>; inits?: string[]; augmentations?: Record<string, string> }
 export type NetCheck = { ok: true; layers: { type: string; shape: number[]; params: number }[]; total_params: number; output_shape: number[] } | { ok: false; error: string; index: number }
 export type Architecture = { id: string; project_id: string; name: string; framework: 'pytorch' | 'keras'; graph: { input?: 'tabular' | 'image'; layers?: Layer[] }; updated_at: string }
 export type ExportFormat = 'pickle' | 'onnx' | 'torchscript' | 'safetensors' | 'savedmodel'
