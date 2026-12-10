@@ -68,7 +68,7 @@ async def test_wrong_task_for_algorithm(client, project, dataset, queued):
 
 async def test_unbuilt_engine_rejected(client, project, dataset, queued):
     b = body(dataset)
-    b["framework"] = "finetune"
+    b["framework"] = "python"
     r = await client.post(f"/api/projects/{project['id']}/experiments", json=b)
     assert r.status_code == 422 and "isn't available" in r.text
 
