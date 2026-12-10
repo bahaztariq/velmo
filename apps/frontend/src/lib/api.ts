@@ -1,0 +1,123 @@
+// Typed client for the Kerniq API. Cookies carry the session.
+
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers)
+  if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
+  const res = await fetch(`/api${path}`, { ...init, headers, credentials: 'same-origin' })
+  if (res.status === 204) return undefined as T
+  const body = await res.json().catch(() => null)
+  if (!res.ok) {
+    const detail = body?.detail
+    const msg = typeof detail === 'string' ? detail : Array.isArray(detail) ? detail.map((d) => d.msg).join(', ') : res.statusText
+    throw new ApiError(res.status, msg)
+  }
+  return body as T
+}
+
+const json = (method: string, data?: unknown): RequestInit => ({ method, body: data === undefined ? undefined : JSON.stringify(data) })
+
+export type User = { id: string; email: string; name: string; is_admin: boolean; created_at: string }
+export type Role = 'owner' | 'admin' | 'member'
+export type Workspace = { id: string; name: string; description: string; created_at: string; role: Role | null }
+export type Overview = { projects: number; active_projects: number; archived_projects: number; datasets: number; dataset_bytes: number; members: number }
+export type Category = 'classic_ml' | 'deep_learning' | 'llm_finetuning' | 'computer_vision' | 'custom'
+export type Project = {
+  id: string; workspace_id: string; name: string; description: string; category: Category
+  status: 'active' | 'archived'; settings: Record<string, unknown>; created_at: string; updated_at: string; dataset_count: number
+}
+export type Column = { name: string; type: string; missing: number; missing_pct: number }
+export type Profile = {
+  kind?: 'tabular' | 'text' | 'images'; columns?: Column[]; missing_cells?: number
+  classes?: Record<string, number>; lines?: number; whitespace_tokens?: number
+  mean_chars?: number; min_chars?: number; max_chars?: number; median_chars?: number
+  source?: { type: string; ref: string }
+}
+export type DatasetVersion = { id: string; version: number; original_filename: string; size_bytes: number; sha256: string; row_count: number | null; profile: Profile; created_at: string }
+export type Dataset = { id: string; project_id: string; name: string; description: string; format: string; created_at: string; updated_at: string; versions: DatasetVersion[] }
+export type Preview = { columns: string[]; rows: unknown[][]; offset: number; limit: number; total: number | null }
+export type Member = { user: User; role: Role; created_at: string }
+export type HubItem = { source: 'huggingface' | 'kaggle'; id: string; title: string; url: string; downloads: number | null; likes: number | null; task: string | null; size_bytes: number | null; gated: boolean; curated: boolean }
+export type HubSearch = { results: HubItem[]; huggingface: string; kaggle: string; kaggle_note?: string }
+export type ImportJob = { id: string; project_id: string; source: string; ref: string; options: Record<string, string>; status: 'queued' | 'running' | 'completed' | 'failed'; bytes_done: number; bytes_total: number | null; message: string; dataset_id: string | null }
+export type Gpu = { index: number; name: string; utilization_pct: number | null; memory_used_mb: number | null; memory_total_mb: number | null; temperature_c: number | null; power_w: number | null; driver: string }
+export type Hardware = {
+  cpu: { percent: number; per_core: number[]; cores: number; load_avg: number[] }
+  memory: { total: number; used: number; percent: number }
+  disk: { path: string; total: number; used: number; free: number; percent: number }
+  platform: { system: string; release: string; machine: string }
+  gpu: { status: string; gpus: Gpu[]; detail?: string }
+}
+
+export const api = {
+  setup: () => request<{ needs_setup: boolean; allow_signup: boolean }>('/auth/setup'),
+  me: () => request<User>('/auth/me'),
+  register: (d: { email: string; name: string; password: string }) => request<User>('/auth/register', json('POST', d)),
+  login: (d: { email: string; password: string }) => request<User>('/auth/login', json('POST', d)),
+  logout: () => request<void>('/auth/logout', { method: 'POST' }),
+
+  users: () => request<User[]>('/users'),
+  createUser: (d: { email: string; name: string; password: string }) => request<User>('/users', json('POST', d)),
+
+  workspaces: () => request<Workspace[]>('/workspaces'),
+  createWorkspace: (d: { name: string; description?: string }) => request<Workspace>('/workspaces', json('POST', d)),
+  updateWorkspace: (id: string, d: { name?: string; description?: string }) => request<Workspace>(`/workspaces/${id}`, json('PATCH', d)),
+  overview: (id: string) => request<Overview>(`/workspaces/${id}/overview`),
+  members: (id: string) => request<Member[]>(`/workspaces/${id}/members`),
+  addMember: (id: string, d: { email: string; role: Role }) => request<Member>(`/workspaces/${id}/members`, json('POST', d)),
+  removeMember: (id: string, userId: string) => request<void>(`/workspaces/${id}/members/${userId}`, { method: 'DELETE' }),
+
+  projects: (wsId: string, archived = false) => request<Project[]>(`/workspaces/${wsId}/projects?include_archived=${archived}`),
+  createProject: (wsId: string, d: { name: string; description: string; category: Category }) => request<Project>(`/workspaces/${wsId}/projects`, json('POST', d)),
+  project: (id: string) => request<Project>(`/projects/${id}`),
+  updateProject: (id: string, d: Partial<Pick<Project, 'name' | 'description' | 'category' | 'settings'>>) => request<Project>(`/projects/${id}`, json('PATCH', d)),
+  archiveProject: (id: string) => request<Project>(`/projects/${id}/archive`, { method: 'POST' }),
+  unarchiveProject: (id: string) => request<Project>(`/projects/${id}/unarchive`, { method: 'POST' }),
+  duplicateProject: (id: string) => request<Project>(`/projects/${id}/duplicate`, { method: 'POST' }),
+  deleteProject: (id: string) => request<void>(`/projects/${id}`, { method: 'DELETE' }),
+
+  workspaceDatasets: (wsId: string) => request<Dataset[]>(`/workspaces/${wsId}/datasets`),
+  datasets: (projectId: string) => request<Dataset[]>(`/projects/${projectId}/datasets`),
+  dataset: (id: string) => request<Dataset>(`/datasets/${id}`),
+  uploadDataset: (projectId: string, file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return request<Dataset>(`/projects/${projectId}/datasets`, { method: 'POST', body: fd })
+  },
+  deleteDataset: (id: string) => request<void>(`/datasets/${id}`, { method: 'DELETE' }),
+  preview: (id: string, version: number | undefined, offset: number, limit: number) =>
+    request<Preview>(`/datasets/${id}/preview?offset=${offset}&limit=${limit}${version ? `&version=${version}` : ''}`),
+  imageUrl: (id: string, member: string) => `/api/datasets/${id}/image?member=${encodeURIComponent(member)}`,
+  downloadUrl: (id: string, version: number) => `/api/datasets/${id}/download?version=${version}`,
+
+  hubDatasets: (q: string, source: string) => request<HubSearch>(`/hub/datasets?q=${encodeURIComponent(q)}&source=${source}`),
+  hubModels: (q: string, source: string) => request<HubSearch>(`/hub/models?q=${encodeURIComponent(q)}&source=${source}`),
+  hfSplits: (dataset: string) => request<{ config: string; split: string }[]>(`/hub/huggingface/splits?dataset=${encodeURIComponent(dataset)}`),
+  startImport: (projectId: string, d: { source: string; ref: string; config?: string; split?: string; file?: string }) => request<ImportJob>(`/projects/${projectId}/imports`, json('POST', d)),
+  imports: (projectId: string) => request<ImportJob[]>(`/projects/${projectId}/imports`),
+
+  hardware: () => request<Hardware>('/system/hardware'),
+}
+
+export const CATEGORY_LABEL: Record<Category, string> = {
+  classic_ml: 'Classic ML',
+  deep_learning: 'Deep learning',
+  llm_finetuning: 'LLM fine-tuning',
+  computer_vision: 'Computer vision',
+  custom: 'Custom',
+}
+
+export const CATEGORY_COLOR: Record<Category, string> = {
+  classic_ml: 'var(--color-sky)',
+  deep_learning: 'var(--color-accent)',
+  llm_finetuning: 'var(--color-rose)',
+  computer_vision: 'var(--color-sun)',
+  custom: 'var(--color-tangerine)',
+}
