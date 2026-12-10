@@ -49,9 +49,16 @@ function EndNode({ data }: NodeProps<Node<{ label: string; icon: 'data' | 'model
 
 const nodeTypes = { step: StepNode, end: EndNode }
 
+/** Outlier steps show the factor for IQR and z-score, and the percentiles for the percentile method. */
+function relevant(step: Step, name: string): boolean {
+  if (step.type !== 'clip_outliers' && step.type !== 'remove_outliers') return true
+  const pct = (step.params?.method ?? 'iqr') === 'percentile'
+  return name.endsWith('_pct') ? pct : name === 'factor' ? !pct : true
+}
+
 function summarize(step: Step): string {
   const p = step.params ?? {}
-  const bits = Object.entries(p).filter(([k, v]) => k !== 'code' && v !== '' && v != null && !(Array.isArray(v) && !v.length))
+  const bits = Object.entries(p).filter(([k, v]) => k !== 'code' && relevant(step, k) && v !== '' && v != null && !(Array.isArray(v) && !v.length))
     .map(([k, v]) => (Array.isArray(v) ? `${v.length} col${v.length > 1 ? 's' : ''}` : k === 'query' || k === 'expression' ? String(v) : `${k} ${v}`))
   return bits.join(' · ')
 }
@@ -126,7 +133,7 @@ export function StepsEditor({ catalog, steps, setSteps, columns }: { catalog: Ca
           <div className="space-y-3 p-3">
             <p className="text-[11px] text-faint">{STAGE_NOTE[spec.stage]}</p>
             {spec.params.length === 0 && <p className="text-xs text-dim">No settings.</p>}
-            {spec.params.map((p) => (
+            {spec.params.filter((p) => relevant(current, p.name)).map((p) => (
               <ParamInput key={p.name} spec={p} columns={columns} value={current.params?.[p.name]}
                 onChange={(v) => setSteps(steps.map((s) => (s.id === sel ? { ...s, params: { ...s.params, [p.name]: v } } : s)))} />
             ))}
