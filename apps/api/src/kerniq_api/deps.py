@@ -1,0 +1,76 @@
+"""Shared request dependencies: current user and workspace/project access checks."""
+
+import uuid
+from datetime import UTC, datetime
+from typing import Annotated
+
+from fastapi import Cookie, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from kerniq_api.db import get_session
+from kerniq_api.models import (
+    Project,
+    Session,
+    User,
+    Workspace,
+    WorkspaceMember,
+    WorkspaceRole,
+)
+from kerniq_api.security import hash_token
+
+SESSION_COOKIE = "kerniq_session"
+
+DB = Annotated[AsyncSession, Depends(get_session)]
+
+
+async def current_user(
+    db: DB, token: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None
+) -> User:
+    if not token:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not signed in")
+    sess = await db.scalar(select(Session).where(Session.token_hash == hash_token(token)))
+    expires = sess.expires_at if sess else None
+    if expires is not None and expires.tzinfo is None:  # SQLite drops tz info
+        expires = expires.replace(tzinfo=UTC)
+    if sess is None or expires < datetime.now(UTC) or not sess.user.is_active:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session expired")
+    return sess.user
+
+
+CurrentUser = Annotated[User, Depends(current_user)]
+
+ROLE_RANK = {WorkspaceRole.member: 0, WorkspaceRole.admin: 1, WorkspaceRole.owner: 2}
+
+
+async def workspace_role(db: AsyncSession, workspace_id: uuid.UUID, user: User) -> WorkspaceRole:
+    """Return the user's role, or 404 (not 403) so workspace ids don't leak."""
+    member = await db.scalar(select(WorkspaceMember).where(
+        WorkspaceMember.workspace_id == workspace_id, WorkspaceMember.user_id == user.id))
+    if member is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Workspace not found")
+    return member.role
+
+
+async def require_workspace(db: AsyncSession, workspace_id: uuid.UUID, user: User,
+                            min_role: WorkspaceRole = WorkspaceRole.member) -> Workspace:
+    role = await workspace_role(db, workspace_id, user)
+    if ROLE_RANK[role] < ROLE_RANK[min_role]:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"Requires {min_role.value} role")
+    ws = await db.get(Workspace, workspace_id)
+    assert ws is not None
+    return ws
+
+
+async def require_project(db: AsyncSession, project_id: uuid.UUID, user: User,
+                          min_role: WorkspaceRole = WorkspaceRole.member) -> Project:
+    project = await db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found")
+    try:
+        await require_workspace(db, project.workspace_id, user, min_role)
+    except HTTPException as exc:
+        if exc.status_code == 404:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found") from None
+        raise
+    return project

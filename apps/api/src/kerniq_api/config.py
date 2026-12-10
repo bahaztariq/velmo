@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     data_dir: Path = Path("/var/lib/kerniq")
     secret_key: str = "change-me"
     cors_origins: list[str] = []
+    session_days: int = 14
+    # After the first (admin) account exists, only admins can add users unless this is on.
+    allow_signup: bool = False
+    max_upload_gb: float = 50
 
 
 @lru_cache
