@@ -1,0 +1,223 @@
+import '@xyflow/react/dist/style.css'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Background, Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react'
+import { ArrowDown, ArrowUp, Database, Eye, Plus, Save, Target, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { columnsOf, DatasetSelect, useTabularDatasets } from '@/components/DatasetSelect'
+import { ParamInput } from '@/components/ParamInput'
+import { Button } from '@/components/ui/button'
+import { Input, Select } from '@/components/ui/input'
+import { Badge, Empty, ErrorText, Panel } from '@/components/ui/misc'
+import { api, type Catalog, type Frame, type Pipeline, type Project, type Step } from '@/lib/api'
+import { cn } from '@/lib/utils'
+
+const STAGE_NOTE: Record<string, string> = {
+  rows: 'Runs on every row before the split',
+  fit: 'Learned from training rows only',
+  train_rows: 'Changes training rows only',
+}
+const STAGE_COLOR: Record<string, string> = { rows: 'var(--color-dim)', fit: '#4a74ff', train_rows: '#ff6200' }
+const uid = () => Math.random().toString(36).slice(2, 9)
+
+type StepData = { step: Step; label: string; stage: string; summary: string; selected: boolean; index: number }
+
+function StepNode({ data }: NodeProps<Node<StepData>>) {
+  return (
+    <div className={cn('w-60 rounded-md border bg-raised px-3 py-2 text-left shadow-sm', data.selected ? 'border-accent' : 'border-line-strong')}>
+      <Handle type="target" position={Position.Top} className="!size-1.5 !border-0 !bg-line-strong" />
+      <div className="flex items-center gap-2">
+        <span className="tabular text-[10px] text-faint">{data.index + 1}</span>
+        <span className="flex-1 truncate text-[12px] font-medium">{data.label}</span>
+        <i className="size-1.5 rounded-full" style={{ background: STAGE_COLOR[data.stage] }} title={STAGE_NOTE[data.stage]} />
+      </div>
+      {data.summary && <p className="mt-0.5 truncate text-[11px] text-dim">{data.summary}</p>}
+      <Handle type="source" position={Position.Bottom} className="!size-1.5 !border-0 !bg-line-strong" />
+    </div>
+  )
+}
+
+function EndNode({ data }: NodeProps<Node<{ label: string; icon: 'data' | 'model' }>>) {
+  return (
+    <div className="flex w-60 items-center gap-2 rounded-md border border-dashed border-line-strong bg-panel px-3 py-2 text-[12px] text-dim">
+      {data.icon === 'data' ? <Database className="size-3.5" /> : <Target className="size-3.5" />}
+      <span className="truncate">{data.label}</span>
+      {data.icon === 'data' ? <Handle type="source" position={Position.Bottom} className="!size-1.5 !border-0 !bg-line-strong" />
+        : <Handle type="target" position={Position.Top} className="!size-1.5 !border-0 !bg-line-strong" />}
+    </div>
+  )
+}
+
+const nodeTypes = { step: StepNode, end: EndNode }
+
+function summarize(step: Step): string {
+  const p = step.params ?? {}
+  const bits = Object.entries(p).filter(([k, v]) => k !== 'code' && v !== '' && v != null && !(Array.isArray(v) && !v.length))
+    .map(([k, v]) => (Array.isArray(v) ? `${v.length} col${v.length > 1 ? 's' : ''}` : k === 'query' || k === 'expression' ? String(v) : `${k} ${v}`))
+  return bits.join(' · ')
+}
+
+export function StepsEditor({ catalog, steps, setSteps, columns }: { catalog: Catalog; steps: Step[]; setSteps: (s: Step[]) => void; columns: string[] }) {
+  const [sel, setSel] = useState<string | null>(null)
+  const groups = useMemo(() => {
+    const g: Record<string, [string, Catalog['preprocessing'][string]][]> = {}
+    Object.entries(catalog.preprocessing).forEach(([k, v]) => (g[v.group] ??= []).push([k, v]))
+    return g
+  }, [catalog])
+  const nodes: Node[] = [
+    { id: 'in', type: 'end', position: { x: 0, y: 0 }, data: { label: 'Dataset', icon: 'data' }, draggable: false },
+    ...steps.map((s, i) => ({ id: s.id!, type: 'step', position: { x: 0, y: 70 + i * 76 }, data: { step: s, index: i, label: catalog.preprocessing[s.type]?.label ?? s.type, stage: catalog.preprocessing[s.type]?.stage, summary: summarize(s), selected: s.id === sel } })),
+    { id: 'out', type: 'end', position: { x: 0, y: 70 + steps.length * 76 }, data: { label: 'Model training', icon: 'model' }, draggable: false },
+  ]
+  const order = ['in', ...steps.map((s) => s.id!), 'out']
+  const edges: Edge[] = order.slice(1).map((id, i) => ({ id: `${order[i]}-${id}`, source: order[i], target: id, style: { stroke: 'var(--color-line-strong)' } }))
+  const current = steps.find((s) => s.id === sel)
+  const spec = current && catalog.preprocessing[current.type]
+  const move = (d: number) => {
+    const i = steps.findIndex((s) => s.id === sel)
+    const j = i + d
+    if (j < 0 || j >= steps.length) return
+    const next = [...steps]
+    ;[next[i], next[j]] = [next[j], next[i]]
+    setSteps(next)
+  }
+  const add = (type: string) => {
+    const s = { id: uid(), type, params: Object.fromEntries(catalog.preprocessing[type].params.map((p) => [p.name, p.default])) }
+    setSteps([...steps, s])
+    setSel(s.id)
+  }
+  return (
+    <div className="grid gap-4 xl:grid-cols-[200px_1fr_300px]">
+      <Panel title="Steps">
+        <div className="max-h-[460px] space-y-3 overflow-auto p-3">
+          {Object.entries(groups).map(([g, items]) => (
+            <div key={g}>
+              <p className="mb-1 text-[11px] text-faint">{g}</p>
+              {items.map(([k, v]) => (
+                <button key={k} onClick={() => add(k)} className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-[12px] text-dim hover:bg-hover hover:text-fg">
+                  <Plus className="size-3" />{v.label}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      </Panel>
+      <div className="h-[500px] overflow-hidden rounded-lg border border-line bg-canvas">
+        <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView fitViewOptions={{ maxZoom: 1, padding: 0.2 }}
+          nodesConnectable={false} onNodeClick={(_, n) => setSel(n.type === 'step' ? n.id : null)}
+          onNodeDragStop={(_, n) => {
+            if (n.type !== 'step') return
+            const at = Math.max(0, Math.min(steps.length - 1, Math.round((n.position.y - 70) / 76)))
+            const rest = steps.filter((s) => s.id !== n.id)
+            rest.splice(at, 0, steps.find((s) => s.id === n.id)!)
+            setSteps(rest)
+          }} proOptions={{ hideAttribution: true }}>
+          <Background color="var(--color-line)" gap={20} />
+          <Controls showInteractive={false} />
+        </ReactFlow>
+      </div>
+      <Panel title={spec ? spec.label : 'Step settings'} action={current && (
+        <div className="flex gap-1">
+          <Button size="icon" variant="ghost" onClick={() => move(-1)} aria-label="Move up"><ArrowUp /></Button>
+          <Button size="icon" variant="ghost" onClick={() => move(1)} aria-label="Move down"><ArrowDown /></Button>
+          <Button size="icon" variant="ghost" onClick={() => { setSteps(steps.filter((s) => s.id !== sel)); setSel(null) }} aria-label="Remove step"><Trash2 /></Button>
+        </div>
+      )}>
+        {current && spec ? (
+          <div className="space-y-3 p-3">
+            <p className="text-[11px] text-faint">{STAGE_NOTE[spec.stage]}</p>
+            {spec.params.length === 0 && <p className="text-xs text-dim">No settings.</p>}
+            {spec.params.map((p) => (
+              <ParamInput key={p.name} spec={p} columns={columns} value={current.params?.[p.name]}
+                onChange={(v) => setSteps(steps.map((s) => (s.id === sel ? { ...s, params: { ...s.params, [p.name]: v } } : s)))} />
+            ))}
+            {current.type === 'custom_python' && <p className="text-[11px] text-faint">Runs inside the isolated worker, never in the API.</p>}
+          </div>
+        ) : <p className="p-4 text-xs text-dim">Add steps from the list, then select one to change its settings. Drag a step up or down to reorder it.</p>}
+      </Panel>
+    </div>
+  )
+}
+
+function FrameTable({ frame, highlight }: { frame: Frame; highlight?: Set<string> }) {
+  return (
+    <div className="max-h-72 overflow-auto">
+      <table className="text-left text-[11px]">
+        <thead className="sticky top-0 bg-panel text-dim"><tr>{frame.columns.map((c) => <th key={c} className={cn('whitespace-nowrap px-2 py-1.5 font-medium', highlight?.has(c) && 'text-[#4a74ff]')}>{c}</th>)}</tr></thead>
+        <tbody className="divide-y divide-line">
+          {frame.rows.map((r, i) => <tr key={i}>{frame.columns.map((c) => <td key={c} className="tabular whitespace-nowrap px-2 py-1 text-dim">{r[c] == null ? <span className="text-sun">∅</span> : typeof r[c] === 'number' ? Number(r[c]).toPrecision(4).replace(/\.?0+$/, '') : String(r[c])}</td>)}</tr>)}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+export function withIds(steps: Step[]): Step[] {
+  return steps.map((s) => ({ ...s, id: s.id ?? uid(), params: s.params ?? {} }))
+}
+export const stripIds = (steps: Step[]) => steps.map(({ type, params }) => ({ type, params }))
+
+export function PreprocessTab({ project }: { project: Project }) {
+  const qc = useQueryClient()
+  const catalog = useQuery({ queryKey: ['catalog'], queryFn: api.catalog, staleTime: Infinity })
+  const datasets = useTabularDatasets(project.id)
+  const pipelines = useQuery({ queryKey: ['pipelines', project.id], queryFn: () => api.pipelines(project.id) })
+  const [dsId, setDsId] = useState('')
+  const [target, setTarget] = useState('')
+  const [steps, setSteps] = useState<Step[]>([])
+  const [current, setCurrent] = useState<Pipeline | null>(null)
+  const [name, setName] = useState('Pipeline')
+  useEffect(() => { if (!dsId && datasets.data?.length) setDsId(datasets.data[0].id) }, [datasets.data, dsId])
+  const ds = datasets.data?.find((d) => d.id === dsId)
+  const columns = columnsOf(ds)
+  const preview = useMutation({ mutationFn: () => api.previewPipeline(project.id, { dataset_id: dsId, steps: stripIds(steps), target: target || undefined, task: target ? 'classification' : undefined }) })
+  const save = useMutation({
+    mutationFn: () => {
+      const body = { name, dataset_id: dsId || null, steps: stripIds(steps), graph: {} }
+      return current ? api.updatePipeline(current.id, body) : api.createPipeline(project.id, body)
+    },
+    onSuccess: (p) => { setCurrent(p); qc.invalidateQueries({ queryKey: ['pipelines', project.id] }) },
+  })
+  const load = (id: string) => {
+    const p = pipelines.data?.find((x) => x.id === id)
+    if (!p) { setCurrent(null); setSteps([]); setName('Pipeline'); return }
+    setCurrent(p); setSteps(withIds(p.steps)); setName(p.name)
+    if (p.dataset_id) setDsId(p.dataset_id)
+  }
+  if (datasets.isSuccess && !datasets.data?.length) return <Panel><Empty icon={<Database />} title="No tabular datasets yet">Add one in the Data tab, then build its preprocessing here.</Empty></Panel>
+  if (!catalog.data) return null
+  const before = preview.data && new Set(preview.data.before.columns)
+  const added = preview.data && new Set(preview.data.after.columns.filter((c) => !before!.has(c)))
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Select value={current?.id ?? ''} onChange={(e) => load(e.target.value)} className="w-48">
+          <option value="">New pipeline</option>
+          {pipelines.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </Select>
+        <Input value={name} onChange={(e) => setName(e.target.value)} className="w-48" aria-label="Pipeline name" />
+        <DatasetSelect datasets={datasets.data ?? []} value={dsId} onChange={setDsId} />
+        <Select value={target} onChange={(e) => setTarget(e.target.value)} className="w-44" aria-label="Target column">
+          <option value="">No target column</option>
+          {columns.map((c) => <option key={c}>{c}</option>)}
+        </Select>
+        <div className="flex-1" />
+        <Button onClick={() => preview.mutate()} disabled={!dsId || preview.isPending}><Eye />{preview.isPending ? 'Running…' : 'Preview'}</Button>
+        <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending}><Save />{current ? 'Save changes' : 'Save pipeline'}</Button>
+      </div>
+      <ErrorText error={save.error} />
+      <StepsEditor catalog={catalog.data} steps={steps} setSteps={setSteps} columns={columns} />
+      <ErrorText error={preview.error} />
+      {preview.data && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Panel title="Before" action={<span className="tabular text-[11px] text-faint">{preview.data.before.shape[0].toLocaleString()} × {preview.data.before.shape[1]}</span>}><FrameTable frame={preview.data.before} /></Panel>
+          <Panel title="After" action={<span className="flex items-center gap-2 text-[11px] text-faint">
+            {preview.data.missing_after > 0 ? <Badge color="var(--color-sun)">{preview.data.missing_after} missing</Badge> : <Badge color="var(--color-ok)">No missing values</Badge>}
+            <span className="tabular">{preview.data.after.shape[0].toLocaleString()} × {preview.data.after.shape[1]}</span></span>}>
+            <FrameTable frame={preview.data.after} highlight={added} />
+          </Panel>
+          {preview.data.sampled && <p className="text-[11px] text-faint lg:col-span-2">Preview fitted on the first 20,000 rows. Training fits on the training split only.</p>}
+        </div>
+      )}
+    </div>
+  )
+}

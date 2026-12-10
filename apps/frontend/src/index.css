@@ -46,3 +46,10 @@
     *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   }
 }
+
+/* React Flow on dark surfaces */
+.react-flow { --xy-background-color: transparent; }
+.react-flow__controls { box-shadow: none; border: 1px solid var(--color-line); border-radius: 6px; overflow: hidden; }
+.react-flow__controls-button { background: var(--color-raised); border-bottom-color: var(--color-line); fill: var(--color-dim); }
+.react-flow__controls-button:hover { background: var(--color-hover); }
+.react-flow__node { font-family: inherit; }
