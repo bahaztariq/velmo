@@ -140,3 +140,34 @@ class DatasetVersion(Base):
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     dataset: Mapped[Dataset] = relationship(back_populates="versions")
+
+
+class ImportSource(enum.StrEnum):
+    huggingface = "huggingface"
+    kaggle = "kaggle"
+
+
+class JobStatus(enum.StrEnum):
+    queued = "queued"
+    running = "running"
+    completed = "completed"
+    failed = "failed"
+
+
+class DatasetImport(Timestamped, Base):
+    """A background download of a dataset from Hugging Face or Kaggle into a project."""
+
+    __tablename__ = "dataset_imports"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    source: Mapped[ImportSource] = mapped_column(Enum(ImportSource, name="import_source"))
+    ref: Mapped[str] = mapped_column(String(300))
+    # Source-specific options: HF config/split, Kaggle file.
+    options: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[JobStatus] = mapped_column(Enum(JobStatus, name="job_status"), default=JobStatus.queued)
+    bytes_done: Mapped[int] = mapped_column(BigInteger, default=0)
+    bytes_total: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    message: Mapped[str] = mapped_column(Text, default="")
+    dataset_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("datasets.id", ondelete="SET NULL"), nullable=True)
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
