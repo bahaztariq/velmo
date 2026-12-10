@@ -54,3 +54,16 @@ async def hardware(_: CurrentUser) -> dict:
     stats = await run_in_threadpool(_host_stats)
     stats["gpu"] = await _gpu_stats()
     return stats
+
+
+@router.get("/workers")
+async def workers(_: CurrentUser) -> dict:
+    """Which engine workers are online and how many jobs wait in each queue."""
+    from kerniq_api import jobs
+
+    try:
+        online = await run_in_threadpool(jobs.active_workers)
+        queued = await run_in_threadpool(jobs.queue_lengths)
+        return {"reachable": True, "workers": online, "queued": queued}
+    except Exception as exc:  # noqa: BLE001
+        return {"reachable": False, "workers": {}, "queued": {}, "error": str(exc)[:300]}
