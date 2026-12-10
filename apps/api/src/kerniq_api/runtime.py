@@ -10,7 +10,7 @@ import shutil
 import socket
 import traceback
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
@@ -21,7 +21,14 @@ from sqlalchemy.orm import Session, sessionmaker
 from kerniq_api import events
 from kerniq_api.config import get_settings
 from kerniq_api.models import (
-    Artifact, ArtifactKind, Dataset, DatasetVersion, Experiment, ExperimentMetric, Notification, RunStatus,
+    Artifact,
+    ArtifactKind,
+    Dataset,
+    DatasetVersion,
+    Experiment,
+    ExperimentMetric,
+    Notification,
+    RunStatus,
 )
 
 
@@ -59,19 +66,15 @@ def checkpoint_dir(exp: Experiment) -> Path:
 def hardware_info() -> dict:
     info = {"host": socket.gethostname(), "python": platform.python_version(), "cpus": os.cpu_count(),
             "platform": platform.platform()}
-    try:
+    with suppress(ImportError):
         import psutil
 
         info["ram_bytes"] = psutil.virtual_memory().total
-    except ImportError:
-        pass
     if shutil.which("nvidia-smi"):
         from kerniq_api import gpu
 
-        try:
+        with suppress(Exception):  # GPU details are informational only
             info["gpus"] = [{"name": g["name"], "memory_total_mb": g["memory_total_mb"]} for g in gpu.sample() or []]
-        except Exception:  # noqa: BLE001
-            pass
     return info
 
 
@@ -184,7 +187,7 @@ def run_training(experiment_id: str, task_id: str, train_fn) -> None:
         run.check_cancelled()
         run.preparing()
         train_fn(run)
-    except BaseException as exc:  # noqa: BLE001 - every failure is recorded; never report false success
+    except BaseException as exc:
         run.fail(exc)
         if not isinstance(exc, (Exception, Cancelled)):
             raise
