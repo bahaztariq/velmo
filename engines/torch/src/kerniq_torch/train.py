@@ -16,7 +16,7 @@ from torch.utils.data import DataLoader, Subset
 
 from kerniq_api.models import ArtifactKind
 from kerniq_api.runtime import Run, checkpoint_dir, experiment_dir
-from kerniq_torch.build import build
+from kerniq_torch.build import build, init_weights
 from kerniq_torch.data import ArrayDataset, TabularPrep, ZipImages, list_images, load_table
 
 DEFAULTS = {"epochs": 20, "batch_size": 64, "optimizer": "adamw", "lr": 1e-3, "weight_decay": 0.0, "momentum": 0.9,
@@ -107,7 +107,38 @@ def make_optimizer(model: nn.Module, t: dict):
         return torch.optim.RMSprop(model.parameters(), lr=lr, weight_decay=wd)
     if opt == "adam":
         return torch.optim.Adam(model.parameters(), lr=lr, weight_decay=wd)
+    other = {"nadam": torch.optim.NAdam, "radam": torch.optim.RAdam, "adamax": torch.optim.Adamax,
+             "adagrad": torch.optim.Adagrad, "adadelta": torch.optim.Adadelta}
+    if opt in other:
+        return other[opt](model.parameters(), lr=lr, weight_decay=wd)
     return torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=wd)
+
+
+class FocalLoss(nn.Module):
+    """Cross-entropy that down-weights easy examples (Lin et al. 2017); helps with heavy class imbalance."""
+
+    def __init__(self, gamma: float = 2.0, weight=None):
+        super().__init__()
+        self.gamma, self.weight = gamma, weight
+
+    def forward(self, logits, y):
+        ce = nn.functional.cross_entropy(logits, y, weight=self.weight, reduction="none")
+        pt = torch.exp(-nn.functional.cross_entropy(logits, y, reduction="none"))
+        return ((1 - pt) ** self.gamma * ce).mean()
+
+
+def make_loss(task: str, t: dict, class_weights=None):
+    kind = t.get("loss") or ("cross_entropy" if task == "classification" else "mse")
+    if task == "classification":
+        if kind == "focal":
+            return FocalLoss(float(t.get("focal_gamma", 2.0)), class_weights)
+        if kind != "cross_entropy":
+            raise ValueError(f"{kind} isn't a classification loss")
+        return nn.CrossEntropyLoss(weight=class_weights, label_smoothing=float(t.get("label_smoothing", 0.0)))
+    losses = {"mse": nn.MSELoss, "mae": nn.L1Loss, "huber": nn.HuberLoss}
+    if kind not in losses:
+        raise ValueError(f"{kind} isn't a regression loss")
+    return losses[kind]()
 
 
 def make_scheduler(opt, t: dict, epochs: int):
@@ -116,6 +147,10 @@ def make_scheduler(opt, t: dict, epochs: int):
         return torch.optim.lr_scheduler.StepLR(opt, step_size=int(t["step_size"]), gamma=float(t["gamma"]))
     if kind == "cosine":
         return torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, epochs))
+    if kind == "exponential":
+        return torch.optim.lr_scheduler.ExponentialLR(opt, gamma=float(t["gamma"]))
+    if kind == "cosine_restarts":
+        return torch.optim.lr_scheduler.CosineAnnealingWarmRestarts(opt, T_0=max(1, int(t["step_size"])))
     if kind == "plateau":
         return torch.optim.lr_scheduler.ReduceLROnPlateau(opt, factor=float(t["gamma"]), patience=max(1, int(t["patience"]) // 2))
     return None
@@ -223,7 +258,14 @@ def train(run: Run) -> None:
     tr_ds, va_ds, te_ds, input_shape, n_out, meta = prepare(run, cfg, seed)
     model = build(cfg["layers"], input_shape, n_out).to(dev)
     n_params = sum(p.numel() for p in model.parameters())
-    loss_fn = nn.CrossEntropyLoss(label_smoothing=float(t.get("label_smoothing", 0.0))) if task == "classification" else nn.MSELoss()
+    init_weights(model, t.get("init", "default"))
+    weights = None
+    if task == "classification" and t.get("class_weight") == "balanced":
+        # read labels without loading images
+        labels = (np.asarray(tr_ds.dataset.labels)[tr_ds.indices] if isinstance(tr_ds, Subset) else np.asarray(tr_ds.y)).astype(int)
+        counts = np.bincount(labels, minlength=n_out).astype(np.float32)
+        weights = torch.tensor(len(labels) / (n_out * np.maximum(counts, 1)), dtype=torch.float32, device=dev)
+    loss_fn = make_loss(task, t, weights)
     opt = make_optimizer(model, t)
     epochs = int(t["epochs"])
     sched = make_scheduler(opt, t, epochs)
