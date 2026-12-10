@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Download, FileDown, RotateCcw, Square, Trash2 } from 'lucide-react'
+import { Copy, Download, FileDown, Pause, Play, RotateCcw, Square, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { PageHeader } from '@/components/AppShell'
@@ -8,9 +8,55 @@ import { duration, StatusPill } from '@/components/RunStatus'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/input'
 import { Badge, Empty, ErrorText, Meter, Panel } from '@/components/ui/misc'
-import { ACTIVE, api, type Experiment } from '@/lib/api'
+import { ACTIVE, api, type Experiment, type ExportFormat } from '@/lib/api'
 import { useLiveEvents } from '@/lib/live'
 import { formatBytes, timeAgo } from '@/lib/utils'
+
+const EXPORTS: Record<string, { format: ExportFormat; label: string }[]> = {
+  joblib: [{ format: 'onnx', label: 'ONNX' }, { format: 'pickle', label: 'Pickle' }],
+  pt: [{ format: 'onnx', label: 'ONNX' }, { format: 'torchscript', label: 'TorchScript' }, { format: 'safetensors', label: 'safetensors' }],
+  keras: [{ format: 'savedmodel', label: 'SavedModel' }],
+}
+const EXPORT_NOTE: Record<string, string> = {
+  joblib: 'The ONNX file takes preprocessed features. The joblib file includes preprocessing.',
+  pt: 'Exports take preprocessed inputs (scaled, one-hot encoded, or normalized images). model.pt includes the preprocessing.',
+  keras: 'SavedModel takes preprocessed inputs. model.keras is the native Keras file.',
+}
+
+function PredictImage({ exp }: { exp: Experiment }) {
+  const [file, setFile] = useState<File | null>(null)
+  const run = useMutation({ mutationFn: (f: File) => api.predictImage(exp.id, f) })
+  const top = run.data?.probabilities?.[0]
+  return (
+    <Panel title="Try the model">
+      <div className="grid gap-4 p-4 lg:grid-cols-2">
+        <div className="space-y-3">
+          <p className="text-xs text-dim">Upload an image. It is resized and normalized the same way as the training images.</p>
+          <label className="flex h-9 w-fit cursor-pointer items-center gap-2 rounded-md px-3 text-xs ring-1 ring-inset ring-line hover:bg-hover">
+            <Upload className="size-3.5" />Choose image
+            <input type="file" accept="image/*" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) { setFile(f); run.mutate(f) } }} />
+          </label>
+          {file && <img src={URL.createObjectURL(file)} alt="Uploaded" className="max-h-48 rounded-md border border-line" />}
+        </div>
+        <div className="space-y-2">
+          <ErrorText error={run.error} />
+          {run.isPending && <p className="text-xs text-dim">Predicting…</p>}
+          {run.data && <p className="text-[13px]">Predicted class <span className="font-medium">{String(run.data.predictions[0])}</span></p>}
+          {top && (
+            <ul className="space-y-1.5">
+              {Object.entries(top).map(([k, v]) => (
+                <li key={k} className="space-y-1 text-[12px]">
+                  <div className="flex justify-between"><span>{k}</span><span className="tabular text-dim">{(v * 100).toFixed(1)}%</span></div>
+                  <Meter value={v * 100} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </Panel>
+  )
+}
 
 function Predict({ exp }: { exp: Experiment }) {
   const features: string[] = (exp.results?.features_in as string[]) ?? []
@@ -58,13 +104,16 @@ export function ExperimentDetailPage() {
   const project = useQuery({ queryKey: ['project', exp?.project_id], queryFn: () => api.project(exp!.project_id), enabled: !!exp })
   const refresh = () => { qc.invalidateQueries({ queryKey: ['experiment', id] }); qc.invalidateQueries({ queryKey: ['experiments'] }) }
   const cancel = useMutation({ mutationFn: () => api.cancelExperiment(id), onSuccess: refresh })
+  const pause = useMutation({ mutationFn: () => api.pauseExperiment(id), onSuccess: refresh })
+  const resume = useMutation({ mutationFn: () => api.resumeExperiment(id), onSuccess: refresh })
   const rerun = useMutation({ mutationFn: () => api.reproduceExperiment(id), onSuccess: (e) => { refresh(); nav(`/experiments/${e.id}`) } })
   const remove = useMutation({ mutationFn: () => api.deleteExperiment(id), onSuccess: () => { refresh(); nav(exp ? `/projects/${exp.project_id}/experiments` : '/experiments') } })
-  const exportTo = useMutation({ mutationFn: (v: { art: string; format: 'pickle' | 'onnx' }) => api.exportArtifact(v.art, v.format), onSuccess: () => qc.invalidateQueries({ queryKey: ['artifacts', id] }) })
+  const exportTo = useMutation({ mutationFn: (v: { art: string; format: ExportFormat }) => api.exportArtifact(v.art, v.format), onSuccess: () => qc.invalidateQueries({ queryKey: ['artifacts', id] }) })
 
   if (q.isError) return <div className="p-8"><Empty title="Run not found">It may have been deleted, or you don't have access.</Empty></div>
   if (!exp) return null
-  const model = artifacts.data?.find((a) => a.format === 'joblib')
+  const model = artifacts.data?.find((a) => a.format in EXPORTS)
+  const deep = exp.framework === 'pytorch' || exp.framework === 'keras'
   const cfg = exp.config
   return (
     <>
@@ -75,19 +124,30 @@ export function ExperimentDetailPage() {
         </>}
         title={<span className="flex items-center gap-3">{exp.name}<StatusPill status={exp.status} /></span>}
         actions={<div className="flex gap-2">
+          {deep && (exp.status === 'running' || exp.status === 'preparing') && <Button onClick={() => pause.mutate()} disabled={pause.isPending} title="Stops after the current epoch and keeps the checkpoint"><Pause />Pause</Button>}
+          {exp.status === 'paused' && <Button variant="primary" onClick={() => resume.mutate()} disabled={resume.isPending} title="Continues from the last checkpoint"><Play />Resume</Button>}
           {active && <Button onClick={() => cancel.mutate()} disabled={cancel.isPending}><Square />Cancel</Button>}
           {!active && <Button onClick={() => rerun.mutate()} disabled={rerun.isPending} title="Same data version, settings and seed"><RotateCcw />Run again</Button>}
           {!active && <Button variant="danger" onClick={() => { if (confirm('Delete this run and its saved model files?')) remove.mutate() }}><Trash2 />Delete</Button>}
         </div>}
       />
       <div className="space-y-5 px-8 py-6">
-        <ErrorText error={cancel.error ?? rerun.error ?? remove.error} />
+        <ErrorText error={cancel.error ?? pause.error ?? resume.error ?? rerun.error ?? remove.error} />
         {active && (
           <Panel>
             <div className="space-y-2 p-4">
               <div className="flex justify-between text-[12px]"><span className="text-dim">{exp.message || 'Waiting'}</span><span className="tabular">{Math.round(exp.progress * 100)}%</span></div>
               <Meter value={exp.progress * 100} />
-              {exp.status === 'queued' && <p className="text-[11px] text-faint">Queued {exp.queued_at ? timeAgo(exp.queued_at) : ''}. If this doesn't start, check that the classic ML worker is running in Compute.</p>}
+              {exp.status === 'queued' && <p className="text-[11px] text-faint">Queued {exp.queued_at ? timeAgo(exp.queued_at) : ''}. If this doesn't start, check in Compute that the {deep ? (exp.framework === 'pytorch' ? 'PyTorch' : 'Keras') : 'classic ML'} worker is running.</p>}
+            </div>
+          </Panel>
+        )}
+        {exp.status === 'paused' && (
+          <Panel>
+            <div className="space-y-2 p-4">
+              <div className="flex justify-between text-[12px]"><span className="text-dim">{exp.message || 'Paused'}</span><span className="tabular">{Math.round(exp.progress * 100)}%</span></div>
+              <Meter value={exp.progress * 100} />
+              <p className="text-[11px] text-faint">Paused with its checkpoint saved. Resume continues from the last finished epoch.</p>
             </div>
           </Panel>
         )}
@@ -100,14 +160,15 @@ export function ExperimentDetailPage() {
         <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
           <div className="min-w-0 space-y-4">
             {exp.status === 'completed' && <EvaluationView exp={exp} series={series.data} />}
-            {active && series.data && Object.keys(series.data).length > 0 && <EvaluationView exp={{ ...exp, results: {}, metrics: {} }} series={series.data} />}
-            {exp.status === 'completed' && exp.task !== 'dimensionality_reduction' && exp.task !== 'clustering' && <Predict exp={exp} />}
+            {(active || exp.status === 'paused') && series.data && Object.keys(series.data).length > 0 && <EvaluationView exp={{ ...exp, results: {}, metrics: {} }} series={series.data} />}
+            {exp.status === 'completed' && exp.task !== 'dimensionality_reduction' && exp.task !== 'clustering' && (exp.results?.input_shape?.length === 3 ? <PredictImage exp={exp} /> : <Predict exp={exp} />)}
           </div>
           <div className="space-y-4">
             <Panel title="Run details">
               <dl className="divide-y divide-line text-[12px]">
                 {[
-                  ['Algorithm', exp.algorithm.replace(/_/g, ' ')],
+                  [deep ? 'Network' : 'Algorithm', exp.algorithm.replace(/_/g, ' ')],
+                  ...(deep ? [['Framework', exp.framework === 'pytorch' ? 'PyTorch' : 'Keras'], ['Parameters', exp.metrics.parameters?.toLocaleString() ?? '—'], ['Epochs run', exp.metrics.epochs_run ?? '—'], ['Device', exp.results?.device ?? '—']] : []),
                   ['Task', exp.task.replace(/_/g, ' ')],
                   ['Dataset', exp.dataset_id ? <Link key="d" to={`/datasets/${exp.dataset_id}`} className="hover:underline">version {exp.dataset_version}</Link> : '—'],
                   ['Target', cfg.target ?? '—'],
@@ -132,13 +193,13 @@ export function ExperimentDetailPage() {
                 </ul>
                 {model && (
                   <div className="flex gap-2 border-t border-line p-3">
-                    {(['onnx', 'pickle'] as const).filter((f) => !artifacts.data?.some((a) => a.format === f)).map((f) => (
-                      <Button key={f} size="sm" onClick={() => exportTo.mutate({ art: model.id, format: f })} disabled={exportTo.isPending}><FileDown />Export {f.toUpperCase()}</Button>
+                    {EXPORTS[model.format].filter((f) => !artifacts.data?.some((a) => a.format === f.format)).map((f) => (
+                      <Button key={f.format} size="sm" onClick={() => exportTo.mutate({ art: model.id, format: f.format })} disabled={exportTo.isPending}><FileDown />{f.label}</Button>
                     ))}
                   </div>
                 )}
                 <div className="px-3 pb-3"><ErrorText error={exportTo.error} /></div>
-                {artifacts.data?.some((a) => a.format === 'onnx') && <p className="border-t border-line px-4 py-2 text-[11px] text-faint">The ONNX file takes preprocessed features. The joblib file includes preprocessing.</p>}
+                {model && <p className="border-t border-line px-4 py-2 text-[11px] text-faint">{EXPORT_NOTE[model.format]}</p>}
               </Panel>
             )}
             <Panel title="Configuration" action={<Button size="icon" variant="ghost" aria-label="Copy configuration" onClick={() => navigator.clipboard.writeText(JSON.stringify(cfg, null, 2))}><Copy /></Button>}>
