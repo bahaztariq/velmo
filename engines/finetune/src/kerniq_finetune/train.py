@@ -10,15 +10,13 @@ import math
 import random
 from pathlib import Path
 
+from kerniq_api.ftformat import LORA_DEFAULTS, TRAINING_DEFAULTS
 from kerniq_api.models import ArtifactKind, RunStatus
 from kerniq_api.runtime import Paused, Run, checkpoint_dir, experiment_dir
 from kerniq_finetune.data import load_records
 from kerniq_finetune.models import device_kind, generate, load_tokenizer
 
-DEFAULTS = {"epochs": 1, "max_steps": 0, "lr": 2e-4, "batch_size": 2, "grad_accum": 4, "max_length": 1024, "warmup_ratio": 0.03,
-            "scheduler": "cosine", "weight_decay": 0.0, "optimizer": "adamw_torch", "gradient_checkpointing": True, "packing": False,
-            "logging_steps": 5, "save_steps": 100, "eval_steps": 0, "beta": 0.1, "dpo_loss": "sigmoid", "max_grad_norm": 1.0}
-LORA_DEFAULTS = {"r": 16, "alpha": 32, "dropout": 0.05, "target_modules": "all-linear", "rslora": False, "dora": False}
+DEFAULTS = TRAINING_DEFAULTS
 
 
 def _lora_config(cfg: dict):

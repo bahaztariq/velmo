@@ -30,6 +30,57 @@ SHAREGPT_ROLES = {"human": "user", "user": "user", "gpt": "assistant", "assistan
                   "model": "assistant", "system": "system", "tool": "tool"}
 
 
+# ------------------------------------------------------------------ choices and defaults (the worker uses these too)
+
+METHODS = {"sft": "Supervised fine-tuning: learn to answer like the examples",
+           "dpo": "Direct preference optimization: prefer the chosen answer over the rejected one"}
+TECHNIQUES = {"lora": "LoRA: train a small adapter on top of frozen weights",
+              "qlora": "QLoRA: LoRA on a 4-bit quantized model, for big models on small GPUs (NVIDIA only)",
+              "full": "Full fine-tuning: update every weight (needs the most memory)"}
+BACKENDS = {"transformers": "Hugging Face Transformers + PEFT + TRL (CPU or GPU)",
+            "unsloth": "Unsloth: faster and lighter on NVIDIA GPUs"}
+TRAINING_DEFAULTS = {"epochs": 1, "max_steps": 0, "lr": 2e-4, "batch_size": 2, "grad_accum": 4, "max_length": 1024, "warmup_ratio": 0.03,
+                     "scheduler": "cosine", "weight_decay": 0.0, "optimizer": "adamw_torch", "gradient_checkpointing": True, "packing": False,
+                     "logging_steps": 5, "save_steps": 100, "eval_steps": 0, "beta": 0.1, "dpo_loss": "sigmoid", "max_grad_norm": 1.0}
+LORA_DEFAULTS = {"r": 16, "alpha": 32, "dropout": 0.05, "target_modules": "all-linear", "rslora": False, "dora": False}
+OPTIMIZERS = ["adamw_torch", "adamw_torch_fused", "adafactor", "sgd", "adamw_8bit", "paged_adamw_8bit", "paged_adamw_32bit"]
+GPU_ONLY_OPTIMIZERS = {"adamw_8bit", "paged_adamw_8bit", "paged_adamw_32bit", "adamw_torch_fused"}
+SCHEDULERS = ["cosine", "linear", "constant", "constant_with_warmup", "cosine_with_restarts", "polynomial", "inverse_sqrt"]
+DPO_LOSSES = ["sigmoid", "hinge", "ipo", "robust", "bco_pair", "sppo_hard", "nca_pair"]
+
+
+def validate(cfg: dict) -> list[str]:
+    """Problems with a fine-tuning config, as messages (empty when it's fine)."""
+    errs = []
+    method, technique, backend = cfg.get("method", "sft"), cfg.get("technique", "lora"), cfg.get("backend", "transformers")
+    if method not in METHODS:
+        errs.append(f"Method must be one of {', '.join(METHODS)}")
+    if technique not in TECHNIQUES:
+        errs.append(f"Technique must be one of {', '.join(TECHNIQUES)}")
+    if backend not in BACKENDS:
+        errs.append(f"Backend must be one of {', '.join(BACKENDS)}")
+    t = {**TRAINING_DEFAULTS, **(cfg.get("training") or {})}
+    lo = {**LORA_DEFAULTS, **(cfg.get("lora") or {})}
+    checks = [
+        (t["optimizer"] in OPTIMIZERS, f"Optimizer must be one of {', '.join(OPTIMIZERS)}"),
+        (t["scheduler"] in SCHEDULERS, f"Scheduler must be one of {', '.join(SCHEDULERS)}"),
+        (t["dpo_loss"] in DPO_LOSSES, f"DPO loss must be one of {', '.join(DPO_LOSSES)}"),
+        (0 < float(t["lr"]) <= 1, "Learning rate must be above 0 and at most 1"),
+        (1 <= int(t["batch_size"]) <= 1024, "Batch size must be between 1 and 1024"),
+        (1 <= int(t["grad_accum"]) <= 1024, "Gradient accumulation must be between 1 and 1024"),
+        (0 < float(t["epochs"]) <= 100, "Epochs must be above 0 and at most 100"),
+        (0 <= int(t["max_steps"]) <= 1_000_000, "Max steps must be 0 (use epochs) or a positive number"),
+        (32 <= int(t["max_length"]) <= 131072, "Max length must be between 32 and 131072 tokens"),
+        (0 <= float(t["warmup_ratio"]) < 1, "Warmup must be a share between 0 and 1"),
+        (0 < float(t["beta"]) <= 10, "DPO beta must be above 0"),
+        (1 <= int(lo["r"]) <= 1024, "LoRA rank must be between 1 and 1024"),
+        (1 <= int(lo["alpha"]) <= 4096, "LoRA alpha must be between 1 and 4096"),
+        (0 <= float(lo["dropout"]) < 1, "LoRA dropout must be between 0 and 1"),
+    ]
+    errs += [msg for ok, msg in checks if not ok]
+    return errs
+
+
 class FormatError(ValueError):
     pass
 
@@ -172,3 +223,53 @@ def memory_estimate_gb(params_billion: float, technique: str, max_length: int = 
     per_param = {"full": 16.0, "lora": 2.0, "qlora": 0.55}[technique]
     activations = 0.25 * p ** 0.5 * (max_length / 1024) * batch_size  # grows with sequence and batch, sub-linear in size
     return round(p * per_param + activations + 1.0, 1)  # + ~1 GB CUDA context and buffers
+
+
+# ------------------------------------------------------------------ bounded preview reading (API side, no pandas)
+
+def preview_rows(path, fmt: str, limit: int = 200) -> list[dict]:
+    """The first `limit` rows of a dataset file, for the format preview. Same rules as the worker's reader."""
+    import json
+    from pathlib import Path
+
+    path = Path(path)
+    if fmt == "jsonl":
+        rows = []
+        with path.open(encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    rows.append(json.loads(line))
+                    if len(rows) >= limit:
+                        break
+        return rows
+    if fmt == "json":
+        data = json.loads(path.read_text(encoding="utf-8"))
+        rows = data if isinstance(data, list) else data.get("data") or data.get("rows") or []
+        return rows[:limit]
+    if fmt == "text":
+        blocks = path.read_text(encoding="utf-8").split("\n\n")
+        return [{"text": b.strip()} for b in blocks if b.strip()][:limit]
+    if fmt in ("csv", "tsv"):
+        import pyarrow.csv as pacsv
+
+        opts = pacsv.ParseOptions(delimiter="\t" if fmt == "tsv" else ",", newlines_in_values=True)
+        with pacsv.open_csv(path, parse_options=opts) as reader:
+            rows: list[dict] = []
+            for batch in reader:
+                rows.extend(batch.to_pylist())
+                if len(rows) >= limit:
+                    break
+        return rows[:limit]
+    if fmt == "parquet":
+        import pyarrow.parquet as pq
+
+        pf = pq.ParquetFile(path)
+        return next(pf.iter_batches(batch_size=limit)).to_pylist() if pf.metadata.num_rows else []
+    if fmt == "excel":
+        from openpyxl import load_workbook
+
+        ws = load_workbook(path, read_only=True).active
+        it = ws.iter_rows(values_only=True)
+        header = [str(h) for h in next(it, ())]
+        return [dict(zip(header, r, strict=False)) for _, r in zip(range(limit), it, strict=False)]
+    raise FormatError(f"Fine-tuning reads JSONL, JSON, CSV, TSV, Parquet, Excel or text files, not {fmt}")
