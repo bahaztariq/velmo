@@ -50,6 +50,10 @@ services:
       KERNIQ_REDIS_URL: redis://redis:6379/0
       KERNIQ_SECRET_KEY: ${KERNIQ_SECRET_KEY:?set KERNIQ_SECRET_KEY}
       KERNIQ_DATA_DIR: /var/lib/kerniq
+      # Optional: only for gated/private Hugging Face repos and full Kaggle search.
+      KERNIQ_HF_TOKEN: ${KERNIQ_HF_TOKEN:-}
+      KERNIQ_KAGGLE_USERNAME: ${KERNIQ_KAGGLE_USERNAME:-}
+      KERNIQ_KAGGLE_KEY: ${KERNIQ_KAGGLE_KEY:-}
     volumes:
       - ${KERNIQ_HOME:-~/.kerniq}/data:/var/lib/kerniq/data
       - ${KERNIQ_HOME:-~/.kerniq}/models:/var/lib/kerniq/models
