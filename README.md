@@ -6,7 +6,9 @@
 
 <p align="center">Your self-hosted workspace for Machine Learning and Deep Learning.</p>
 
-<!-- Dashboard preview: added once the dashboard UI lands (Phase 1, step 4). -->
+<p align="center">
+  <img src="docs/screenshots/overview.png" alt="Kerniq dashboard: live CPU, memory, GPU and storage, with recent projects and datasets" width="100%">
+</p>
 
 Kerniq runs on your own Linux server or GPU box. The browser is the management
 interface; all datasets, models and computation stay on your infrastructure.
@@ -29,10 +31,25 @@ interface; all datasets, models and computation stay on your infrastructure.
 - `kerniq` CLI: `launch studio [-p PORT] [--host ADDR]`, `stop studio`,
   `restart studio`, `status`, `doctor`, `logs [-f]`, `update`, `uninstall [--purge]`
 
-## Planned (Phase 1)
+- Accounts: first user becomes admin; sessions in HttpOnly cookies; argon2 passwords
+- Workspaces with owner/admin/member roles; projects with archive, duplicate, delete
+- Datasets: CSV, TSV, JSON, JSONL, Parquet, Excel, text and image .zip; streamed to
+  disk, profiled (types, missing values, image classes, text stats), versioned,
+  paginated previews
+- Import from Hugging Face and Kaggle with no API keys for public data
+- Live hardware stats (CPU, RAM, disk, and NVIDIA GPUs via a GPU monitor service)
+- Dashboard: overview, projects, datasets, compute and settings
 
-- User auth, workspaces, projects, dataset upload, hardware stats
-- Dashboard UI
+| Dataset view | Pick from Hugging Face or Kaggle |
+|---|---|
+| ![Dataset fields and preview](docs/screenshots/dataset.png) | ![Dataset picker](docs/screenshots/picker.png) |
+
+## Planned
+
+- Phase 2: EDA, preprocessing, classic ML training workers, experiments, model export
+- Phase 3: deep learning and the visual network builder
+- Phase 4: LLM fine-tuning, including model downloads from Hugging Face and Kaggle
+- Phase 5: AutoML, Code Studio, deployment
 
 ## Install
 
