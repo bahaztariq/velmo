@@ -27,6 +27,10 @@ def optimizer(t: dict, steps_per_epoch: int):
     lr = float(t["lr"])
     if t["scheduler"] == "cosine":
         lr = keras.optimizers.schedules.CosineDecay(lr, decay_steps=max(1, int(t["epochs"]) * steps_per_epoch))
+    elif t["scheduler"] == "cosine_restarts":
+        lr = keras.optimizers.schedules.CosineDecayRestarts(lr, first_decay_steps=max(1, int(t["step_size"]) * steps_per_epoch))
+    elif t["scheduler"] == "exponential":
+        lr = keras.optimizers.schedules.ExponentialDecay(lr, decay_steps=max(1, steps_per_epoch), decay_rate=float(t["gamma"]))
     clip = {"clipnorm": float(t["grad_clip"])} if float(t["grad_clip"]) else {}
     wd = float(t["weight_decay"]) or None
     kind = t["optimizer"]
@@ -36,7 +40,34 @@ def optimizer(t: dict, steps_per_epoch: int):
         return keras.optimizers.RMSprop(lr, weight_decay=wd, **clip)
     if kind == "adam":
         return keras.optimizers.Adam(lr, weight_decay=wd, **clip)
+    other = {"nadam": keras.optimizers.Nadam, "adamax": keras.optimizers.Adamax, "adagrad": keras.optimizers.Adagrad,
+             "adadelta": keras.optimizers.Adadelta}
+    if kind in other:
+        return other[kind](lr, weight_decay=wd, **clip)
+    if kind == "radam":
+        raise ValueError("RAdam is available with PyTorch; pick another optimizer for Keras")
     return keras.optimizers.AdamW(lr, weight_decay=float(t["weight_decay"]) or 0.004, **clip)
+
+
+@keras.saving.register_keras_serializable(package="kerniq")
+def sparse_focal(y_true, logits, gamma: float = 2.0):
+    """Focal loss on integer labels and logits (Lin et al. 2017)."""
+    ce = keras.losses.sparse_categorical_crossentropy(y_true, logits, from_logits=True)
+    return keras.ops.power(1.0 - keras.ops.exp(-ce), gamma) * ce
+
+
+def make_loss(task: str, t: dict):
+    kind = t.get("loss") or ("cross_entropy" if task == "classification" else "mse")
+    if task == "classification":
+        if kind == "focal":
+            return sparse_focal
+        if kind != "cross_entropy":
+            raise ValueError(f"{kind} isn't a classification loss")
+        return keras.losses.SparseCategoricalCrossentropy(from_logits=True)
+    losses = {"mse": keras.losses.MeanSquaredError, "mae": keras.losses.MeanAbsoluteError, "huber": keras.losses.Huber}
+    if kind not in losses:
+        raise ValueError(f"{kind} isn't a regression loss")
+    return losses[kind]()
 
 
 class Live(keras.callbacks.Callback):
@@ -177,9 +208,8 @@ def train(run: Run) -> None:
         start = json.loads((ckpt / "state.json").read_text())["epoch"] + 1
         run.log("resumed_at_epoch", start, start)
     else:
-        model = build(cfg["layers"], input_shape, n_out, task)
-        loss = keras.losses.SparseCategoricalCrossentropy(from_logits=True) if task == "classification" else keras.losses.MeanSquaredError()
-        model.compile(optimizer=optimizer(t, steps), loss=loss, metrics=["accuracy"] if task == "classification" else [])
+        model = build(cfg["layers"], input_shape, n_out, task, t.get("init", "default"))
+        model.compile(optimizer=optimizer(t, steps), loss=make_loss(task, t), metrics=["accuracy"] if task == "classification" else [])
     gpus = len(__import__("tensorflow").config.list_physical_devices("GPU"))
     run.running(f"Training on {'GPU' if gpus else 'CPU'}, {model.count_params():,} parameters")
     live = Live(run, epochs, steps, ckpt)
@@ -191,6 +221,10 @@ def train(run: Run) -> None:
     elif t["scheduler"] == "plateau":
         callbacks.append(keras.callbacks.ReduceLROnPlateau(factor=float(t["gamma"]), patience=max(1, int(t["patience"]) // 2)))
     fit_args = dict(x=tr[0], y=tr[1], batch_size=bs, validation_data=va, shuffle=True) if isinstance(tr, tuple) else dict(x=tr, validation_data=va)
+    if task == "classification" and t.get("class_weight") == "balanced":
+        labels = np.asarray(tr[1] if isinstance(tr, tuple) else tr.labels).astype(int)
+        counts = np.bincount(labels, minlength=n_out)
+        fit_args["class_weight"] = {i: float(len(labels) / (n_out * max(c, 1))) for i, c in enumerate(counts)}
     hist = model.fit(epochs=epochs, initial_epoch=start, callbacks=callbacks, verbose=0, **fit_args)
     run.progress(0.97, "Evaluating on the test split")
     if (ckpt / "best.keras").exists():
