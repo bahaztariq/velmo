@@ -1,0 +1,56 @@
+[project]
+name = "kerniq-finetune"
+version = "0.1.0"
+description = "Kerniq fine-tuning engine (Transformers, PEFT, TRL; Unsloth on NVIDIA GPUs)"
+readme = "README.md"
+authors = [
+    { name = "TARIQ BAHAZ", email = "174254437+bahaztariq@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "kerniq-api>=0.1.0",
+    "accelerate>=1.0",
+    "datasets>=3.0",
+    "huggingface-hub>=0.30",
+    "pandas>=2.2",
+    "peft>=0.15",
+    "psycopg[binary]>=3.3.10",
+    "pyarrow>=20",
+    "safetensors>=0.5",
+    "sentencepiece>=0.2",
+    "torch>=2.15.0",
+    "transformers>=4.50",
+    "trl>=0.20",
+]
+
+[project.optional-dependencies]
+# 4-bit and 8-bit loading (QLoRA) and Unsloth need an NVIDIA GPU; the GPU image installs them.
+gpu = ["bitsandbytes>=0.45"]
+
+[build-system]
+requires = ["uv_build>=0.11.32,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+kerniq-api = { path = "../../apps/api", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 170
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["kerniq_finetune", "kerniq_api", "conftest"]
+
+[dependency-groups]
+dev = [
+    "aiosqlite>=0.22.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+    "tokenizers>=0.21",
+]
