@@ -61,3 +61,24 @@ def predict(model_path: str, rows: list[dict]) -> dict:
         return {"predictions": [meta["classes"][i] for i in np.argmax(proba, 1)],
                 "probabilities": [dict(zip(meta["classes"], map(float, p), strict=True)) for p in proba]}
     return {"predictions": (out.squeeze(-1) * meta["y_std"] + meta["y_mean"]).astype(float).tolist()}
+
+
+@celery_app.task(name="kerniq.keras.predict_image")
+def predict_image(model_path: str, image_b64: str) -> dict:
+    import base64
+    import io
+
+    from PIL import Image
+
+    from kerniq_keras.data import image_array
+
+    path = Path(model_path)
+    meta = pickle.loads((path.parent / "kerniq_meta.pkl").read_bytes())["meta"]
+    if meta["input"] != "image":
+        raise ValueError("This model was trained on a table, not images")
+    size, ch = meta["image"]["size"], meta["image"]["channels"]
+    img = Image.open(io.BytesIO(base64.b64decode(image_b64))).convert("L" if ch == 1 else "RGB").resize((size, size))
+    x = image_array(img, ch)[None]
+    proba = keras.ops.convert_to_numpy(keras.ops.softmax(keras.models.load_model(path).predict(x, verbose=0), axis=-1))[0]
+    order = np.argsort(proba)[::-1][:5]
+    return {"predictions": [meta["classes"][order[0]]], "probabilities": [{meta["classes"][i]: float(proba[i]) for i in order}]}
