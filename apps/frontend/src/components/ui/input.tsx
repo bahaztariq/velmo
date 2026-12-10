@@ -1,3 +1,4 @@
+import type React from 'react'
 import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react'
 import { cn } from '@/lib/utils'
 
@@ -20,4 +21,8 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
       {hint && <span className="block text-xs text-faint">{hint}</span>}
     </label>
   )
+}
+
+export function Select({ className, children, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return <select className={cn(base, 'h-8 pr-7', className)} {...props}>{children}</select>
 }
