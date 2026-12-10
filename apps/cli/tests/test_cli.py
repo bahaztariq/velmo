@@ -25,3 +25,14 @@ def test_uninstall_requires_confirmation(tmp_path, monkeypatch):
     res = runner.invoke(app, ["uninstall", "--purge"], input="n\n")
     assert res.exit_code == 1
     assert (tmp_path / "keep.txt").exists()
+
+
+def test_status_shows_gpu_worker_variant(capsys):
+    from kerniq_cli import main
+    from kerniq_cli.docker import Service
+
+    names = ["postgres", "redis", "api", "worker-classic", "worker-torch-gpu", "worker-keras-gpu", "frontend"]
+    assert main._print_services([Service(n, "running", "") for n in names]) is True
+    out = capsys.readouterr().out
+    assert "PyTorch Worker (GPU)" in out and "Keras Worker (GPU)" in out
+    assert main._print_services([Service(n, "running", "") for n in names if "keras" not in n]) is False

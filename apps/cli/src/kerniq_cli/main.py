@@ -25,7 +25,8 @@ app.add_typer(restart_app, name="restart")
 
 # Services the CLI expects, in start order, with their display names.
 SERVICES = [("postgres", "PostgreSQL"), ("redis", "Redis"), ("api", "API Server"),
-            ("worker-classic", "Classic ML Worker"),
+            ("worker-classic", "Classic ML Worker"), ("worker-torch", "PyTorch Worker"),
+            ("worker-keras", "Keras Worker"),
             ("frontend", "Dashboard")]
 
 
@@ -61,7 +62,7 @@ def _gpu_profile() -> bool:
 def _compose(values: dict[str, str]) -> Compose:
     env = {"KERNIQ_HOME": values["KERNIQ_HOME"],
            "KERNIQ_UID": str(os.getuid()), "KERNIQ_GID": str(os.getgid())}
-    env["COMPOSE_PROFILES"] = "gpu" if _gpu_profile() else ""
+    env["COMPOSE_PROFILES"] = "gpu" if _gpu_profile() else "cpu"
     return Compose(paths.compose_file(), paths.config_file(), env=env)
 
 
@@ -83,7 +84,9 @@ def _print_services(services: list[docker.Service]) -> bool:
     by_name = {s.name: s for s in services}
     all_ok = True
     for key, label in SERVICES:
-        s = by_name.get(key)
+        gpu = by_name.get(f"{key}-gpu")  # deep learning workers have a GPU variant
+        s = gpu or by_name.get(key)
+        label = f"{label} (GPU)" if gpu else label
         if s is None:
             ui.step(label, "Not created", False)
             all_ok = False
@@ -99,8 +102,6 @@ def _print_services(services: list[docker.Service]) -> bool:
         s = by_name["gpu-monitor"]
         ui.step("GPU Monitor", "Running" if s.state == "running" else s.state.capitalize(),
                 s.state == "running")
-    # Training workers arrive in Phase 2; say so rather than pretending.
-    ui.step("Deep Learning Workers", "Not installed yet", None)
     return all_ok
 
 
