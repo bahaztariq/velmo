@@ -115,6 +115,80 @@ services:
     stop_grace_period: 60s
     networks: [internal]
 
+  # PyTorch engine on the "torch" queue. The CLI starts the CPU service, or the
+  # GPU one when it finds an NVIDIA GPU and the Container Toolkit (COMPOSE_PROFILES).
+  worker-torch: &worker-torch
+    <<: *restart
+    profiles: ["cpu"]
+    image: kerniq/worker-torch:${KERNIQ_VERSION:-dev}
+    build:
+      context: .
+      dockerfile: infrastructure/docker/torch-worker.Dockerfile
+    user: "${KERNIQ_UID:-1000}:${KERNIQ_GID:-1000}"
+    environment:
+      KERNIQ_DATABASE_URL: postgresql+asyncpg://kerniq:${KERNIQ_DB_PASSWORD}@postgres:5432/kerniq
+      KERNIQ_REDIS_URL: redis://redis:6379/0
+      KERNIQ_SECRET_KEY: ${KERNIQ_SECRET_KEY:?set KERNIQ_SECRET_KEY}
+      KERNIQ_DATA_DIR: /var/lib/kerniq
+      KERNIQ_WORKER_CONCURRENCY: "1"
+      HOME: /tmp
+    volumes:
+      - ${KERNIQ_HOME:-~/.kerniq}/data:/var/lib/kerniq/data
+      - ${KERNIQ_HOME:-~/.kerniq}/artifacts:/var/lib/kerniq/artifacts
+    shm_size: 2gb  # data loader workers share batches through /dev/shm
+    depends_on:
+      api: { condition: service_healthy }
+    stop_grace_period: 120s
+    networks: [internal]
+
+  worker-torch-gpu:
+    <<: *worker-torch
+    profiles: ["gpu"]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  # Keras / TensorFlow engine on the "tensorflow" queue. The CLI starts the CPU service, or the
+  # GPU one when it finds an NVIDIA GPU and the Container Toolkit (COMPOSE_PROFILES).
+  worker-keras: &worker-keras
+    <<: *restart
+    profiles: ["cpu"]
+    image: kerniq/worker-keras:${KERNIQ_VERSION:-dev}
+    build:
+      context: .
+      dockerfile: infrastructure/docker/keras-worker.Dockerfile
+    user: "${KERNIQ_UID:-1000}:${KERNIQ_GID:-1000}"
+    environment:
+      KERNIQ_DATABASE_URL: postgresql+asyncpg://kerniq:${KERNIQ_DB_PASSWORD}@postgres:5432/kerniq
+      KERNIQ_REDIS_URL: redis://redis:6379/0
+      KERNIQ_SECRET_KEY: ${KERNIQ_SECRET_KEY:?set KERNIQ_SECRET_KEY}
+      KERNIQ_DATA_DIR: /var/lib/kerniq
+      KERNIQ_WORKER_CONCURRENCY: "1"
+      HOME: /tmp
+    volumes:
+      - ${KERNIQ_HOME:-~/.kerniq}/data:/var/lib/kerniq/data
+      - ${KERNIQ_HOME:-~/.kerniq}/artifacts:/var/lib/kerniq/artifacts
+    shm_size: 2gb  # data loader workers share batches through /dev/shm
+    depends_on:
+      api: { condition: service_healthy }
+    stop_grace_period: 120s
+    networks: [internal]
+
+  worker-keras-gpu:
+    <<: *worker-keras
+    profiles: ["gpu"]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
   frontend:
     <<: *restart
     image: kerniq/frontend:${KERNIQ_VERSION:-dev}
