@@ -64,3 +64,12 @@ async def project(client, workspace):
                             json={"name": "Churn", "category": "classic_ml"})
     assert res.status_code == 201, res.text
     return res.json()
+
+
+@pytest.fixture
+async def db_session(client):
+    """A session on the same test database the API uses, for setting up states the API can't reach directly."""
+    gen = app.dependency_overrides[get_session]()
+    s = await gen.__anext__()
+    yield s
+    await gen.aclose()
