@@ -6,9 +6,12 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from kerniq_api.models import (
+    ArtifactKind,
     DatasetFormat,
+    Framework,
     ProjectCategory,
     ProjectStatus,
+    RunStatus,
     WorkspaceRole,
 )
 
@@ -142,3 +145,103 @@ class Preview(BaseModel):
     offset: int
     limit: int
     total: int | None
+
+
+# ---- experiments
+class ExperimentIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    framework: Framework = Framework.sklearn
+    task: str = Field(max_length=50)
+    algorithm: str = Field(max_length=100)
+    dataset_id: uuid.UUID | None = None
+    dataset_version: int | None = None
+    config: dict = Field(default_factory=dict)
+    tags: list[str] = Field(default_factory=list)
+
+
+class ExperimentOut(ORM):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    name: str
+    framework: Framework
+    task: str
+    algorithm: str
+    dataset_id: uuid.UUID | None
+    dataset_version: int | None
+    config: dict
+    status: RunStatus
+    progress: float
+    message: str
+    error: str
+    metrics: dict
+    hardware: dict
+    worker: str
+    parent_id: uuid.UUID | None
+    tags: list
+    queued_at: datetime | None
+    started_at: datetime | None
+    finished_at: datetime | None
+    created_at: datetime
+    created_by: uuid.UUID
+
+
+class ExperimentDetail(ExperimentOut):
+    results: dict
+
+
+class ExperimentPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    tags: list[str] | None = None
+
+
+class ArtifactOut(ORM):
+    id: uuid.UUID
+    experiment_id: uuid.UUID
+    kind: ArtifactKind
+    format: str
+    size_bytes: int
+    meta: dict
+    created_at: datetime
+
+
+class ExportIn(BaseModel):
+    format: str = Field(pattern="^(pickle|onnx)$")
+
+
+class PredictIn(BaseModel):
+    rows: list[dict] = Field(min_length=1, max_length=1000)
+
+
+# ---- preprocessing pipelines
+class PipelineIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    dataset_id: uuid.UUID | None = None
+    steps: list[dict] = Field(default_factory=list)
+    graph: dict = Field(default_factory=dict)
+
+
+class PipelineOut(ORM):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    name: str
+    dataset_id: uuid.UUID | None
+    steps: list
+    graph: dict
+    updated_at: datetime
+
+
+class PipelinePreviewIn(BaseModel):
+    dataset_id: uuid.UUID
+    version: int | None = None
+    steps: list[dict] = Field(default_factory=list)
+    task: str | None = None
+    target: str | None = None
+
+
+class NotificationOut(ORM):
+    id: uuid.UUID
+    kind: str
+    title: str
+    link: str
+    read: bool
+    created_at: datetime
