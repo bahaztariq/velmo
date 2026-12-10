@@ -90,6 +90,8 @@ export type NetCheck = { ok: true; layers: { type: string; shape: number[]; para
 export type Architecture = { id: string; project_id: string; name: string; framework: 'pytorch' | 'keras'; graph: { input?: 'tabular' | 'image'; layers?: Layer[] }; updated_at: string }
 export type ExportFormat = 'pickle' | 'onnx' | 'torchscript' | 'safetensors' | 'savedmodel'
 
+export type CodeExport = { filename: string; code: string; config: Record<string, any>; input_shape?: number[] }
+
 export const api = {
   setup: () => request<{ needs_setup: boolean; allow_signup: boolean }>('/auth/setup'),
   me: () => request<User>('/auth/me'),
@@ -155,6 +157,9 @@ export const api = {
     return request<{ predictions: unknown[]; probabilities?: Record<string, number>[] }>(`/experiments/${id}/predict-image`, { method: 'POST', body: fd })
   },
   deepCatalog: () => request<DeepCatalog>('/catalog/deep'),
+  setupCode: (projectId: string, d: object) => request<CodeExport>(`/projects/${projectId}/code`, json('POST', d)),
+  pipelineCode: (projectId: string, d: object) => request<CodeExport>(`/projects/${projectId}/pipelines/code`, json('POST', d)),
+  experimentCode: (id: string) => request<CodeExport>(`/experiments/${id}/code`),
   checkNetwork: (d: { layers: Layer[]; input_shape: number[]; n_outputs: number }) => request<NetCheck>('/netspec/check', json('POST', d)),
   architectures: (projectId: string) => request<Architecture[]>(`/projects/${projectId}/architectures`),
   saveArchitecture: (projectId: string, d: Pick<Architecture, 'name' | 'framework' | 'graph'>, id?: string) =>
