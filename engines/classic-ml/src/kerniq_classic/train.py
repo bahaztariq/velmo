@@ -29,21 +29,25 @@ def build_estimator(algorithm: str, params: dict, seed: int):
     clean = {}
     for p in spec["params"]:
         v = params.get(p["name"], p["default"])
-        if v is None or v == "":
+        if v is None or v == "" or v in ("none", "default"):
             continue
-        if p["type"] == "int":
+        if p["name"] == "hidden_layer_sizes":
+            v = tuple(int(u) for u in str(v).replace(" ", "").split(",") if u)
+        elif v in ("True", "False"):
+            v = v == "True"
+        elif p["type"] == "int":
             v = int(v)
         elif p["type"] == "float":
             v = float(v)
         elif p["type"] == "choice" and isinstance(v, str) and v.replace(".", "", 1).isdigit():
-            v = float(v)
+            v = float(v) if "." in v else int(v)
         clean[p["name"]] = v
     import inspect
 
     sig = inspect.signature(Est.__init__).parameters
     if "random_state" in sig and not ({"random_state", "random_seed"} & clean.keys()):
         clean["random_state"] = seed
-    if algorithm == "catboost":
+    if spec["cls"].startswith("catboost"):
         clean.setdefault("allow_writing_files", False)
     return Est(**clean)
 
@@ -292,12 +296,13 @@ def train(run: Run) -> None:
     t0 = time.time()
     if task in SUPERVISED:
         fit_kwargs = {}
-        if Xva is not None and algorithm in ("xgboost", "xgboost_regressor", "lightgbm", "catboost"):
-            if algorithm == "lightgbm":
+        lib = ALGORITHMS[algorithm]["cls"].split(":")[0]
+        if Xva is not None and lib in ("xgboost", "lightgbm", "catboost"):
+            if lib == "lightgbm":
                 fit_kwargs.update(eval_X=(Xva,), eval_y=(y_val.reset_index(drop=True),))
             else:
                 fit_kwargs["eval_set"] = [(Xva, y_val.reset_index(drop=True))]
-            if algorithm.startswith("xgboost"):
+            if lib == "xgboost":
                 fit_kwargs["verbose"] = False
         est.fit(Xtr, ytr, **fit_kwargs)
         log_training_curves(run, est)
