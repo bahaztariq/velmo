@@ -7,10 +7,11 @@ import { useNavigate } from 'react-router'
 import { CodeDialog } from '@/components/CodeDialog'
 import { columnsOf, DatasetSelect } from '@/components/DatasetSelect'
 import { ParamInput } from '@/components/ParamInput'
+import { DevicePicker } from '@/components/DevicePicker'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select } from '@/components/ui/input'
 import { Empty, ErrorText, Panel } from '@/components/ui/misc'
-import { api, type DeepCatalog, type Layer, type NetCheck, type Project } from '@/lib/api'
+import { api, DEFAULT_RESOURCES, type Resources, type DeepCatalog, type Layer, type NetCheck, type Project } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 const TABULAR = ['csv', 'tsv', 'json', 'jsonl', 'parquet', 'excel']
@@ -192,6 +193,7 @@ export function NetworkBuilder({ project }: { project: Project }) {
   const [testSize, setTestSize] = useState(15)
   const [valSize, setValSize] = useState(15)
   const [seed, setSeed] = useState(42)
+  const [resources, setResources] = useState<Resources>(DEFAULT_RESOURCES)
   const [name, setName] = useState('')
 
   useEffect(() => { if (!dsId && datasets.length) setDsId(datasets[0].id) }, [datasets, dsId])
@@ -229,7 +231,7 @@ export function NetworkBuilder({ project }: { project: Project }) {
     target: image ? undefined : target, features: !image && features.length ? features : undefined,
     image: image ? { size, channels, augment: Object.fromEntries(Object.entries(augment).filter(([, v]) => v)) } : undefined,
     layers: strip(layers), training: { ...t, loss: t.loss || undefined, class_weight: task === 'classification' ? t.class_weight : 'none' }, seed,
-    split: { test_size: testSize / 100, val_size: valSize / 100 },
+    split: { test_size: testSize / 100, val_size: valSize / 100 }, resources,
   })
   const body = () => ({
     name: name || `${archName || catalog.data?.templates[template]?.label || 'Network'} on ${ds?.name ?? 'data'}`,
@@ -351,6 +353,7 @@ export function NetworkBuilder({ project }: { project: Project }) {
                 <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={t.mixed_precision} onChange={(e) => setTv('mixed_precision', e.target.checked)} />
               </label>
             )}
+            <DevicePicker value={resources} onChange={setResources} />
             {image && (
               <div className="grid gap-3 border-t border-line pt-3 md:col-span-3 md:grid-cols-3">
                 <p className="text-xs font-medium md:col-span-3">Augmentation on training images</p>

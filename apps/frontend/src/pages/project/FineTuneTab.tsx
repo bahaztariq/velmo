@@ -3,10 +3,11 @@ import { AlertTriangle, CheckCircle2, Play, XCircle } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { AddBaseModel, formatParams, useCachedModels } from '@/components/BaseModels'
+import { DevicePicker } from '@/components/DevicePicker'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select, Textarea } from '@/components/ui/input'
 import { Badge, Empty, ErrorText, Panel } from '@/components/ui/misc'
-import { api, type Project } from '@/lib/api'
+import { api, DEFAULT_RESOURCES, type Resources, type Project } from '@/lib/api'
 
 const TEXT_FORMATS = ['csv', 'tsv', 'json', 'jsonl', 'parquet', 'excel', 'text']
 const COLUMN_ROLES: Record<string, string[]> = {
@@ -62,6 +63,7 @@ export function FineTuneTab({ project }: { project: Project }) {
   const [columns, setColumns] = useState<Record<string, string>>({})
   const [system, setSystem] = useState('')
   const [evalSize, setEvalSize] = useState(0.1)
+  const [resources, setResources] = useState<Resources>(DEFAULT_RESOURCES)
   const [tOver, setT] = useState<Record<string, any>>({})
   const [loraOver, setLora] = useState<Record<string, any>>({})
   const t = { ...cat.data?.training, ...tOver }
@@ -88,7 +90,7 @@ export function FineTuneTab({ project }: { project: Project }) {
       name: name || `${model?.ref.split('/').at(-1)} ${method.toUpperCase()} ${technique}`, framework: 'finetune', task: 'text_generation', algorithm: `${method}-${technique}`,
       dataset_id: datasetId,
       config: { base_model: { cached_model_id: modelId }, method, technique, backend, lora, training: t,
-                data: { format, columns: cleanCols, system_prompt: system, eval_size: evalSize } },
+                data: { format, columns: cleanCols, system_prompt: system, eval_size: evalSize }, resources },
     }),
     onSuccess: (e) => { qc.invalidateQueries({ queryKey: ['experiments'] }); nav(`/experiments/${e.id}`) },
   })
@@ -212,6 +214,7 @@ export function FineTuneTab({ project }: { project: Project }) {
             <Num label="Log every N steps" value={t.logging_steps} min={1} step={1} onChange={(v) => setTr('logging_steps', v)} />
             <Num label="Checkpoint every N steps" value={t.save_steps} min={1} step={10} onChange={(v) => setTr('save_steps', v)} hint="Pause and resume use these" />
             <Num label="Evaluate every N steps" value={t.eval_steps} step={10} onChange={(v) => setTr('eval_steps', v)} hint="0 = once per epoch" />
+            <DevicePicker value={resources} onChange={setResources} suggestGb={fit.data?.estimate_gb} />
             {method === 'dpo' && <Num label="DPO beta" value={t.beta} step={0.05} onChange={(v) => setTr('beta', v)} hint="How far from the base model it may move" />}
             {method === 'dpo' && (
               <Field label="DPO loss">

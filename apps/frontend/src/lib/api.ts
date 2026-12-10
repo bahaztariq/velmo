@@ -99,6 +99,8 @@ export type CodeCatalog = { environments: Record<string, { queue: string; label:
 export type RunLog = { text: string; offset: number; done: boolean; status: RunStatus; error: string; files: { id: string; name: string; size_bytes: number }[] }
 export type DeploymentT = { id: string; project_id: string; experiment_id: string; name: string; status: 'active' | 'stopped'; key_prefix: string; requests: number; last_used_at: string | null; created_at: string; api_key?: string }
 export type Snippets = { path: string; payload: string; curl: string; python: string; javascript: string }
+export type Resources = { device: string; min_free_gb: number }
+export const DEFAULT_RESOURCES: Resources = { device: 'auto', min_free_gb: 0 }
 export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string }
 
 export type CodeExport = { filename: string; code: string; config: Record<string, any>; input_shape?: number[] }
