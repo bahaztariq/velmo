@@ -3,10 +3,12 @@ import { Code2, Copy, Download, FileDown, Pause, Play, RotateCcw, Square, Trash2
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { PageHeader } from '@/components/AppShell'
+import { ChartFrame, LineSeries } from '@/components/charts'
 import { CodeDialog } from '@/components/CodeDialog'
 import { EvaluationView } from '@/components/Evaluation'
 import { ChatTest, FineTuneCharts, Samples } from '@/components/FineTuneRun'
 import { duration, StatusPill } from '@/components/RunStatus'
+import { ScriptOutput } from '@/components/ScriptOutput'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/input'
 import { Badge, Empty, ErrorText, Meter, Panel } from '@/components/ui/misc'
@@ -124,6 +126,7 @@ export function ExperimentDetailPage() {
   const deep = exp.framework === 'pytorch' || exp.framework === 'keras'
   const ft = exp.framework === 'finetune'
   const pausable = deep || ft
+  const script = exp.framework === 'python'
   const cfg = exp.config
   return (
     <>
@@ -171,9 +174,16 @@ export function ExperimentDetailPage() {
           <div className="min-w-0 space-y-4">
             {ft && <FineTuneCharts exp={exp.status === 'completed' ? exp : { ...exp, metrics: {} }} series={series.data} />}
             {ft && exp.status === 'completed' && <><ChatTest exp={exp} /><Samples exp={exp} /></>}
-            {!ft && exp.status === 'completed' && <EvaluationView exp={exp} series={series.data} />}
-            {!ft && (active || exp.status === 'paused') && series.data && Object.keys(series.data).length > 0 && <EvaluationView exp={{ ...exp, results: {}, metrics: {} }} series={series.data} />}
-            {!ft && exp.status === 'completed' && exp.task !== 'dimensionality_reduction' && exp.task !== 'clustering' && (exp.results?.input_shape?.length === 3 ? <PredictImage exp={exp} /> : <Predict exp={exp} />)}
+            {script && <ScriptOutput runId={exp.id} />}
+            {script && series.data && Object.keys(series.data).length > 0 && (
+              <div className="grid gap-4 lg:grid-cols-2">
+                {Object.entries(series.data).map(([k, v]) => <ChartFrame key={k} title={k.replace(/_/g, ' ')} note="Logged with kerniq.log_metric"><LineSeries series={{ [k]: v }} xLabel="step" /></ChartFrame>)}
+              </div>
+            )}
+            {script && <Panel title="Script"><pre className="max-h-[480px] overflow-auto p-4 font-mono text-[12px]">{cfg.code}</pre></Panel>}
+            {!ft && !script && exp.status === 'completed' && <EvaluationView exp={exp} series={series.data} />}
+            {!ft && !script && (active || exp.status === 'paused') && series.data && Object.keys(series.data).length > 0 && <EvaluationView exp={{ ...exp, results: {}, metrics: {} }} series={series.data} />}
+            {!ft && !script && exp.status === 'completed' && exp.task !== 'dimensionality_reduction' && exp.task !== 'clustering' && (exp.results?.input_shape?.length === 3 ? <PredictImage exp={exp} /> : <Predict exp={exp} />)}
           </div>
           <div className="space-y-4">
             <Panel title="Run details">

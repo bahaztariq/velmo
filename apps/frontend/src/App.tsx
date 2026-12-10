@@ -4,6 +4,7 @@ import { AppShell } from '@/components/AppShell'
 import { api, ApiError } from '@/lib/api'
 import { SessionProvider } from '@/lib/session'
 import { AuthPage } from '@/pages/Auth'
+import { CodeStudioPage } from '@/pages/CodeStudio'
 import { ComputePage } from '@/pages/Compute'
 import { DatasetDetailPage } from '@/pages/DatasetDetail'
 import { DatasetsPage } from '@/pages/Datasets'
@@ -13,7 +14,6 @@ import { ProjectDetailPage } from '@/pages/ProjectDetail'
 import { ProjectsPage } from '@/pages/Projects'
 import { ExperimentsPage, JobsPage, ModelsPage } from '@/pages/Runs'
 import { SettingsPage } from '@/pages/Settings'
-import { SoonPage } from '@/pages/Soon'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -51,7 +51,7 @@ function Gate() {
           <Route path="experiments" element={<ExperimentsPage />} />
           <Route path="experiments/:id" element={<ExperimentDetailPage />} />
           <Route path="jobs" element={<JobsPage />} />
-          <Route path="code" element={<SoonPage which="code" />} />
+          <Route path="code" element={<CodeStudioPage />} />
           <Route path="login" element={<Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

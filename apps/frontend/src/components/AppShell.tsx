@@ -24,7 +24,7 @@ const NAV: { to: string; label: string; icon: ReactNode; soon?: string }[] = [
   { to: '/experiments', label: 'Experiments', icon: <FlaskConical /> },
   { to: '/jobs', label: 'Training jobs', icon: <Timer /> },
   { to: '/compute', label: 'Compute', icon: <Cpu /> },
-  { to: '/code', label: 'Code Studio', icon: <Code2 />, soon: 'Phase 5' },
+  { to: '/code', label: 'Code Studio', icon: <Code2 /> },
 ]
 
 function NavItem({ to, label, icon, soon }: (typeof NAV)[number]) {

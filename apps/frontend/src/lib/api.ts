@@ -94,6 +94,9 @@ export type CachedModel = { id: string; source: 'huggingface' | 'local' | 'kaggl
 export type FinetuneCatalog = { methods: Record<string, string>; techniques: Record<string, string>; backends: Record<string, string>; formats: Record<string, string>; training: Record<string, any>; lora: Record<string, any>; optimizers: string[]; gpu_only_optimizers: string[]; schedulers: string[]; dpo_losses: string[]; gguf_types: string[] }
 export type FormatPreview = { ok: true; format: string; columns: string[]; rows_read: number; skipped: number; records: Record<string, any>[]; rows_total?: number } | { ok: false; error: string; columns: string[] }
 export type FitCheck = { ok: boolean; problems: string[]; warnings: string[]; estimate_gb: number | null; params: number | null; architectures?: string[]; context_length?: number; gpus: { name: string; memory_total_mb: number; memory_used_mb: number }[] }
+export type Script = { id: string; project_id: string; name: string; code: string; environment: string; dataset_ids: string[]; timeout_s: number; memory_gb: number; updated_at: string }
+export type CodeCatalog = { environments: Record<string, { queue: string; label: string }>; templates: Record<string, { label: string; environment: string; code: string }> }
+export type RunLog = { text: string; offset: number; done: boolean; status: RunStatus; error: string; files: { id: string; name: string; size_bytes: number }[] }
 export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string }
 
 export type CodeExport = { filename: string; code: string; config: Record<string, any>; input_shape?: number[] }
@@ -178,6 +181,15 @@ export const api = {
   artifacts: (id: string) => request<Artifact[]>(`/experiments/${id}/artifacts`),
   artifactUrl: (id: string) => `/api/artifacts/${id}/download`,
   exportArtifact: (id: string, format: ExportFormat, outtype?: string) => request<Artifact>(`/artifacts/${id}/export`, json('POST', { format, ...(outtype ? { outtype } : {}) })),
+
+  codeCatalog: () => request<CodeCatalog>('/code/catalog'),
+  scripts: (projectId: string) => request<Script[]>(`/projects/${projectId}/scripts`),
+  createScript: (projectId: string, d: Partial<Script>) => request<Script>(`/projects/${projectId}/scripts`, json('POST', d)),
+  updateScript: (id: string, d: Partial<Script>) => request<Script>(`/scripts/${id}`, json('PUT', d)),
+  deleteScript: (id: string) => request<void>(`/scripts/${id}`, { method: 'DELETE' }),
+  runScript: (id: string) => request<Experiment>(`/scripts/${id}/run`, { method: 'POST' }),
+  scriptRuns: (id: string) => request<Experiment[]>(`/scripts/${id}/runs`),
+  runLog: (id: string, offset = 0) => request<RunLog>(`/experiments/${id}/log?offset=${offset}`),
 
   finetuneCatalog: () => request<FinetuneCatalog>('/catalog/finetune'),
   models: () => request<CachedModel[]>('/models'),
