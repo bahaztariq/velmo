@@ -56,6 +56,33 @@ export type Hardware = {
   gpu: { status: string; gpus: Gpu[]; detail?: string }
 }
 
+export type RunStatus = 'pending' | 'queued' | 'preparing' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled'
+export const ACTIVE: RunStatus[] = ['pending', 'queued', 'preparing', 'running']
+export type Experiment = {
+  id: string; project_id: string; name: string; framework: string; task: string; algorithm: string
+  dataset_id: string | null; dataset_version: number | null; config: Record<string, any>; status: RunStatus
+  progress: number; message: string; error: string; metrics: Record<string, number>; hardware: Record<string, any>
+  worker: string; parent_id: string | null; tags: string[]; queued_at: string | null; started_at: string | null
+  finished_at: string | null; created_at: string; created_by: string; results?: Record<string, any>
+}
+export type Artifact = { id: string; experiment_id: string; kind: string; format: string; size_bytes: number; meta: Record<string, any>; created_at: string }
+export type ParamSpec = { name: string; type: 'int' | 'float' | 'choice' | 'bool' | 'columns' | 'text' | 'code'; default: any; min?: number; max?: number; log?: boolean; choices?: string[]; placeholder?: string }
+export type Algorithm = { task: string; label: string; cls: string; params: ParamSpec[] }
+export type StepSpec = { label: string; group: string; stage: 'rows' | 'fit' | 'train_rows'; params: ParamSpec[] }
+export type Catalog = { tasks: string[]; supervised: string[]; algorithms: Record<string, Algorithm>; preprocessing: Record<string, StepSpec> }
+export type Step = { id?: string; type: string; params: Record<string, any> }
+export type Pipeline = { id: string; project_id: string; name: string; dataset_id: string | null; steps: Step[]; graph: Record<string, any>; updated_at: string }
+export type Frame = { columns: string[]; rows: Record<string, unknown>[]; shape: [number, number] }
+export type PipelinePreview = { before: Frame; after: Frame; sampled: boolean; missing_after: number }
+export type EdaMeta = { rows_used: number; rows_scanned: number; sampled: boolean; total_rows: number | null; version: number }
+export type ColumnSummary = {
+  name: string; type: string; kind: 'numeric' | 'categorical'; missing: number; missing_pct: number; unique: number
+  mean?: number | null; std?: number | null; min?: number | null; q1?: number | null; median?: number | null; q3?: number | null; max?: number | null
+  skew?: number | null; zeros?: number; top?: { value: string; count: number }[]
+}
+export type Notification = { id: string; kind: string; title: string; link: string; read: boolean; created_at: string }
+export type Workers = { reachable: boolean; workers: Record<string, string[]>; queued: Record<string, number>; error?: string }
+
 export const api = {
   setup: () => request<{ needs_setup: boolean; allow_signup: boolean }>('/auth/setup'),
   me: () => request<User>('/auth/me'),
@@ -104,6 +131,40 @@ export const api = {
   imports: (projectId: string) => request<ImportJob[]>(`/projects/${projectId}/imports`),
 
   hardware: () => request<Hardware>('/system/hardware'),
+
+  catalog: () => request<Catalog>('/catalog/classic'),
+  experiments: (projectId: string) => request<Experiment[]>(`/projects/${projectId}/experiments`),
+  workspaceExperiments: (wsId: string, active = false) => request<Experiment[]>(`/workspaces/${wsId}/experiments?active=${active}`),
+  createExperiment: (projectId: string, d: { name: string; task: string; algorithm: string; dataset_id: string; dataset_version?: number; config: Record<string, any>; tags?: string[] }) =>
+    request<Experiment>(`/projects/${projectId}/experiments`, json('POST', d)),
+  experiment: (id: string) => request<Experiment>(`/experiments/${id}`),
+  updateExperiment: (id: string, d: { name?: string; tags?: string[] }) => request<Experiment>(`/experiments/${id}`, json('PATCH', d)),
+  experimentMetrics: (id: string) => request<Record<string, [number, number][]>>(`/experiments/${id}/metrics`),
+  cancelExperiment: (id: string) => request<Experiment>(`/experiments/${id}/cancel`, { method: 'POST' }),
+  reproduceExperiment: (id: string) => request<Experiment>(`/experiments/${id}/reproduce`, { method: 'POST' }),
+  deleteExperiment: (id: string) => request<void>(`/experiments/${id}`, { method: 'DELETE' }),
+  compare: (ids: string[]) => request<Experiment[]>(`/experiments/compare?${ids.map((i) => `ids=${i}`).join('&')}`),
+  artifacts: (id: string) => request<Artifact[]>(`/experiments/${id}/artifacts`),
+  artifactUrl: (id: string) => `/api/artifacts/${id}/download`,
+  exportArtifact: (id: string, format: 'pickle' | 'onnx') => request<Artifact>(`/artifacts/${id}/export`, json('POST', { format })),
+  predict: (id: string, rows: Record<string, unknown>[]) => request<{ predictions: unknown[]; probabilities?: Record<string, number>[] }>(`/experiments/${id}/predict`, json('POST', { rows })),
+
+  pipelines: (projectId: string) => request<Pipeline[]>(`/projects/${projectId}/pipelines`),
+  createPipeline: (projectId: string, d: Omit<Pipeline, 'id' | 'project_id' | 'updated_at'>) => request<Pipeline>(`/projects/${projectId}/pipelines`, json('POST', d)),
+  updatePipeline: (id: string, d: Omit<Pipeline, 'id' | 'project_id' | 'updated_at'>) => request<Pipeline>(`/pipelines/${id}`, json('PUT', d)),
+  deletePipeline: (id: string) => request<void>(`/pipelines/${id}`, { method: 'DELETE' }),
+  previewPipeline: (projectId: string, d: { dataset_id: string; version?: number; steps: Step[]; task?: string; target?: string }) =>
+    request<PipelinePreview>(`/projects/${projectId}/pipelines/preview`, json('POST', d)),
+
+  eda: <T,>(datasetId: string, kind: string, params: Record<string, string | number | undefined> = {}) => {
+    const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))
+    return request<EdaMeta & T>(`/datasets/${datasetId}/eda/${kind}?${q}`)
+  },
+
+  notifications: () => request<Notification[]>('/notifications'),
+  readNotification: (id: string) => request<void>(`/notifications/${id}/read`, { method: 'POST' }),
+  readAllNotifications: () => request<void>('/notifications/read-all', { method: 'POST' }),
+  workers: () => request<Workers>('/system/workers'),
 }
 
 export const CATEGORY_LABEL: Record<Category, string> = {
