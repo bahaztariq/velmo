@@ -31,12 +31,13 @@ export function EvaluationView({ exp, series }: { exp: Experiment; series?: Reco
   const r = exp.results ?? {}
   const pick = (names: string[]) => Object.fromEntries(names.filter((n) => series?.[n]?.length).map((n) => [n.replace(/_/g, ' '), series![n]]))
   const deep = !!series?.train_loss
-  const curves = deep ? {} : Object.fromEntries(Object.entries(series ?? {}).filter(([k]) => !k.startsWith('cv_') && k !== 'search_score'))
+  const curves = deep ? {} : Object.fromEntries(Object.entries(series ?? {}).filter(([k]) => !k.startsWith('cv_') && k !== 'search_score' && k !== 'automl_score'))
   const loss = pick(['train_loss', 'val_loss'])
   const acc = pick(['train_accuracy', 'val_accuracy'])
   return (
     <div className="space-y-4">
       <MetricGrid metrics={exp.metrics} />
+      {r.automl && <AutoMLBoard a={r.automl} />}
       <div className="grid gap-4 lg:grid-cols-2">
         {Object.keys(curves).length > 0 && (
           <ChartFrame title="Training curves" note="Per boosting iteration">
@@ -136,4 +137,38 @@ function hist(values: number[], bins = 30) {
   const counts = new Array(bins).fill(0)
   values.forEach((v) => counts[Math.min(bins - 1, Math.floor((v - lo) / w))]++)
   return { counts, edges: Array.from({ length: bins + 1 }, (_, i) => lo + i * w) }
+}
+
+function AutoMLBoard({ a }: { a: Record<string, any> }) {
+  const ok = (a.leaderboard as any[]).filter((b) => b.status === 'ok')
+  const top = Math.max(...ok.map((b) => Math.abs(b.mean)))
+  return (
+    <div className="rounded-lg border border-line bg-panel">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-3">
+        <p className="text-[13px] font-medium">AutoML leaderboard <span className="font-normal text-dim">· winner {a.best_label}</span></p>
+        <p className="text-[11px] text-faint">{a.metric}, {a.folds}-fold cross-validation on the training split. The test split scored only the winner.</p>
+      </div>
+      <table className="w-full text-[12px]">
+        <thead className="text-left text-faint"><tr className="border-b border-line">{['#', 'Algorithm', 'Mean', 'Std', '', 'Time'].map((h, i) => <th key={i} className="px-4 py-2 font-medium">{h}</th>)}</tr></thead>
+        <tbody className="divide-y divide-line">
+          {(a.leaderboard as any[]).map((b) => (
+            <tr key={b.algorithm} className={b.rank === 1 ? 'font-medium' : ''}>
+              <td className="tabular px-4 py-2">{b.rank ?? '—'}</td>
+              <td className="px-4 py-2">{b.label}</td>
+              <td className="tabular px-4 py-2">{b.status === 'ok' ? fmt(b.mean) : <span className="text-faint">{b.status}</span>}</td>
+              <td className="tabular px-4 py-2 text-dim">{b.status === 'ok' ? `± ${fmt(b.std)}` : ''}</td>
+              <td className="w-1/3 px-4 py-2">{b.status === 'ok' ? <div className="h-1.5 rounded-full bg-accent" style={{ width: `${(Math.abs(b.mean) / (top || 1)) * 100}%`, opacity: b.rank === 1 ? 1 : 0.45 }} /> : <span className="text-[11px] text-faint">{b.reason}</span>}</td>
+              <td className="tabular px-4 py-2 text-dim">{b.seconds != null ? `${b.seconds}s` : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {a.preprocessing_reasons?.length > 0 && (
+        <div className="border-t border-line px-4 py-3 text-[12px]">
+          <p className="mb-1 text-dim">Recommended preprocessing</p>
+          <ul className="list-disc space-y-0.5 pl-5">{a.preprocessing_reasons.map((w: string) => <li key={w}>{w}</li>)}</ul>
+        </div>
+      )}
+    </div>
+  )
 }

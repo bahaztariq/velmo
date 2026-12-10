@@ -10,6 +10,7 @@ import { Field, Input, Select } from '@/components/ui/input'
 import { Empty, ErrorText, Panel } from '@/components/ui/misc'
 import { api, type ParamSpec, type Project, type Step } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { AutoMLForm } from './AutoMLForm'
 import { NetworkBuilder } from './NetworkBuilder'
 import { StepsEditor, stripIds, withIds } from './PreprocessTab'
 
@@ -26,16 +27,16 @@ type Range = { min: number; max: number } | (string | number | boolean)[]
 const searchable = (p: ParamSpec) => ['int', 'float', 'choice'].includes(p.type) && !(p.type !== 'choice' && (p.min == null || p.max == null)) && !['n_jobs', 'verbose'].includes(p.name)
 
 export function ModelTab({ project }: { project: Project }) {
-  const [mode, setMode] = useState<'classic' | 'neural'>(['deep_learning', 'computer_vision'].includes(project.category) ? 'neural' : 'classic')
+  const [mode, setMode] = useState<'classic' | 'automl' | 'neural'>(['deep_learning', 'computer_vision'].includes(project.category) ? 'neural' : 'classic')
   return (
     <div className="space-y-4">
       <div className="inline-flex rounded-md p-0.5 ring-1 ring-inset ring-line" role="radiogroup" aria-label="Model family">
-        {([['classic', 'Classic ML'], ['neural', 'Neural network']] as const).map(([k, l]) => (
+        {([['classic', 'Classic ML'], ['automl', 'AutoML'], ['neural', 'Neural network']] as const).map(([k, l]) => (
           <button type="button" role="radio" aria-checked={mode === k} key={k} onClick={() => setMode(k)}
             className={cn('h-7 rounded px-3 text-xs', mode === k ? 'bg-accent/20 text-fg' : 'text-dim hover:text-fg')}>{l}</button>
         ))}
       </div>
-      {mode === 'classic' ? <ClassicModel project={project} /> : <NetworkBuilder project={project} />}
+      {mode === 'classic' ? <ClassicModel project={project} /> : mode === 'automl' ? <AutoMLForm project={project} /> : <NetworkBuilder project={project} />}
     </div>
   )
 }
