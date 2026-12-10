@@ -129,3 +129,25 @@ def test_cancelled_before_start(project, churn):
         s.commit()
     exp = run(exp_id)
     assert exp.status == RunStatus.cancelled
+
+
+def test_time_split_tests_on_the_latest_rows(project, houses):
+    df = houses.assign(day=pd.date_range("2024-01-01", periods=len(houses)).astype(str)).sample(frac=1, random_state=0)
+    ds = make_dataset(project, df)
+    exp = run(make_experiment(project, ds, "regression", "ridge", target="price", features=["size", "rooms", "city"], preprocessing=STEPS,
+                              split={"method": "time", "order_by": "day", "test_size": 0.2, "val_size": 0.1}, cv={"folds": 3}))
+    assert exp.status == RunStatus.completed, exp.error
+    assert exp.results["split_sizes"] == {"train": 210, "validation": 30, "test": 60}
+    assert "cv_neg_root_mean_squared_error_mean" in exp.metrics  # time-ordered folds by default
+
+
+@pytest.mark.parametrize("strategy", ["kfold", "stratified", "repeated", "group"])
+def test_cv_strategies_and_metric(project, churn, strategy):
+    df = churn.assign(customer=[f"c{i // 4}" for i in range(len(churn))])
+    ds = make_dataset(project, df)
+    split = {"method": "group", "group_by": "customer"} if strategy == "group" else {}
+    exp = run(make_experiment(project, ds, "classification", "logistic_regression", target="churn", features=["age", "plan", "usage"],
+                              preprocessing=STEPS, split=split, cv={"folds": 3, "strategy": strategy, "metric": "balanced_accuracy", "repeats": 2}))
+    assert exp.status == RunStatus.completed, exp.error
+    assert 0 < exp.metrics["cv_balanced_accuracy_mean"] <= 1
+    assert {"mcc", "balanced_accuracy", "cohen_kappa"} <= {k.removeprefix("test_") for k in exp.metrics}
