@@ -1,0 +1,339 @@
+"""kerniq: install, launch and manage Kerniq Studio."""
+
+import shutil
+from typing import Annotated
+
+import typer
+
+from kerniq_cli import __version__, config, docker, hardware, paths, ui
+from kerniq_cli.docker import Compose, DockerError
+
+app = typer.Typer(
+    name="kerniq",
+    help="Kerniq: your self-hosted workspace for Machine Learning and Deep Learning.",
+    no_args_is_help=True,
+    add_completion=False,
+    rich_markup_mode="rich",
+)
+launch_app = typer.Typer(help="Start a Kerniq component.", no_args_is_help=True)
+stop_app = typer.Typer(help="Stop a Kerniq component.", no_args_is_help=True)
+restart_app = typer.Typer(help="Restart a Kerniq component.", no_args_is_help=True)
+app.add_typer(launch_app, name="launch")
+app.add_typer(stop_app, name="stop")
+app.add_typer(restart_app, name="restart")
+
+# Services the CLI expects, in start order, with their display names.
+SERVICES = [("postgres", "PostgreSQL"), ("redis", "Redis"), ("api", "API Server"),
+            ("frontend", "Dashboard")]
+
+
+def _version_cb(value: bool) -> None:
+    if value:
+        typer.echo(f"kerniq {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def root(
+    version: Annotated[bool, typer.Option("--version", "-v", callback=_version_cb,
+                                          is_eager=True, help="Show version and exit.")] = False,
+) -> None:
+    pass
+
+
+# ---------------------------------------------------------------- helpers
+
+def _load_config(write: bool = True) -> dict[str, str]:
+    cfg_path = paths.config_file()
+    values, changed = config.init(cfg_path, paths.kerniq_home())
+    if changed and write:
+        config.save(cfg_path, values)
+    return values
+
+
+def _compose(values: dict[str, str]) -> Compose:
+    return Compose(paths.compose_file(), paths.config_file(),
+                   env={"KERNIQ_HOME": values["KERNIQ_HOME"]})
+
+
+def _require_install() -> None:
+    ok, msg = docker.docker_available()
+    if not ok:
+        ui.step("Docker", "Unavailable", False)
+        ui.error(msg)
+        ui.hint("Run `kerniq doctor` for details.")
+        raise typer.Exit(1)
+    if not paths.compose_file().exists():
+        ui.step("Checking installation", "Missing", False)
+        ui.error(f"Application files not found at {paths.app_dir()}")
+        ui.hint("Reinstall with: curl -fsSL https://kerniq.ai/install.sh | bash")
+        raise typer.Exit(1)
+
+
+def _print_services(services: list[docker.Service]) -> bool:
+    by_name = {s.name: s for s in services}
+    all_ok = True
+    for key, label in SERVICES:
+        s = by_name.get(key)
+        if s is None:
+            ui.step(label, "Not created", False)
+            all_ok = False
+        elif s.state == "running" and s.health in ("", "healthy"):
+            ui.step(label, "Running", True)
+        elif s.state == "running":
+            ui.step(label, s.health.capitalize(), None)
+            all_ok = False
+        else:
+            ui.step(label, s.state.capitalize() or "Stopped", False)
+            all_ok = False
+    # Training workers arrive in Phase 2; say so rather than pretending.
+    ui.step("Training Workers", "Not installed yet", None)
+    return all_ok
+
+
+def _print_urls(values: dict[str, str]) -> None:
+    port, bind = values["KERNIQ_PORT"], values["KERNIQ_BIND"]
+    ui.info(f"Local:   [bold]http://localhost:{port}[/bold]")
+    if bind not in ("127.0.0.1", "localhost"):
+        ip = hardware.lan_ip() if bind == "0.0.0.0" else bind
+        ui.info(f"Network: [bold]http://{ip or 'SERVER_IP'}:{port}[/bold]")
+    else:
+        ui.hint("Bound to localhost only. Use --host 0.0.0.0 to allow remote access,")
+        ui.hint(f"or reach it over an SSH tunnel: ssh -L {port}:localhost:{port} user@server")
+
+
+def _print_gpu(hw: hardware.Hardware) -> None:
+    if hw.gpus:
+        for g in hw.gpus:
+            ui.info(f"GPU {g.index}:  {g.name} ({g.memory_mb // 1024} GB)")
+    else:
+        ui.info("GPU:     none detected (CPU mode)")
+
+
+# ---------------------------------------------------------------- commands
+
+@launch_app.command("studio")
+def launch_studio(
+    port: Annotated[int | None, typer.Option("--port", "-p", help="Dashboard port.")] = None,
+    host: Annotated[str | None, typer.Option("--host", "-H",
+                                             help="Bind address (default 127.0.0.1).")] = None,
+) -> None:
+    """Start Kerniq Studio and print the dashboard URL."""
+    ui.banner()
+    _require_install()
+    ui.step("Checking installation", "OK")
+
+    values = _load_config()
+    changed = False
+    if port is not None and str(port) != values["KERNIQ_PORT"]:
+        values["KERNIQ_PORT"], changed = str(port), True
+    if host is not None and host != values["KERNIQ_BIND"]:
+        values["KERNIQ_BIND"], changed = host, True
+    try:
+        config.validate(values)
+    except config.ConfigError as exc:
+        ui.step("Validating configuration", "Invalid", False)
+        ui.error(str(exc))
+        raise typer.Exit(1) from None
+    ui.step("Validating configuration", "OK")
+    created = paths.ensure_layout(paths.kerniq_home())
+    if created:
+        ui.step("Data directories", f"Created {len(created)}")
+
+    hw = hardware.detect(paths.kerniq_home())
+    ui.step("Detecting hardware", "OK")
+    if hw.gpus:
+        ui.step("NVIDIA GPU", f"Detected ({len(hw.gpus)})")
+    else:
+        ui.step("NVIDIA GPU", "Not detected", None)
+
+    compose = _compose(values)
+    running = {s.name for s in compose.ps() if s.state == "running"}
+    port_num = int(values["KERNIQ_PORT"])
+    if "frontend" not in running and hardware.port_in_use(port_num):
+        ui.step(f"Port {port_num}", "In use", False)
+        ui.error(f"Port {port_num} is already used by another program. Try --port 8989.")
+        raise typer.Exit(1)
+    ui.step(f"Port {port_num}", "Available" if "frontend" not in running else "Kerniq")
+
+    if changed:
+        config.save(paths.config_file(), values)
+
+    with ui.console.status("  Starting services (first launch builds images and can take a few minutes)…"):
+        try:
+            compose.up()
+        except DockerError as exc:
+            _print_services(compose.ps())
+            ui.error("Services did not become healthy.")
+            ui.console.print(f"[dim]{exc}[/dim]")
+            ui.hint("Inspect with: kerniq logs")
+            raise typer.Exit(1) from None
+
+    ok = _print_services(compose.ps())
+    ui.console.print()
+    if not ok:
+        ui.error("Some services are not healthy. Inspect with: kerniq logs")
+        raise typer.Exit(1)
+    ui.console.print("  [bold green]Studio is ready![/bold green]")
+    ui.console.print()
+    _print_urls(values)
+    ui.console.print()
+    _print_gpu(hw)
+    if values["KERNIQ_BIND"] not in ("127.0.0.1", "localhost"):
+        ui.console.print()
+        ui.hint("Remote access is on. Put HTTPS in front (see docs) before exposing it to the internet.")
+    ui.console.print()
+
+
+@stop_app.command("studio")
+def stop_studio() -> None:
+    """Stop Kerniq Studio. Data is kept."""
+    _require_install()
+    values = _load_config()
+    with ui.console.status("  Stopping services…"):
+        _compose(values).stop()
+    ui.step("Kerniq Studio", "Stopped", True)
+
+
+@restart_app.command("studio")
+def restart_studio(
+    port: Annotated[int | None, typer.Option("--port", "-p")] = None,
+    host: Annotated[str | None, typer.Option("--host", "-H")] = None,
+) -> None:
+    """Restart Kerniq Studio."""
+    stop_studio()
+    launch_studio(port=port, host=host)
+
+
+@app.command()
+def status() -> None:
+    """Show whether Kerniq services are running."""
+    ui.banner()
+    _require_install()
+    values = _load_config()
+    ok = _print_services(_compose(values).ps())
+    ui.console.print()
+    if ok:
+        _print_urls(values)
+    else:
+        ui.hint("Start with: kerniq launch studio")
+    ui.console.print()
+    raise typer.Exit(0 if ok else 1)
+
+
+@app.command()
+def doctor() -> None:
+    """Check the system and installation for problems."""
+    ui.banner("Kerniq Doctor")
+    problems = 0
+    hw = hardware.detect(paths.kerniq_home())
+    ui.step("Operating system", f"{hw.os} {hw.arch}", hw.os == "Linux" or None)
+    ui.step("CPU cores", str(hw.cpu_count), hw.cpu_count >= 2 or None)
+    if hw.ram_mb is not None:
+        ui.step("Memory", f"{hw.ram_mb / 1024:.1f} GB", hw.ram_mb >= 4096 or None)
+    ui.step("Free disk", f"{hw.disk_free_gb} GB", hw.disk_free_gb >= 20 or None)
+
+    ok, msg = docker.docker_available()
+    ui.step("Docker", msg if ok else "Unavailable", ok)
+    if not ok:
+        problems += 1
+        ui.hint(f"  {msg}")
+    else:
+        cok, cver = docker.compose_available()
+        ui.step("Docker Compose", cver if cok else "Missing", cok)
+        problems += not cok
+
+    if hw.gpus:
+        for g in hw.gpus:
+            ui.step(f"GPU {g.index}", f"{g.name}, driver {g.driver}", True)
+        if ok:
+            nv = docker.nvidia_runtime_available()
+            ui.step("NVIDIA Container Toolkit", "OK" if nv else "Missing", nv or None)
+            if not nv:
+                ui.hint("  GPU training will need it: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/")
+    elif hw.gpu_error:
+        ui.step("NVIDIA GPU", "Driver error", False)
+        ui.hint(f"  {hw.gpu_error}")
+        problems += 1
+    else:
+        ui.step("NVIDIA GPU", "None (CPU mode)", None)
+
+    ui.step("Application files", "OK" if paths.compose_file().exists() else "Missing",
+            paths.compose_file().exists())
+    problems += not paths.compose_file().exists()
+    cfg = config.load(paths.config_file())
+    try:
+        config.validate({**config.DEFAULTS, **cfg})
+        ui.step("Configuration", "OK", True)
+    except config.ConfigError as exc:
+        ui.step("Configuration", "Not initialized" if not cfg else "Invalid", None if not cfg else False)
+        if cfg:
+            ui.hint(f"  {exc}")
+            problems += 1
+
+    ui.console.print()
+    if problems:
+        ui.error(f"{problems} problem(s) found.")
+        raise typer.Exit(1)
+    ui.console.print("  [green]No problems found.[/green]\n")
+
+
+@app.command()
+def logs(
+    service: Annotated[str | None, typer.Argument(help="api, frontend, postgres or redis.")] = None,
+    follow: Annotated[bool, typer.Option("--follow", "-f", help="Stream new log lines.")] = False,
+    tail: Annotated[int, typer.Option("--tail", "-n", help="Lines to show.")] = 200,
+) -> None:
+    """Show service logs."""
+    _require_install()
+    raise typer.Exit(_compose(_load_config()).logs(service, follow, tail))
+
+
+@app.command()
+def update() -> None:
+    """Rebuild Kerniq from the installed application files and restart.
+
+    Fetching new releases is handled by re-running install.sh, which keeps your data.
+    """
+    _require_install()
+    values = _load_config()
+    compose = _compose(values)
+    ui.info("Pulling base images…")
+    compose.pull()
+    ui.info("Building images…")
+    try:
+        compose.build()
+    except DockerError as exc:
+        ui.error(f"{exc}. The running version was left untouched.")
+        raise typer.Exit(1) from None
+    launch_studio(port=None, host=None)
+
+
+@app.command()
+def uninstall(
+    purge: Annotated[bool, typer.Option("--purge",
+                                        help="Also delete ALL data: datasets, models, database.")] = False,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Don't ask for confirmation.")] = False,
+) -> None:
+    """Remove Kerniq services. Your data is kept unless you pass --purge."""
+    home = paths.kerniq_home()
+    what = f"Kerniq services{' AND all data in ' + str(home) if purge else ''}"
+    if not yes and not typer.confirm(f"Remove {what}?", default=False):
+        raise typer.Exit(1)
+    if paths.compose_file().exists() and docker.docker_available()[0]:
+        _compose(_load_config(write=False)).down()
+        ui.step("Services", "Removed")
+    app_d = paths.app_dir()
+    if app_d.exists():
+        shutil.rmtree(app_d)
+        ui.step("Application files", "Removed")
+    if purge and home.exists():
+        shutil.rmtree(home)
+        ui.step("Data", "Deleted")
+    else:
+        ui.hint(f"Data kept in {home}")
+    ui.hint("Remove the CLI itself with: uv tool uninstall kerniq")
+
+
+if __name__ == "__main__":
+    app()
