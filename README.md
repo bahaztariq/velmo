@@ -107,6 +107,8 @@ scikit-learn, PyTorch or Keras script that follows the same steps as the workers
 check that the scikit-learn and PyTorch scripts reach the same scores), and the setup as
 JSON that you can edit and load back into the form.
 
+![Model setup as a scikit-learn script](docs/screenshots/code.png)
+
 The full checklist of what is built, partial or planned is in [docs/COVERAGE.md](docs/COVERAGE.md).
 
 ## Planned
