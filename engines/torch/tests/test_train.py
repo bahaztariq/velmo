@@ -143,3 +143,38 @@ def test_pause_and_resume(project, churn, monkeypatch):
     assert exp.status == RunStatus.completed, exp.error
     assert series(exp_id, "resumed_at_epoch") == [3]
     assert len(series(exp_id, "train_loss")) == 6
+
+
+@pytest.mark.parametrize("training", [
+    {"optimizer": "nadam", "scheduler": "exponential", "gamma": 0.9, "loss": "focal", "class_weight": "balanced", "init": "kaiming_normal"},
+    {"optimizer": "radam", "lr": 3e-3, "scheduler": "cosine_restarts", "step_size": 3, "init": "xavier_uniform", "epochs": 15},
+    {"optimizer": "adagrad", "lr": 0.05},
+])
+def test_training_options(project, churn, training):
+    ds = make_dataset(project, churn)
+    exp = run(make_experiment(project, ds, "classification", "mlp", target="churn", layers=MLP, training={"epochs": 6, "patience": 0} | training))
+    assert exp.status == RunStatus.completed, exp.error
+    assert exp.metrics["test_accuracy"] > 0.6
+
+
+@pytest.mark.parametrize("loss", ["mae", "huber"])
+def test_regression_losses(project, houses, loss):
+    ds = make_dataset(project, houses)
+    exp = run(make_experiment(project, ds, "regression", "mlp", target="price", layers=MLP, training={"epochs": 30, "lr": 3e-3, "patience": 0, "loss": loss}))
+    assert exp.status == RunStatus.completed, exp.error
+    assert exp.metrics["test_r2"] > 0.7
+
+
+def test_wrong_loss_for_task_fails_clearly(project, houses):
+    ds = make_dataset(project, houses)
+    exp = run(make_experiment(project, ds, "regression", "mlp", target="price", layers=MLP, training={"epochs": 1, "loss": "focal"}))
+    assert exp.status == RunStatus.failed and "isn't a regression loss" in exp.error
+
+
+def test_image_augmentations(project, stripes_zip):
+    ds = make_dataset(project, stripes_zip, "stripes")
+    layers = [{"type": "conv2d", "params": {"filters": 8}}, {"type": "activation"}, {"type": "global_avg_pool"}, {"type": "output"}]
+    aug = {"flip": True, "vflip": True, "rotate": 10, "brightness": 0.2, "contrast": 0.2, "zoom": 0.1}
+    exp = run(make_experiment(project, ds, "classification", "cnn", layers=layers, image={"size": 16, "channels": 3, "augment": aug},
+                              training={"epochs": 3, "batch_size": 16, "patience": 0}))
+    assert exp.status == RunStatus.completed, exp.error

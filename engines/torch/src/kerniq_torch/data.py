@@ -101,6 +101,23 @@ def list_images(zip_path: Path) -> tuple[list[str], list[str], list[int]]:
     return classes, members, [idx[c] for c in labels_raw]
 
 
+def jitter_and_crop(img, augment: dict, r: list[float]):
+    """Random brightness/contrast change and random crop-and-resize (zoom), driven by 4 random numbers in [0, 1)."""
+    from PIL import ImageEnhance
+
+    if augment.get("brightness"):
+        img = ImageEnhance.Brightness(img).enhance(1 + (r[0] * 2 - 1) * float(augment["brightness"]))
+    if augment.get("contrast"):
+        img = ImageEnhance.Contrast(img).enhance(1 + (r[1] * 2 - 1) * float(augment["contrast"]))
+    if augment.get("zoom"):
+        w, h = img.size
+        scale = 1 - r[2] * float(augment["zoom"])  # keep at least (1 - zoom) of each side
+        cw, ch = max(1, int(w * scale)), max(1, int(h * scale))
+        x0, y0 = int((w - cw) * r[3]), int((h - ch) * r[2])
+        img = img.crop((x0, y0, x0 + cw, y0 + ch)).resize((w, h))
+    return img
+
+
 class ZipImages(Dataset):
     """Reads images lazily from the zip; each worker process opens its own handle."""
 
@@ -136,6 +153,11 @@ class ZipImages(Dataset):
             from PIL import ImageOps
 
             img = ImageOps.mirror(img)
+        if self.augment.get("vflip") and torch.rand(1).item() < 0.5:
+            from PIL import ImageOps
+
+            img = ImageOps.flip(img)
         if self.augment.get("rotate"):
             img = img.rotate(float((torch.rand(1).item() * 2 - 1) * float(self.augment["rotate"])))
+        img = jitter_and_crop(img, self.augment, torch.rand(4).tolist())
         return self.tensor(img), torch.tensor(self.labels[i])
