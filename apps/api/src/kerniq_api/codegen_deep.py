@@ -199,7 +199,7 @@ def torch_model(layers: list[dict], input_shape: list[int], n_out: int, shapes: 
 
         if kind in ("dense", "output"):
             bias = "" if kind == "output" or p.get("bias", True) else ", bias=False"
-            line = f"nn.Linear({prev[-1]}, {shape[-1]}{bias})"
+            line = f"nn.Linear({prev[-1]}, {'N_OUT' if kind == 'output' else shape[-1]}{bias})"
         elif kind == "activation":
             line = TORCH_ACT[p.get("fn", "relu")]
         elif kind == "dropout":
@@ -349,7 +349,7 @@ classes, members, labels = list_images(DATA)
                    f"assert prep.transform(Xtr.head(1)).shape[1] == {input_shape[0]}, \"the data's feature count changed; re-export the code from Kerniq\"\n")
 
     n_out = "len(classes)" if task == "classification" else "1"
-    out.append("\n# ---------------------------------------------------------------- model\n")
+    out.append(f"\n# ---------------------------------------------------------------- model\nN_OUT = {n_out}\n")
     for name in ("ChannelsFirst", "Residual", "SelfAttention", "GlobalPool", "Recurrent", "Embed"):
         if name in used:
             out.append(TORCH_CLASSES[name] + "\n")
@@ -359,7 +359,7 @@ classes, members, labels = list_images(DATA)
               "kaiming_normal": "kaiming_normal_", "orthogonal": "orthogonal_"}[t["init"]]
         out.append(f"for m in model.modules():  # weight init: {t['init']}\n    if isinstance(m, (nn.Linear, nn.Conv1d, nn.Conv2d)):\n"
                    f"        nn.init.{fn}(m.weight)\n        if m.bias is not None:\n            nn.init.zeros_(m.bias)\n")
-    out.append(f"print(f\"{{sum(p.numel() for p in model.parameters()):,}} parameters\")\nassert {n_out} == {n_outputs}\n")
+    out.append("print(f\"{sum(p.numel() for p in model.parameters()):,} parameters\")\n")
 
     out.append("\n# ---------------------------------------------------------------- training\n")
     if task == "classification" and loss_kind == "focal":
@@ -378,8 +378,8 @@ class FocalLoss(nn.Module):
 
 ''')
     if task == "classification" and t.get("class_weight") == "balanced":
-        out.append(f"counts = np.bincount(train_labels.astype(int), minlength={n_outputs}).astype(np.float32)\n"
-                   f"class_weights = torch.tensor(len(train_labels) / ({n_outputs} * np.maximum(counts, 1)), dtype=torch.float32, device=dev)\n")
+        out.append("counts = np.bincount(train_labels.astype(int), minlength=N_OUT).astype(np.float32)\n"
+                   "class_weights = torch.tensor(len(train_labels) / (N_OUT * np.maximum(counts, 1)), dtype=torch.float32, device=dev)\n")
     elif task == "classification":
         out.append("class_weights = None\n")
     out.append(f"loss_fn = {loss}\nopt = {opt}\nsched = {sched}\n"
@@ -639,7 +639,7 @@ classes, members, labels = list_images(DATA)
         if name in used:
             out.append(KERAS_CLASSES[name] + "\n")
     shown = (input_shape[1], input_shape[2], input_shape[0]) if image else tuple(input_shape)
-    out.append(f"\nN_OUT = {n_outputs}\nmodel = keras.Sequential([\n    keras.Input(shape={shown}),\n" + "\n".join(lines) + "\n])\n")
+    out.append(f"\nN_OUT = {'len(classes)' if task == 'classification' else 1}\nmodel = keras.Sequential([\n    keras.Input(shape={shown}),\n" + "\n".join(lines) + "\n])\n")
     if loss_kind == "focal":
         out.append("\n\ndef sparse_focal(y_true, logits, gamma=2.0):\n"
                    "    ce = keras.losses.sparse_categorical_crossentropy(y_true, logits, from_logits=True)\n"

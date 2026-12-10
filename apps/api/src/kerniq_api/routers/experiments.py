@@ -240,6 +240,96 @@ async def _launch(db, exp: Experiment) -> None:
     await db.refresh(exp)
 
 
+async def _dataset_for(db, project: Project, body: ExperimentIn) -> tuple[Dataset, DatasetVersion, list[str]]:
+    if not body.dataset_id:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose a dataset")
+    ds = await db.get(Dataset, body.dataset_id)
+    if ds is None or ds.project_id != project.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Dataset not found in this project")
+    q = select(DatasetVersion).where(DatasetVersion.dataset_id == ds.id)
+    q = q.where(DatasetVersion.version == body.dataset_version) if body.dataset_version else \
+        q.order_by(DatasetVersion.version.desc()).limit(1)
+    version = await db.scalar(q)
+    if version is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Dataset version not found")
+    return ds, version, [c["name"] for c in (version.profile or {}).get("columns", [])]
+
+
+def _deep_io(cfg: dict, task: str, version: DatasetVersion, fmt: DatasetFormat) -> tuple[list[int], int]:
+    """Input shape and output count, worked out the way the engines' data preparation does (from a bounded sample)."""
+    if fmt == DatasetFormat.images:
+        img = cfg.get("image") or {}
+        classes = (version.profile or {}).get("classes") or {}
+        return [int(img.get("channels", 3)), int(img.get("size", 64)), int(img.get("size", 64))], max(2, len(classes))
+    import numpy as np
+
+    from kerniq_api import eda
+
+    table, _, _ = eda.load_sample(Path(version.storage_path), fmt)
+    target = cfg.get("target")
+    feats = [c for c in (cfg.get("features") or table.column_names) if c != target and c in table.column_names]
+    width = 0
+    for c in feats:
+        col = table.column(c)
+        if eda.is_numeric(col):
+            width += 1
+        else:
+            width += min(50, len({str(v) if v is not None else "nan" for v in col.to_pylist()}))
+    n_out = 1
+    if task == "classification" and target in table.column_names:
+        n_out = len(np.unique([str(v) for v in table.column(target).to_pylist() if v is not None]))
+    return [max(1, width)], max(n_out, 1)
+
+
+def _code_for(framework: Framework, task: str, cfg: dict, version: DatasetVersion | None, fmt: DatasetFormat | None,
+              input_shape: list[int] | None = None, n_out: int | None = None) -> dict:
+    from kerniq_api import codegen, codegen_deep
+
+    name = (version.original_filename if version else None) or "data.csv"
+    if framework == Framework.sklearn:
+        return {"filename": "train_sklearn.py", "code": codegen.classic_script(cfg, name), "config": cfg}
+    if input_shape is None:
+        input_shape, n_out = _deep_io(cfg, task, version, fmt)
+    gen = codegen_deep.torch_script if framework == Framework.pytorch else codegen_deep.keras_script
+    try:
+        code = gen(cfg, input_shape, int(n_out or 1), name)
+    except netspec.SpecError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    return {"filename": f"train_{framework.value}.py", "code": code, "config": cfg, "input_shape": input_shape}
+
+
+@router.post("/projects/{project_id}/code")
+async def setup_code(project_id: uuid.UUID, body: ExperimentIn, db: DB, user: CurrentUser) -> dict:
+    """A standalone Python script for the setup on screen (validated the same way as Start training)."""
+    project = await require_project(db, project_id, user)
+    ds, version, columns = await _dataset_for(db, project, body)
+    if body.framework == Framework.sklearn:
+        _validate_classic(body, columns)
+    elif body.framework in (Framework.pytorch, Framework.keras):
+        _validate_deep(body, version, ds.format)
+    else:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Code export covers scikit-learn, PyTorch and Keras setups")
+    cfg = {"task": body.task, "algorithm": body.algorithm, "seed": 42, **body.config}
+    return await run_in_threadpool(_code_for, body.framework, body.task, cfg, version, ds.format)
+
+
+@router.get("/experiments/{experiment_id}/code")
+async def experiment_code(experiment_id: uuid.UUID, db: DB, user: CurrentUser) -> dict:
+    """The script for a saved run; deep runs use the input shape the run actually trained with."""
+    exp = await get_experiment(db, experiment_id, user)
+    if exp.framework not in (Framework.sklearn, Framework.pytorch, Framework.keras):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Code export covers scikit-learn, PyTorch and Keras runs")
+    version = await db.scalar(select(DatasetVersion).where(DatasetVersion.dataset_id == exp.dataset_id,
+                                                           DatasetVersion.version == exp.dataset_version)) if exp.dataset_id else None
+    ds = await db.get(Dataset, exp.dataset_id) if exp.dataset_id else None
+    res = exp.results or {}
+    shape = res.get("input_shape")
+    n_out = (len(res["classes"]) if res.get("classes") else 1) if shape else None
+    if exp.framework != Framework.sklearn and shape is None and version is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "The run's dataset is gone, so its input shape is unknown")
+    return await run_in_threadpool(_code_for, exp.framework, exp.task, exp.config, version, ds.format if ds else None, shape, n_out)
+
+
 @router.post("/projects/{project_id}/experiments", response_model=ExperimentOut, status_code=201)
 async def create_experiment(project_id: uuid.UUID, body: ExperimentIn, db: DB, user: CurrentUser,
                             launch: bool = True) -> Experiment:
@@ -247,21 +337,7 @@ async def create_experiment(project_id: uuid.UUID, body: ExperimentIn, db: DB, u
     if body.framework not in AVAILABLE_FRAMEWORKS:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                             f"The {body.framework.value} engine isn't available yet")
-    version = None
-    columns: list[str] = []
-    if body.dataset_id:
-        ds = await db.get(Dataset, body.dataset_id)
-        if ds is None or ds.project_id != project.id:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Dataset not found in this project")
-        q = select(DatasetVersion).where(DatasetVersion.dataset_id == ds.id)
-        q = q.where(DatasetVersion.version == body.dataset_version) if body.dataset_version else \
-            q.order_by(DatasetVersion.version.desc()).limit(1)
-        version = await db.scalar(q)
-        if version is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Dataset version not found")
-        columns = [c["name"] for c in (version.profile or {}).get("columns", [])]
-    else:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose a dataset")
+    ds, version, columns = await _dataset_for(db, project, body)
     if body.framework == Framework.sklearn:
         _validate_classic(body, columns)
     else:
