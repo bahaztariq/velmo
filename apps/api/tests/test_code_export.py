@@ -38,3 +38,12 @@ async def test_saved_run_code(client, project, dataset, queued):  # noqa: F811
     r = await client.get(f"/api/experiments/{exp['id']}/code")
     assert r.status_code == 200
     ast.parse(r.json()["code"])
+
+
+async def test_pipeline_code(client, project, dataset):  # noqa: F811
+    steps = [{"type": "impute", "params": {"strategy": "median"}}, {"type": "scale", "params": {"method": "robust"}}]
+    r = await client.post(f"/api/projects/{project['id']}/pipelines/code", json={"dataset_id": dataset["id"], "steps": steps, "target": "churn"})
+    assert r.status_code == 200, r.text
+    code = r.json()["code"]
+    ast.parse(code)
+    assert "RobustScaler()" in code and "prepared_" in code and "KMeans" not in code

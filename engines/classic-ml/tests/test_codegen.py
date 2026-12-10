@@ -144,3 +144,19 @@ def test_each_step_script_matches_worker(project, churn, step):
     out = run_script(cfg, df, f"step-{step['type']}")
     assert metric_of(out, "test", "accuracy") == pytest.approx(exp.metrics["test_accuracy"], abs=1e-4)
     assert metric_of(out, "train", "f1") == pytest.approx(exp.metrics["train_f1"], abs=1e-4)
+
+
+def test_pipeline_only_script_writes_prepared_splits(churn):
+    cfg = {"task": "classification", "target": "churn", "seed": 1,
+           "preprocessing": [{"type": "impute", "params": {}}, {"type": "encode", "params": {"method": "onehot"}}, {"type": "smote", "params": {}}]}
+    data = _tmp / "prep.csv"
+    churn.to_csv(data, index=False)
+    script = _tmp / "prep.py"
+    script.write_text(classic_script(cfg, model=False))
+    res = subprocess.run([sys.executable, str(script), str(data)], capture_output=True, text=True, timeout=120, cwd=_tmp)
+    assert res.returncode == 0, res.stderr[-2000:]
+    import pandas as pd
+
+    train_df = pd.read_csv(_tmp / "prepared_train.csv")
+    assert "plan_basic" in train_df.columns and train_df["churn"].value_counts().nunique() == 1  # balanced by SMOTE
+    assert (_tmp / "prepared_test.csv").exists()

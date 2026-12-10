@@ -92,3 +92,18 @@ async def preview(project_id: uuid.UUID, body: PipelinePreviewIn, db: DB, user: 
         raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, "No classic ML worker answered. Is it running?") from None
     except Exception as exc:  # noqa: BLE001 - surface the worker's error to the builder
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{type(exc).__name__}: {exc}"[:600]) from None
+
+
+@router.post("/projects/{project_id}/pipelines/code")
+async def pipeline_code(project_id: uuid.UUID, body: PipelinePreviewIn, db: DB, user: CurrentUser) -> dict:
+    """A standalone script that applies these steps (split first, fitted on training rows) and writes the prepared splits."""
+    from kerniq_api.codegen import classic_script
+
+    await require_project(db, project_id, user)
+    _check_steps(body.steps)
+    ds = await db.get(Dataset, body.dataset_id)
+    if ds is None or ds.project_id != project_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Dataset not found in this project")
+    v = _version(ds, body.version)
+    cfg = {"task": body.task or ("classification" if body.target else "clustering"), "target": body.target, "preprocessing": body.steps, "seed": 42}
+    return {"filename": "prepare_data.py", "code": classic_script(cfg, v.original_filename or "data.csv", model=False), "config": {"steps": body.steps}}
