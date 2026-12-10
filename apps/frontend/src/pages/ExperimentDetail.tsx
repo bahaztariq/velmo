@@ -7,6 +7,7 @@ import { ChartFrame, LineSeries } from '@/components/charts'
 import { CodeDialog } from '@/components/CodeDialog'
 import { DeployPanel } from '@/components/Deploy'
 import { EvaluationView } from '@/components/Evaluation'
+import { Notes } from '@/components/Notes'
 import { ChatTest, FineTuneCharts, Samples } from '@/components/FineTuneRun'
 import { duration, StatusPill } from '@/components/RunStatus'
 import { ScriptOutput } from '@/components/ScriptOutput'
@@ -111,6 +112,7 @@ export function ExperimentDetailPage() {
   useLiveEvents('experiments', id, active)
   const series = useQuery({ queryKey: ['metrics', id], queryFn: () => api.experimentMetrics(id), enabled: !!exp, refetchInterval: active ? 5000 : false })
   const artifacts = useQuery({ queryKey: ['artifacts', id], queryFn: () => api.artifacts(id), enabled: exp?.status === 'completed' })
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me })
   const project = useQuery({ queryKey: ['project', exp?.project_id], queryFn: () => api.project(exp!.project_id), enabled: !!exp })
   const refresh = () => { qc.invalidateQueries({ queryKey: ['experiment', id] }); qc.invalidateQueries({ queryKey: ['experiments'] }) }
   const cancel = useMutation({ mutationFn: () => api.cancelExperiment(id), onSuccess: refresh })
@@ -238,6 +240,7 @@ export function ExperimentDetailPage() {
               <Button size="icon" variant="ghost" aria-label="Copy configuration" onClick={() => navigator.clipboard.writeText(JSON.stringify(cfg, null, 2))}><Copy /></Button></span>}>
               <pre className="max-h-80 overflow-auto p-4 font-mono text-[11px] text-dim">{JSON.stringify(cfg, null, 2)}</pre>
             </Panel>
+            <Notes expId={exp.id} me={me.data?.id} />
             <CodeDialog open={showCode} onOpenChange={setShowCode} title={`${exp.name} as code`} load={() => api.experimentCode(exp.id)} />
             {Object.keys(exp.hardware ?? {}).length > 0 && (
               <Panel title="Hardware used">

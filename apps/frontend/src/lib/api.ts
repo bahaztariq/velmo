@@ -25,7 +25,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 const json = (method: string, data?: unknown): RequestInit => ({ method, body: data === undefined ? undefined : JSON.stringify(data) })
 
 export type User = { id: string; email: string; name: string; is_admin: boolean; created_at: string }
-export type Role = 'owner' | 'admin' | 'member'
+export type Role = 'owner' | 'admin' | 'member' | 'viewer'
 export type Workspace = { id: string; name: string; description: string; created_at: string; role: Role | null }
 export type Overview = { projects: number; active_projects: number; archived_projects: number; datasets: number; dataset_bytes: number; members: number }
 export type Category = 'classic_ml' | 'deep_learning' | 'llm_finetuning' | 'computer_vision' | 'custom'
@@ -101,6 +101,7 @@ export type DeploymentT = { id: string; project_id: string; experiment_id: strin
 export type Snippets = { path: string; payload: string; curl: string; python: string; javascript: string }
 export type Resources = { device: string; min_free_gb: number }
 export const DEFAULT_RESOURCES: Resources = { device: 'auto', min_free_gb: 0 }
+export type Note = { id: string; user_id: string; author: string; body: string; created_at: string }
 export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string }
 
 export type CodeExport = { filename: string; code: string; config: Record<string, any>; input_shape?: number[] }
@@ -121,6 +122,10 @@ export const api = {
   overview: (id: string) => request<Overview>(`/workspaces/${id}/overview`),
   members: (id: string) => request<Member[]>(`/workspaces/${id}/members`),
   addMember: (id: string, d: { email: string; role: Role }) => request<Member>(`/workspaces/${id}/members`, json('POST', d)),
+  setRole: (id: string, userId: string, role: Role) => request<Member>(`/workspaces/${id}/members/${userId}`, json('PATCH', { role })),
+  notes: (expId: string) => request<Note[]>(`/experiments/${expId}/notes`),
+  addNote: (expId: string, body: string) => request<Note>(`/experiments/${expId}/notes`, json('POST', { body })),
+  deleteNote: (id: string) => request<void>(`/notes/${id}`, { method: 'DELETE' }),
   removeMember: (id: string, userId: string) => request<void>(`/workspaces/${id}/members/${userId}`, { method: 'DELETE' }),
 
   projects: (wsId: string, archived = false) => request<Project[]>(`/workspaces/${wsId}/projects?include_archived=${archived}`),

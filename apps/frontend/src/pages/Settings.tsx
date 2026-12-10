@@ -20,6 +20,7 @@ export function SettingsPage() {
   const users = useQuery({ queryKey: ['users'], queryFn: api.users, enabled: user.is_admin })
   const rename = useMutation({ mutationFn: () => api.updateWorkspace(workspace.id, { name: wsName }), onSuccess: () => qc.invalidateQueries({ queryKey: ['workspaces'] }) })
   const add = useMutation({ mutationFn: () => api.addMember(workspace.id, invite), onSuccess: () => { setInvite({ email: '', role: 'member' }); qc.invalidateQueries({ queryKey: ['members'] }) } })
+  const setRole = useMutation({ mutationFn: (v: { uid: string; role: Role }) => api.setRole(workspace.id, v.uid, v.role), onSuccess: () => qc.invalidateQueries({ queryKey: ['members'] }) })
   const remove = useMutation({ mutationFn: (uid: string) => api.removeMember(workspace.id, uid), onSuccess: () => qc.invalidateQueries({ queryKey: ['members'] }) })
   const create = useMutation({ mutationFn: () => api.createUser(newUser), onSuccess: () => { setNewUser({ name: '', email: '', password: '' }); qc.invalidateQueries({ queryKey: ['users'] }) } })
 
@@ -41,7 +42,12 @@ export function SettingsPage() {
               <li key={m.user.id} className="flex items-center gap-3 px-4 py-2.5">
                 <span className="grid size-7 place-items-center rounded-full bg-hover text-xs font-semibold">{m.user.name.slice(0, 1).toUpperCase()}</span>
                 <span className="min-w-0 flex-1"><span className="block font-medium">{m.user.name}</span><span className="block text-xs text-faint">{m.user.email}</span></span>
-                <Badge>{m.role}</Badge>
+                {canManage && m.role !== 'owner' ? (
+                  <select aria-label={`Role of ${m.user.name}`} value={m.role} onChange={(e) => setRole.mutate({ uid: m.user.id, role: e.target.value as Role })}
+                    className="h-7 rounded-md border border-line bg-canvas px-2 text-[12px]">
+                    <option value="admin">Admin</option><option value="member">Member</option><option value="viewer">Viewer</option>
+                  </select>
+                ) : <Badge>{m.role}</Badge>}
                 {canManage && m.role !== 'owner' && (
                   <Button size="icon" variant="ghost" aria-label={`Remove ${m.user.name}`} onClick={() => remove.mutate(m.user.id)}><X /></Button>
                 )}
@@ -52,12 +58,12 @@ export function SettingsPage() {
             <form className="flex items-end gap-2 border-t border-line p-4" onSubmit={(e) => { e.preventDefault(); add.mutate() }}>
               <div className="flex-1"><Field label="Add someone with an account on this server"><Input type="email" placeholder="name@company.com" value={invite.email} onChange={(e) => setInvite({ ...invite, email: e.target.value })} required /></Field></div>
               <select aria-label="Role" value={invite.role} onChange={(e) => setInvite({ ...invite, role: e.target.value as Role })} className="h-8 rounded-md border border-line bg-canvas px-2 text-[13px]">
-                <option value="member">Member</option><option value="admin">Admin</option>
+                <option value="member">Member</option><option value="admin">Admin</option><option value="viewer">Viewer (read only)</option>
               </select>
               <Button variant="primary" disabled={add.isPending}>Add member</Button>
             </form>
           )}
-          <div className="px-4 pb-3"><ErrorText error={add.error ?? remove.error} /></div>
+          <div className="px-4 pb-3"><ErrorText error={add.error ?? remove.error ?? setRole.error} /></div>
         </Panel>
 
         {user.is_admin && (
