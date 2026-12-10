@@ -104,7 +104,7 @@ export function GroupedBars({ categories, series, stat, yName }: { categories: s
       <ResponsiveContainer>
         <BarChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }} barGap={2} barCategoryGap="20%">
           <CartesianGrid stroke="var(--color-chart-track)" vertical={false} />
-          <XAxis dataKey="category" {...axis} interval={0} tickFormatter={(v) => String(v).slice(0, 12)} />
+          <XAxis dataKey="category" {...axis} interval={0} tickFormatter={(v) => String(v).slice(0, 18)} />
           <YAxis {...axis} width={52} tickFormatter={fmt} />
           <Tooltip {...tip} formatter={(v, n) => [fmt(v), n === 'all' ? (stat === 'count' ? 'rows' : `mean ${yName}`) : n]} />
           {series.map((s, i) => (
@@ -152,15 +152,15 @@ export function Strips({ groups }: { groups: { group: string; n: number; values:
   const all = groups.flatMap((g) => g.values)
   if (!all.length) return null
   const lo = Math.min(...all), hi = Math.max(...all)
-  const w = 1000, rowH = 30
+  const w = 1000
   const sx = (v: number) => 6 + ((v - lo) / (hi - lo || 1)) * (w - 12)
   return (
     <div className="flex h-full flex-col justify-center gap-1 overflow-auto px-2">
       {groups.map((g) => (
         <div key={g.group} className="flex items-center gap-3">
           <span className="w-24 shrink-0 truncate text-right text-[11px] text-dim">{g.group === 'all' ? '' : g.group}</span>
-          <svg viewBox={`0 0 ${w} ${rowH}`} preserveAspectRatio="none" className="h-7 flex-1" aria-label={`${g.n} values for ${g.group}`}>
-            {g.values.map((v, i) => <circle key={i} cx={sx(v)} cy={6 + (((i * 7919) % 97) / 97) * (rowH - 12)} r={2.5} fill="var(--color-chart-1)" fillOpacity={0.55}><title>{fmt(v)}</title></circle>)}
+          <svg className="h-7 flex-1" aria-label={`${g.n} values for ${g.group}`}>
+            {g.values.map((v, i) => <circle key={i} cx={`${(sx(v) / w) * 100}%`} cy={`${20 + (((i * 7919) % 97) / 97) * 60}%`} r={2.5} fill="var(--color-chart-1)" fillOpacity={0.55}><title>{fmt(v)}</title></circle>)}
           </svg>
         </div>
       ))}
@@ -184,10 +184,11 @@ function MiniHist({ counts, vertical = false, className }: { counts: number[]; v
 function MiniScatter({ x, y, hue, names }: { x: number[]; y: number[]; hue?: string[]; names: string[] }) {
   const [x0, x1] = [Math.min(...x), Math.max(...x)], [y0, y1] = [Math.min(...y), Math.max(...y)]
   return (
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="size-full" aria-hidden>
+    // Percentage coordinates keep dots round however the cell is stretched.
+    <svg className="size-full" aria-hidden>
       {x.map((xv, i) => (
-        <circle key={i} cx={4 + ((xv - x0) / (x1 - x0 || 1)) * 92} cy={96 - ((y[i] - y0) / (y1 - y0 || 1)) * 92} r={1.3}
-          fill={hue ? colorOf(hue[i], names.indexOf(hue[i])) : 'var(--color-chart-1)'} fillOpacity={0.55} vectorEffect="non-scaling-stroke" />
+        <circle key={i} cx={`${4 + ((xv - x0) / (x1 - x0 || 1)) * 92}%`} cy={`${96 - ((y[i] - y0) / (y1 - y0 || 1)) * 92}%`} r={2}
+          fill={hue ? colorOf(hue[i], names.indexOf(hue[i])) : 'var(--color-chart-1)'} fillOpacity={0.6} />
       ))}
     </svg>
   )

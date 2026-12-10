@@ -29,14 +29,15 @@ export function PlotGallery({ dsId, cols, rowsNote }: { dsId: string; cols: Colu
   const numeric = cols.filter((c) => c.kind === 'numeric').map((c) => c.name)
   const categories = cols.filter((c) => c.unique <= 50).map((c) => c.name)
   const [kind, setKind] = useState<Kind>('kde')
-  const [x, setX] = useState('')
+  const [xPick, setX] = useState('')
   const [y, setY] = useState('')
   const [hue, setHue] = useState('')
   const [pairCols, setPairCols] = useState<string[]>([])
   const [method, setMethod] = useState('pearson')
   const plot = PLOTS.find((p) => p.id === kind)!
   const xChoices = plot.need.x === 'category' ? categories : numeric
-  useEffect(() => { if (xChoices.length && !xChoices.includes(x)) setX(xChoices[0]) }, [kind, cols.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Keep the last pick when it fits this plot; otherwise fall back to the first column that does.
+  const x = xChoices.includes(xPick) ? xPick : xChoices[0] ?? ''
   useEffect(() => { if (numeric.length && !numeric.includes(y)) setY(numeric[1] ?? numeric[0]) }, [cols.length]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setPairCols(numeric.slice(0, 4)) }, [cols.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
