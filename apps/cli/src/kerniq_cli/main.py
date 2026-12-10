@@ -25,6 +25,7 @@ app.add_typer(restart_app, name="restart")
 
 # Services the CLI expects, in start order, with their display names.
 SERVICES = [("postgres", "PostgreSQL"), ("redis", "Redis"), ("api", "API Server"),
+            ("worker-classic", "Classic ML Worker"),
             ("frontend", "Dashboard")]
 
 
