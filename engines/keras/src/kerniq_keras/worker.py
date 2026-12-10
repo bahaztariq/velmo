@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 from sqlalchemy import select
 
+from kerniq_api import scriptrun  # noqa: F401 - Code Studio scripts run in this environment too
 from kerniq_api.jobs import celery_app
 from kerniq_api.models import Artifact, ArtifactKind
 from kerniq_api.runtime import session
