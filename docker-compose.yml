@@ -1,0 +1,86 @@
+# Kerniq Studio services. Normally driven by the `kerniq` CLI, not by hand.
+# Only the dashboard port is published, and only on KERNIQ_BIND (127.0.0.1 by default).
+# PostgreSQL, Redis and the API stay on the internal network.
+name: kerniq
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  postgres:
+    <<: *restart
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: kerniq
+      POSTGRES_PASSWORD: ${KERNIQ_DB_PASSWORD:?set KERNIQ_DB_PASSWORD}
+      POSTGRES_DB: kerniq
+    volumes:
+      - ${KERNIQ_HOME:-~/.kerniq}/data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kerniq -d kerniq"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [internal]
+
+  redis:
+    <<: *restart
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - ${KERNIQ_HOME:-~/.kerniq}/data/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [internal]
+
+  api:
+    <<: *restart
+    image: kerniq/api:${KERNIQ_VERSION:-dev}
+    build:
+      context: apps/api
+      dockerfile: ../../infrastructure/docker/api.Dockerfile
+    environment:
+      KERNIQ_DATABASE_URL: postgresql+asyncpg://kerniq:${KERNIQ_DB_PASSWORD}@postgres:5432/kerniq
+      KERNIQ_REDIS_URL: redis://redis:6379/0
+      KERNIQ_SECRET_KEY: ${KERNIQ_SECRET_KEY:?set KERNIQ_SECRET_KEY}
+      KERNIQ_DATA_DIR: /var/lib/kerniq
+    volumes:
+      - ${KERNIQ_HOME:-~/.kerniq}/data:/var/lib/kerniq/data
+      - ${KERNIQ_HOME:-~/.kerniq}/models:/var/lib/kerniq/models
+      - ${KERNIQ_HOME:-~/.kerniq}/artifacts:/var/lib/kerniq/artifacts
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/ready').status==200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    stop_grace_period: 30s
+    networks: [internal]
+
+  frontend:
+    <<: *restart
+    image: kerniq/frontend:${KERNIQ_VERSION:-dev}
+    build:
+      context: apps/frontend
+      dockerfile: ../../infrastructure/docker/frontend.Dockerfile
+    ports:
+      - "${KERNIQ_BIND:-127.0.0.1}:${KERNIQ_PORT:-8988}:80"
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    networks: [internal, public]
+
+networks:
+  internal:
+    internal: true
+  public: {}
