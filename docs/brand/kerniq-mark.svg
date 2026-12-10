@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><clipPath id="stem"><rect x="16" y="12" width="26" height="96" rx="13"/></clipPath></defs>
+ <rect x="16" y="12" width="26" height="96" rx="13" fill="#FF8DF0"/>
+ <line x1="64" y1="50" x2="94" y2="95" stroke="#FFC000" stroke-width="26" stroke-linecap="round"/>
+ <line x1="29" y1="64" x2="92" y2="25" stroke="#12A8F8" stroke-width="26" stroke-linecap="round"/>
+ <line clip-path="url(#stem)" x1="29" y1="64" x2="92" y2="25" stroke="#3060FF" stroke-width="26" stroke-linecap="round"/></svg>
