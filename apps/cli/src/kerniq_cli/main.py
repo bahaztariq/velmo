@@ -1,5 +1,6 @@
 """kerniq: install, launch and manage Kerniq Studio."""
 
+import os
 import shutil
 from typing import Annotated
 
@@ -57,7 +58,8 @@ def _gpu_profile() -> bool:
 
 
 def _compose(values: dict[str, str]) -> Compose:
-    env = {"KERNIQ_HOME": values["KERNIQ_HOME"]}
+    env = {"KERNIQ_HOME": values["KERNIQ_HOME"],
+           "KERNIQ_UID": str(os.getuid()), "KERNIQ_GID": str(os.getgid())}
     env["COMPOSE_PROFILES"] = "gpu" if _gpu_profile() else ""
     return Compose(paths.compose_file(), paths.config_file(), env=env)
 

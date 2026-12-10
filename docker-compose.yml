@@ -42,6 +42,9 @@ services:
     build:
       context: apps/api
       dockerfile: ../../infrastructure/docker/api.Dockerfile
+    # Run as the host user that owns ~/.kerniq so files written to the data
+    # volumes stay readable and writable by them (set by the kerniq CLI).
+    user: "${KERNIQ_UID:-1000}:${KERNIQ_GID:-1000}"
     environment:
       KERNIQ_DATABASE_URL: postgresql+asyncpg://kerniq:${KERNIQ_DB_PASSWORD}@postgres:5432/kerniq
       KERNIQ_REDIS_URL: redis://redis:6379/0
