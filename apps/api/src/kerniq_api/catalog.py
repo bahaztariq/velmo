@@ -254,3 +254,11 @@ SCORING: dict[str, list[str]] = {
 SPLIT_METHODS = ["random", "time", "group"]
 CV_STRATEGIES = ["auto", "kfold", "stratified", "repeated", "group", "timeseries"]
 
+
+
+# AutoML's default candidates (the classic engine skips SVM and KNN above 20k training rows).
+AUTOML_CANDIDATES = {
+    "classification": ["logistic_regression", "random_forest", "extra_trees", "hist_gradient_boosting", "xgboost", "lightgbm", "knn", "svm"],
+    "regression": ["ridge", "random_forest_regressor", "extra_trees_regressor", "hist_gradient_boosting_regressor", "xgboost_regressor",
+                   "lightgbm_regressor", "knn_regressor", "svr"],
+}

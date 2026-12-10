@@ -72,7 +72,9 @@ AUGMENTATIONS = {"flip": "Horizontal flip", "vflip": "Vertical flip", "rotate": 
 
 @router.get("/catalog/classic")
 async def classic_catalog() -> dict:
-    return {"tasks": TASKS, "supervised": sorted(SUPERVISED), "algorithms": ALGORITHMS,
+    from kerniq_api.catalog import AUTOML_CANDIDATES
+
+    return {"tasks": TASKS, "supervised": sorted(SUPERVISED), "algorithms": ALGORITHMS, "automl_candidates": AUTOML_CANDIDATES,
             "preprocessing": PREPROCESSING_STEPS, "scoring": SCORING, "split_methods": SPLIT_METHODS, "cv_strategies": CV_STRATEGIES}
 
 
@@ -114,7 +116,20 @@ def _validate_classic(body: ExperimentIn, columns: list[str]) -> None:
     def bad(msg: str):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, msg)
 
-    spec = ALGORITHMS.get(body.algorithm)
+    if body.algorithm == "automl":
+        if body.task not in ("classification", "regression"):
+            bad("AutoML covers classification and regression")
+        auto = body.config.get("automl") or {}
+        for a in auto.get("algorithms") or []:
+            if a not in ALGORITHMS or ALGORITHMS[a]["task"] != body.task:
+                bad(f"{a} isn't a {body.task} algorithm")
+        if not 10 <= float(auto.get("time_budget_s", 600)) <= 7 * 24 * 3600:
+            bad("The AutoML time budget must be at least 10 seconds")
+        if (body.config.get("search") or {}).get("method", "none") != "none":
+            bad("AutoML picks the algorithm itself; turn hyperparameter search off")
+        spec = {"label": "AutoML", "task": body.task, "params": []}
+    else:
+        spec = ALGORITHMS.get(body.algorithm)
     if spec is None:
         bad(f"Unknown algorithm '{body.algorithm}'")
     if spec["task"] != body.task:

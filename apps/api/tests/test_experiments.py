@@ -203,3 +203,13 @@ async def test_time_split_accepted(client, project, dataset, queued):
     r = await client.post(f"/api/projects/{project['id']}/experiments",
                           json=body(dataset, split={"method": "time", "order_by": "age"}, cv={"folds": 3, "metric": "balanced_accuracy"}))
     assert r.status_code == 201, r.text
+
+
+async def test_automl_is_accepted_and_checked(client, project, dataset, queued):
+    url = f"/api/projects/{project['id']}/experiments"
+    ok = {**body(dataset), "algorithm": "automl", "name": "auto"}
+    ok["config"]["automl"] = {"algorithms": ["random_forest", "logistic_regression"], "time_budget_s": 120}
+    assert (await client.post(url, json=ok)).status_code == 201
+    bad = {**ok, "config": {**ok["config"], "automl": {"algorithms": ["ridge"]}}}
+    assert "isn't a classification algorithm" in (await client.post(url, json=bad)).text
+    assert "automl_candidates" in (await client.get("/api/catalog/classic")).json()
