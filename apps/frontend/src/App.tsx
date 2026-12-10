@@ -1,34 +1,68 @@
-import { useEffect, useState } from 'react'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { AppShell } from '@/components/AppShell'
+import { api, ApiError } from '@/lib/api'
+import { SessionProvider } from '@/lib/session'
+import { AuthPage } from '@/pages/Auth'
+import { ComputePage } from '@/pages/Compute'
+import { DatasetDetailPage } from '@/pages/DatasetDetail'
+import { DatasetsPage } from '@/pages/Datasets'
+import { OverviewPage } from '@/pages/Overview'
+import { ProjectDetailPage } from '@/pages/ProjectDetail'
+import { ProjectsPage } from '@/pages/Projects'
+import { SettingsPage } from '@/pages/Settings'
+import { SoonPage } from '@/pages/Soon'
 
-type Ready = { status: string; checks: Record<string, string> }
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2,
+      refetchOnWindowFocus: false,
+    },
+  },
+})
 
-// Placeholder shell for Phase 1, step 1: proves the frontend can reach the API.
-// The real dashboard replaces this in step 4.
-export default function App() {
-  const [ready, setReady] = useState<Ready | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    fetch('/api/ready')
-      .then((r) => r.json())
-      .then(setReady)
-      .catch((e) => setError(String(e)))
-  }, [])
-
+function Gate() {
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me, retry: false })
+  if (me.isLoading) return null
+  if (!me.data) {
+    return (
+      <Routes>
+        <Route path="/login" element={<AuthPage />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    )
+  }
   return (
-    <main style={{ padding: 48, maxWidth: 640 }}>
-      <h1 style={{ fontSize: 20, fontWeight: 600 }}>Kerniq Studio</h1>
-      {error && <p>API unreachable: {error}</p>}
-      {!error && !ready && <p>Checking services…</p>}
-      {ready && (
-        <ul>
-          {Object.entries(ready.checks).map(([name, state]) => (
-            <li key={name}>
-              {name}: {state}
-            </li>
-          ))}
-        </ul>
-      )}
-    </main>
+    <SessionProvider user={me.data}>
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route index element={<OverviewPage />} />
+          <Route path="projects" element={<ProjectsPage />} />
+          <Route path="projects/:id" element={<ProjectDetailPage />} />
+          <Route path="projects/:id/:tab" element={<ProjectDetailPage />} />
+          <Route path="datasets" element={<DatasetsPage />} />
+          <Route path="datasets/:id" element={<DatasetDetailPage />} />
+          <Route path="compute" element={<ComputePage />} />
+          <Route path="settings" element={<SettingsPage />} />
+          <Route path="models" element={<SoonPage which="models" />} />
+          <Route path="experiments" element={<SoonPage which="experiments" />} />
+          <Route path="jobs" element={<SoonPage which="jobs" />} />
+          <Route path="code" element={<SoonPage which="code" />} />
+          <Route path="login" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </SessionProvider>
+  )
+}
+
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <Gate />
+      </BrowserRouter>
+    </QueryClientProvider>
   )
 }
