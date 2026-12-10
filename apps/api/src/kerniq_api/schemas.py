@@ -205,7 +205,8 @@ class ArtifactOut(ORM):
 
 
 class ExportIn(BaseModel):
-    format: str = Field(pattern="^(pickle|onnx|torchscript|safetensors|savedmodel)$")
+    format: str = Field(pattern="^(pickle|onnx|torchscript|safetensors|savedmodel|merged|gguf)$")
+    outtype: str = Field(default="f16", pattern="^(f16|bf16|q8_0|f32)$")  # GGUF only
 
 
 class PredictIn(BaseModel):

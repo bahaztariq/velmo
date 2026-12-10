@@ -49,7 +49,7 @@ from kerniq_api.schemas import (
 router = APIRouter(tags=["experiments"])
 
 # Frameworks whose engines are built. Others are rejected rather than queued forever.
-AVAILABLE_FRAMEWORKS = {Framework.sklearn, Framework.pytorch, Framework.keras}
+AVAILABLE_FRAMEWORKS = {Framework.sklearn, Framework.pytorch, Framework.keras, Framework.finetune}
 DEEP = {Framework.pytorch, Framework.keras}
 
 # Which worker queue and task prefix serves each saved model format, and what it can export to.
@@ -58,6 +58,8 @@ MODEL_FORMATS = {
     "pt": ("torch", "kerniq.torch", {"torchscript", "onnx", "safetensors"}),
     "keras": ("tensorflow", "kerniq.keras", {"savedmodel"}),
 }
+# Fine-tuned language models export on the fine-tuning worker (they don't take tabular predictions).
+FINETUNE_FORMATS = {"hf-adapter": {"merged", "gguf"}, "hf": {"gguf"}}
 OPTIMIZERS = ["adamw", "adam", "sgd", "rmsprop", "nadam", "radam", "adamax", "adagrad", "adadelta"]
 TORCH_ONLY_OPTIMIZERS = {"radam"}
 SCHEDULERS = ["none", "step", "cosine", "plateau", "exponential", "cosine_restarts"]
@@ -223,6 +225,41 @@ def _validate_deep(body: ExperimentIn, version: DatasetVersion, fmt: DatasetForm
         bad(f"Network: {exc}")
 
 
+async def _prepare_finetune(db, body: ExperimentIn, version: DatasetVersion, fmt: DatasetFormat) -> None:
+    """Check a fine-tuning config, resolve the chosen cached model to its path, and test-read the data format."""
+    from kerniq_api import ftformat
+    from kerniq_api.models import CachedModel, JobStatus
+
+    def bad(msg: str):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, msg)
+
+    cfg = body.config
+    errs = ftformat.validate(cfg)
+    if errs:
+        bad(errs[0])
+    if fmt == DatasetFormat.images:
+        bad("Fine-tuning trains on text data, not images")
+    ref = cfg.get("base_model") or {}
+    if not ref.get("cached_model_id"):
+        bad("Choose a base model")
+    m = await db.get(CachedModel, uuid.UUID(str(ref["cached_model_id"])))
+    if m is None:
+        bad("Base model not found. Add it on the Models page.")
+    if m.status != JobStatus.completed:
+        bad(f"The base model is {m.status.value}; wait until it's ready")
+    cfg["base_model"] = {"cached_model_id": str(m.id), "path": m.path, "ref": m.ref, "source": m.source.value}
+    body.task = "text_generation"
+    body.algorithm = f"{cfg.get('method', 'sft')}-{cfg.get('technique', 'lora')}"
+    data = cfg.get("data") or {}
+    try:
+        rows = await run_in_threadpool(ftformat.preview_rows, version.storage_path, fmt.value)
+        ftformat.convert(rows, data.get("format", "auto"), data.get("columns"), cfg.get("method", "sft"), data.get("system_prompt", ""))
+    except (ftformat.FormatError, ValueError) as exc:
+        bad(f"Dataset: {exc}")
+    if not 0 <= float(data.get("eval_size", 0.1)) < 0.5:
+        bad("The evaluation share must be between 0 and 0.5")
+
+
 async def _launch(db, exp: Experiment) -> None:
     """Queue the job. If the queue can't be reached, the experiment fails visibly."""
     exp.status = RunStatus.queued
@@ -340,6 +377,8 @@ async def create_experiment(project_id: uuid.UUID, body: ExperimentIn, db: DB, u
     ds, version, columns = await _dataset_for(db, project, body)
     if body.framework == Framework.sklearn:
         _validate_classic(body, columns)
+    elif body.framework == Framework.finetune:
+        await _prepare_finetune(db, body, version, ds.format)
     else:
         _validate_deep(body, version, ds.format)
     exp = Experiment(project_id=project.id, name=body.name, framework=body.framework, task=body.task,
@@ -513,6 +552,15 @@ async def download_artifact(artifact_id: uuid.UUID, db: DB, user: CurrentUser) -
 @router.post("/artifacts/{artifact_id}/export", response_model=ArtifactOut)
 async def export_artifact(artifact_id: uuid.UUID, body: ExportIn, db: DB, user: CurrentUser) -> Artifact:
     art = await _artifact(db, artifact_id, user)
+    if art.format in FINETUNE_FORMATS:
+        if body.format not in FINETUNE_FORMATS[art.format]:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                                f"Fine-tuned models export to {', '.join(sorted(FINETUNE_FORMATS[art.format]))}, not {body.format}")
+        try:  # merging and converting a large model takes a while
+            res = await run_in_threadpool(jobs.run_sync, "kerniq.finetune.export", [str(art.id), body.format, body.outtype], "finetune", 3600)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Export failed: {exc}"[:500]) from None
+        return await db.get(Artifact, uuid.UUID(res["artifact_id"]))
     if art.format not in MODEL_FORMATS:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Exports start from the trained model artifact")
     queue, prefix, formats = MODEL_FORMATS[art.format]
