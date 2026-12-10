@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     # After the first (admin) account exists, only admins can add users unless this is on.
     allow_signup: bool = False
     max_upload_gb: float = 50
+    # Optional. Public Hugging Face and Kaggle content works without these;
+    # they only unlock gated/private repos and full Kaggle search.
+    hf_token: str = ""
+    kaggle_username: str = ""
+    kaggle_key: str = ""
 
 
 @lru_cache
