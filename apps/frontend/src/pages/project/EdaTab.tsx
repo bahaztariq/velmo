@@ -7,6 +7,7 @@ import { Select } from '@/components/ui/input'
 import { Empty, ErrorText, Panel } from '@/components/ui/misc'
 import { api, type ColumnSummary, type Project } from '@/lib/api'
 import { cn, formatCount } from '@/lib/utils'
+import { PlotGallery } from './PlotGallery'
 
 function SampleNote({ meta }: { meta?: { rows_used: number; sampled: boolean; total_rows: number | null } }) {
   if (!meta) return null
@@ -110,6 +111,8 @@ export function EdaTab({ project }: { project: Project }) {
           </figure>
         </div>
       )}
+
+      {cols.length > 0 && <PlotGallery dsId={dsId} cols={cols} rowsNote={<SampleNote meta={summary.data} />} />}
 
       {outl.data && outl.data.columns.some((c) => c.outliers > 0) && (
         <ChartFrame title="Values outside 1.5 × IQR, per column" note={<SampleNote meta={outl.data} />} height={Math.min(320, 40 + outl.data.columns.length * 26)}>

@@ -181,6 +181,16 @@ export const api = {
     return request<EdaMeta & T>(`/datasets/${datasetId}/eda/${kind}?${q}`)
   },
 
+  /** Like eda, but list values repeat the parameter (columns=a&columns=b). */
+  edaMulti: <T,>(datasetId: string, kind: string, params: Record<string, string | number | string[] | undefined> = {}) => {
+    const q = new URLSearchParams()
+    Object.entries(params).forEach(([k, v]) => {
+      if (Array.isArray(v)) v.forEach((x) => q.append(k, x))
+      else if (v !== undefined && v !== '') q.append(k, String(v))
+    })
+    return request<EdaMeta & T>(`/datasets/${datasetId}/eda/${kind}?${q}`)
+  },
+
   notifications: () => request<Notification[]>('/notifications'),
   readNotification: (id: string) => request<void>(`/notifications/${id}/read`, { method: 'POST' }),
   readAllNotifications: () => request<void>('/notifications/read-all', { method: 'POST' }),
