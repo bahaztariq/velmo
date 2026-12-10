@@ -195,6 +195,10 @@ def run_training(experiment_id: str, task_id: str, train_fn) -> None:
     try:
         run.check_cancelled()
         run.preparing()
+        from kerniq_api import scheduling
+
+        placed = scheduling.place(run)
+        run._update(hardware={**hardware_info(), "placement": placed}, message="Preparing")
         train_fn(run)
     except BaseException as exc:
         run.fail(exc)

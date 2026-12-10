@@ -391,6 +391,11 @@ async def create_experiment(project_id: uuid.UUID, body: ExperimentIn, db: DB, u
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                             f"The {body.framework.value} engine isn't available yet")
     ds, version, columns = await _dataset_for(db, project, body)
+    res = body.config.get("resources") or {}
+    if not (str(res.get("device", "auto")) in ("auto", "cpu") or str(res.get("device")).isdigit()):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Device must be auto, cpu or a GPU number")
+    if not 0 <= float(res.get("min_free_gb") or 0) <= 4096:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Free GPU memory to wait for must be between 0 and 4096 GB")
     if body.framework == Framework.sklearn:
         _validate_classic(body, columns)
     elif body.framework == Framework.finetune:

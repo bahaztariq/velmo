@@ -132,6 +132,7 @@ services:
       KERNIQ_SECRET_KEY: ${KERNIQ_SECRET_KEY:?set KERNIQ_SECRET_KEY}
       KERNIQ_DATA_DIR: /var/lib/kerniq
       KERNIQ_WORKER_CONCURRENCY: "1"
+      KERNIQ_MAX_TASKS_PER_CHILD: "1"  # fresh process per run, so GPU placement applies
       HOME: /tmp
     volumes:
       - ${KERNIQ_HOME:-~/.kerniq}/data:/var/lib/kerniq/data
@@ -169,6 +170,7 @@ services:
       KERNIQ_SECRET_KEY: ${KERNIQ_SECRET_KEY:?set KERNIQ_SECRET_KEY}
       KERNIQ_DATA_DIR: /var/lib/kerniq
       KERNIQ_WORKER_CONCURRENCY: "1"
+      KERNIQ_MAX_TASKS_PER_CHILD: "1"  # fresh process per run, so GPU placement applies
       HOME: /tmp
     volumes:
       - ${KERNIQ_HOME:-~/.kerniq}/data:/var/lib/kerniq/data
@@ -207,6 +209,7 @@ services:
       KERNIQ_DATA_DIR: /var/lib/kerniq
       KERNIQ_HF_TOKEN: ${KERNIQ_HF_TOKEN:-}
       KERNIQ_WORKER_CONCURRENCY: "1"
+      KERNIQ_MAX_TASKS_PER_CHILD: "1"  # fresh process per run, so GPU placement applies
       HOME: /tmp
     volumes:
       - ${KERNIQ_HOME:-~/.kerniq}/data:/var/lib/kerniq/data

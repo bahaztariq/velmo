@@ -5,6 +5,8 @@ The API never imports ML libraries: it sends tasks by name. Each engine
 worker image and listens on its own queue.
 """
 
+import os
+
 from celery import Celery
 
 from kerniq_api.config import get_settings
@@ -35,6 +37,8 @@ celery_app.conf.update(
     task_track_started=True,
     broker_connection_retry_on_startup=True,
     result_expires=3600,
+    # GPU workers set this to 1 so each run starts in a fresh process and GPU placement always applies.
+    worker_max_tasks_per_child=int(os.environ.get("KERNIQ_MAX_TASKS_PER_CHILD", "0")) or None,
 )
 
 
