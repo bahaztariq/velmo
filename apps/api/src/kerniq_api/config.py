@@ -1,0 +1,22 @@
+"""Runtime settings, read from environment variables (prefix KERNIQ_)."""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="KERNIQ_", env_file=".env", extra="ignore")
+
+    env: str = "production"
+    database_url: str = "postgresql+asyncpg://kerniq:kerniq@localhost:5432/kerniq"
+    redis_url: str = "redis://localhost:6379/0"
+    data_dir: Path = Path("/var/lib/kerniq")
+    secret_key: str = "change-me"
+    cors_origins: list[str] = []
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
