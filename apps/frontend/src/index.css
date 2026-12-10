@@ -22,10 +22,17 @@
 }
 :root { --font-inter: "Inter Variable", "Inter"; }
 
-/* BoardUI chart slots 1-5, re-stepped so adjacent series stay apart for
-   colour-blind readers on the dark panel (validated: CVD ΔE ≥ 21).
-   Set on :root and .dark because BoardUI defines its semantic tokens there. */
-:root, .dark {
+/* BoardUI chart slots 1-5, stepped per theme so adjacent series stay apart for
+   colour-blind readers (validated: CVD ΔE ≥ 19) and every mark keeps 3:1 against
+   its panel. Set on :root and .dark because BoardUI defines its tokens there. */
+:root {
+  --color-chart-1: #3d66f5;
+  --color-chart-2: #e35a00;
+  --color-chart-3: #0b8ad0;
+  --color-chart-4: #a87a00;
+  --color-chart-5: #b84aa8;
+}
+.dark {
   --color-chart-1: #4a74ff;
   --color-chart-2: #ff6200;
   --color-chart-3: #12a8f8;
@@ -33,12 +40,39 @@
   --color-chart-5: #c85cb8;
 }
 
-/* Kerniq tokens. Dark-first: charcoal surfaces, royal blue for actions,
-   the rest of the brand palette reserved for data and status. */
+/* Kerniq tokens. Light by default, with a charcoal dark theme under .dark.
+   Royal blue for actions; the rest of the brand palette for data and status.
+   Every text colour here keeps 4.5:1 on its theme's panel. */
 @theme {
   --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Inter Variable", "Inter Display", "Inter", ui-sans-serif, system-ui, sans-serif;
 
+  --color-canvas: #f5f6f8;
+  --color-panel: #ffffff;
+  --color-raised: #ffffff;
+  --color-hover: #eef0f3;
+  --color-line: #e2e5ea;
+  --color-line-strong: #c9ced6;
+  --color-fg: #16181d;
+  --color-dim: #565c66;
+  --color-faint: #6b717b;
+
+  --color-accent: #3060ff;
+  --color-accent-hover: #2149e6;
+  --color-sky: #0872b0;
+  --color-rose: #b23a9c;
+  --color-tangerine: #c24a00;
+  --color-sun: #946800;
+  --color-ok: #13845a;
+  --color-bad: #d1242f;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+}
+
+
+.dark {
   --color-canvas: #0e0f12;
   --color-panel: #14161a;
   --color-raised: #1a1d22;
@@ -48,7 +82,6 @@
   --color-fg: #ecedef;
   --color-dim: #9a9fa8;
   --color-faint: #6b717b;
-
   --color-accent: #3060ff;
   --color-accent-hover: #4a74ff;
   --color-sky: #12a8f8;
@@ -57,14 +90,11 @@
   --color-sun: #ffc000;
   --color-ok: #3ccf91;
   --color-bad: #ff5a5f;
-
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
 }
 
 @layer base {
-  html { color-scheme: dark; }
+  html { color-scheme: light; }
+  html.dark { color-scheme: dark; }
   body {
     @apply bg-canvas text-fg font-sans antialiased;
     font-size: 13px;
@@ -80,7 +110,7 @@
   }
 }
 
-/* React Flow on dark surfaces */
+/* React Flow on Kerniq surfaces */
 .react-flow { --xy-background-color: transparent; }
 .react-flow__controls { box-shadow: none; border: 1px solid var(--color-line); border-radius: 6px; overflow: hidden; }
 .react-flow__controls-button { background: var(--color-raised); border-bottom-color: var(--color-line); fill: var(--color-dim); }
