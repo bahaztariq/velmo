@@ -20,7 +20,7 @@
   --color-neutral-950: #0b0c0e;
 
 }
-:root { --font-inter: "Inter Variable", "Inter"; }
+:root { --font-inter: "Inter Variable", "Inter"; --font-mono-source: "JetBrains Mono", "SF Mono"; }
 
 /* BoardUI chart slots 1-5, stepped per theme so adjacent series stay apart for
    colour-blind readers (validated: CVD ΔE ≥ 19) and every mark keeps 3:1 against

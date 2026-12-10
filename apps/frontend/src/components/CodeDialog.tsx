@@ -75,7 +75,7 @@ export function CodeDialog({ open, onOpenChange, title, load, config, onApply }:
             <pre className="mt-3 max-h-[60vh] overflow-auto rounded-md border border-line bg-canvas p-3 font-mono text-[11.5px] leading-relaxed text-fg">
               {data ? data.code : error ? '' : 'Writing the script…'}
             </pre>
-            <p className="mt-2 text-[11px] text-faint">Run it with <code className="font-mono">python {data?.filename ?? 'train.py'} your-data-file</code>. It needs pandas and scikit-learn, plus the library of the chosen model.</p>
+            <p className="mt-2 text-[11px] text-faint">Run it with <code className="font-mono">python {data?.filename ?? 'train.py'} your-data-file</code>. It needs the libraries it imports.</p>
           </>
         ) : (
           <>
