@@ -9,7 +9,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import delete, select
 
 from kerniq_api import jobs, netspec
@@ -539,14 +539,48 @@ async def _artifact(db, artifact_id: uuid.UUID, user: User) -> Artifact:
 
 
 @router.get("/artifacts/{artifact_id}/download")
-async def download_artifact(artifact_id: uuid.UUID, db: DB, user: CurrentUser) -> FileResponse:
+async def download_artifact(artifact_id: uuid.UUID, db: DB, user: CurrentUser):
     art = await _artifact(db, artifact_id, user)
     path = Path(art.path)
-    if not path.is_file():
-        raise HTTPException(status.HTTP_410_GONE, "The artifact file is missing on disk")
     exp = await db.get(Experiment, art.experiment_id)
     safe = "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in exp.name)[:60] or "model"
+    if path.is_dir():  # Hugging Face model folders (adapters, merged models) download as one zip
+        return StreamingResponse(_zip_stream(path), media_type="application/zip",
+                                 headers={"Content-Disposition": f'attachment; filename="{safe}-{art.format}.zip"'})
+    if not path.is_file():
+        raise HTTPException(status.HTTP_410_GONE, "The artifact file is missing on disk")
     return FileResponse(path, filename=f"{safe}{path.suffix}", media_type="application/octet-stream")
+
+
+class _Pipe:
+    """A write-only file that hands what's written to a generator (zipfile supports unseekable output)."""
+
+    def __init__(self):
+        self.chunks: list[bytes] = []
+
+    def write(self, b) -> int:
+        self.chunks.append(bytes(b))
+        return len(b)
+
+    def flush(self) -> None:
+        pass
+
+
+def _zip_stream(folder: Path):
+    import zipfile
+
+    pipe = _Pipe()
+    with zipfile.ZipFile(pipe, "w", zipfile.ZIP_STORED) as zf:  # weights don't compress; storing is fast
+        for f in sorted(folder.rglob("*")):
+            if f.is_file():
+                with zf.open(f.relative_to(folder).as_posix(), "w", force_zip64=True) as dst, f.open("rb") as src:
+                    while chunk := src.read(1 << 20):
+                        dst.write(chunk)
+                        yield from pipe.chunks
+                        pipe.chunks.clear()
+            yield from pipe.chunks
+            pipe.chunks.clear()
+    yield from pipe.chunks
 
 
 @router.post("/artifacts/{artifact_id}/export", response_model=ArtifactOut)

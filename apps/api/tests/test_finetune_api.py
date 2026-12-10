@@ -184,3 +184,24 @@ async def test_chat_and_exports_route_to_the_finetune_worker(client, project, db
     assert r.status_code == 200, r.text
     assert calls[-1] == ("kerniq.finetune.export", [str(art.id), "gguf", "q8_0"], "finetune")
     assert (await client.post(f"/api/artifacts/{art.id}/export", json={"format": "onnx"})).status_code == 422
+
+
+async def test_model_folders_download_as_zip(client, project, db_session, queued, tmp_path):  # noqa: F811
+    import io
+    import zipfile
+
+    me = (await client.get("/api/auth/me")).json()
+    m = await _ready_model(db_session, uuid.UUID(me["id"]))
+    ds = await _upload(client, project, "chat.jsonl", CHAT)
+    exp = (await client.post(f"/api/projects/{project['id']}/experiments", json=ft(ds, m.id))).json()
+    folder = tmp_path / "adapter"
+    (folder / "sub").mkdir(parents=True)
+    (folder / "adapter_config.json").write_text('{"r": 16}')
+    (folder / "sub" / "w.bin").write_bytes(b"x" * 3_000_000)
+    art = Artifact(experiment_id=uuid.UUID(exp["id"]), kind=ArtifactKind.model, format="hf-adapter", path=str(folder), size_bytes=1, meta={})
+    db_session.add(art)
+    await db_session.commit()
+    r = await client.get(f"/api/artifacts/{art.id}/download")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
+    z = zipfile.ZipFile(io.BytesIO(r.content))
+    assert sorted(z.namelist()) == ["adapter_config.json", "sub/w.bin"] and len(z.read("sub/w.bin")) == 3_000_000
