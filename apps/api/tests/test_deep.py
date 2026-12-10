@@ -35,11 +35,21 @@ async def test_deep_queues_on_engine(client, project, dataset, queued, fw):  # n
     ([{"type": "dense"}], {}, "Output head"),
     (MLP, {"optimizer": "magic"}, "Optimizer"),
     (MLP, {"epochs": 0}, "Epochs"),
+    (MLP, {"loss": "mae"}, "isn't a classification loss"),
+    (MLP, {"init": "zeros"}, "Weight init"),
+    (MLP, {"class_weight": "inverse"}, "Class weight"),
 ])
 async def test_deep_validation(client, project, dataset, queued, layers, training, msg):  # noqa: F811
     r = await client.post(f"/api/projects/{project['id']}/experiments", json=dl(dataset, layers=layers, **training))
     assert r.status_code == 422 and msg in r.text, r.text
     assert queued == []
+
+
+async def test_radam_is_torch_only(client, project, dataset, queued):  # noqa: F811
+    url = f"/api/projects/{project['id']}/experiments"
+    assert (await client.post(url, json=dl(dataset, "pytorch", optimizer="radam", loss="focal", init="orthogonal"))).status_code == 201
+    r = await client.post(url, json=dl(dataset, "keras", optimizer="radam"))
+    assert r.status_code == 422 and "PyTorch only" in r.text
 
 
 async def test_pause_and_resume(client, project, dataset, queued, db_session):  # noqa: F811

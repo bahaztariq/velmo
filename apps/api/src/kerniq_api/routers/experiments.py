@@ -58,8 +58,14 @@ MODEL_FORMATS = {
     "pt": ("torch", "kerniq.torch", {"torchscript", "onnx", "safetensors"}),
     "keras": ("tensorflow", "kerniq.keras", {"savedmodel"}),
 }
-OPTIMIZERS = ["adamw", "adam", "sgd", "rmsprop"]
-SCHEDULERS = ["none", "step", "cosine", "plateau"]
+OPTIMIZERS = ["adamw", "adam", "sgd", "rmsprop", "nadam", "radam", "adamax", "adagrad", "adadelta"]
+TORCH_ONLY_OPTIMIZERS = {"radam"}
+SCHEDULERS = ["none", "step", "cosine", "plateau", "exponential", "cosine_restarts"]
+LOSSES = {"classification": ["cross_entropy", "focal"], "regression": ["mse", "mae", "huber"]}
+INITS = ["default", "xavier_uniform", "xavier_normal", "kaiming_uniform", "kaiming_normal", "orthogonal"]
+AUGMENTATIONS = {"flip": "Horizontal flip", "vflip": "Vertical flip", "rotate": "Rotate up to N degrees",
+                 "brightness": "Brightness change up to this share", "contrast": "Contrast change up to this share",
+                 "zoom": "Random crop up to this share, resized back"}
 
 
 @router.get("/catalog/classic")
@@ -71,7 +77,8 @@ async def classic_catalog() -> dict:
 @router.get("/catalog/deep")
 async def deep_catalog() -> dict:
     return {"layers": netspec.LAYERS, "templates": netspec.TEMPLATES, "optimizers": OPTIMIZERS, "schedulers": SCHEDULERS,
-            "tasks": ["classification", "regression"]}
+            "torch_only_optimizers": sorted(TORCH_ONLY_OPTIMIZERS), "losses": LOSSES, "inits": INITS,
+            "augmentations": AUGMENTATIONS, "tasks": ["classification", "regression"]}
 
 
 @router.post("/netspec/check")
@@ -173,6 +180,14 @@ def _validate_deep(body: ExperimentIn, version: DatasetVersion, fmt: DatasetForm
     t = cfg.get("training") or {}
     if t.get("optimizer", "adamw") not in OPTIMIZERS:
         bad(f"Optimizer must be one of {', '.join(OPTIMIZERS)}")
+    if body.framework == "keras" and t.get("optimizer") in TORCH_ONLY_OPTIMIZERS:
+        bad(f"{t['optimizer']} is available with PyTorch only")
+    if t.get("loss") and t["loss"] not in LOSSES[body.task]:
+        bad(f"{t['loss']} isn't a {body.task} loss")
+    if t.get("init", "default") not in INITS:
+        bad(f"Weight init must be one of {', '.join(INITS)}")
+    if t.get("class_weight", "none") not in ("none", "balanced"):
+        bad("Class weight must be none or balanced")
     if t.get("scheduler", "none") not in SCHEDULERS:
         bad(f"Scheduler must be one of {', '.join(SCHEDULERS)}")
     if not 1 <= int(t.get("epochs", 20)) <= 10000:
