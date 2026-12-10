@@ -33,6 +33,8 @@ async def client(tmp_path, monkeypatch):
             yield s
 
     app.dependency_overrides[get_session] = override
+    from kerniq_api import imports
+    monkeypatch.setattr(imports, "session_maker", lambda: maker)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c
     app.dependency_overrides.clear()

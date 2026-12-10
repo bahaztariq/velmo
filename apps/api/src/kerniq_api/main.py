@@ -1,19 +1,32 @@
 """FastAPI application entry point."""
 
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from kerniq_api import __version__
+from kerniq_api import __version__, imports
 from kerniq_api.config import get_settings
 from kerniq_api.routers import (
     auth,
     datasets,
     health,
+    hub,
     projects,
     system,
     users,
     workspaces,
 )
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    try:
+        await imports.mark_interrupted()
+    except Exception:
+        logging.getLogger("kerniq").warning("Could not check for interrupted imports", exc_info=True)
+    yield
 
 
 def create_app() -> FastAPI:
@@ -23,6 +36,7 @@ def create_app() -> FastAPI:
         version=__version__,
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
+        lifespan=lifespan,
     )
     if settings.cors_origins:
         app.add_middleware(
@@ -32,7 +46,7 @@ def create_app() -> FastAPI:
             allow_methods=["*"],
             allow_headers=["*"],
         )
-    for r in (health, auth, users, workspaces, projects, datasets, system):
+    for r in (health, auth, users, workspaces, projects, datasets, hub, system):
         app.include_router(r.router, prefix="/api")
     return app
 
