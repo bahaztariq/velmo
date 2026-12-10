@@ -1,23 +1,25 @@
 """Experiments: create and launch training jobs, follow them, compare, reproduce, export."""
 
+import base64
 import uuid
 from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from sqlalchemy import delete, select
 
-from kerniq_api import jobs
+from kerniq_api import jobs, netspec
 from kerniq_api.catalog import ALGORITHMS, PREPROCESSING_STEPS, SUPERVISED, TASKS
 from kerniq_api.deps import DB, CurrentUser, require_project
 from kerniq_api.models import (
     ACTIVE_STATUSES,
     Artifact,
     Dataset,
+    DatasetFormat,
     DatasetVersion,
     Experiment,
     ExperimentMetric,
@@ -39,13 +41,40 @@ from kerniq_api.schemas import (
 router = APIRouter(tags=["experiments"])
 
 # Frameworks whose engines are built. Others are rejected rather than queued forever.
-AVAILABLE_FRAMEWORKS = {Framework.sklearn}
+AVAILABLE_FRAMEWORKS = {Framework.sklearn, Framework.pytorch, Framework.keras}
+DEEP = {Framework.pytorch, Framework.keras}
+
+# Which worker queue and task prefix serves each saved model format, and what it can export to.
+MODEL_FORMATS = {
+    "joblib": ("classic", "kerniq.classic", {"pickle", "onnx"}),
+    "pt": ("torch", "kerniq.torch", {"torchscript", "onnx", "safetensors"}),
+    "keras": ("tensorflow", "kerniq.keras", {"savedmodel"}),
+}
+OPTIMIZERS = ["adamw", "adam", "sgd", "rmsprop"]
+SCHEDULERS = ["none", "step", "cosine", "plateau"]
 
 
 @router.get("/catalog/classic")
 async def classic_catalog() -> dict:
     return {"tasks": TASKS, "supervised": sorted(SUPERVISED), "algorithms": ALGORITHMS,
             "preprocessing": PREPROCESSING_STEPS}
+
+
+@router.get("/catalog/deep")
+async def deep_catalog() -> dict:
+    return {"layers": netspec.LAYERS, "templates": netspec.TEMPLATES, "optimizers": OPTIMIZERS, "schedulers": SCHEDULERS,
+            "tasks": ["classification", "regression"]}
+
+
+@router.post("/netspec/check")
+async def check_network(body: dict) -> dict:
+    """Shapes and parameter counts per layer, or the first layer that doesn't fit."""
+    try:
+        return {"ok": True, **netspec.infer(body.get("layers") or [], body.get("input_shape") or [], int(body.get("n_outputs") or 2))}
+    except netspec.SpecError as exc:
+        return {"ok": False, "error": str(exc), "index": exc.index}
+    except (TypeError, ValueError) as exc:
+        return {"ok": False, "error": str(exc), "index": -1}
 
 
 async def get_experiment(db, experiment_id: uuid.UUID, user: User, min_role=None) -> Experiment:
@@ -108,6 +137,51 @@ def _validate_classic(body: ExperimentIn, columns: list[str]) -> None:
         bad("Cross-validation folds must be between 2 and 20")
 
 
+def _validate_deep(body: ExperimentIn, version: DatasetVersion, fmt: DatasetFormat) -> None:
+    def bad(msg: str):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, msg)
+
+    cfg = body.config
+    if body.task not in ("classification", "regression"):
+        bad("Deep learning supports classification and regression")
+    t = cfg.get("training") or {}
+    if t.get("optimizer", "adamw") not in OPTIMIZERS:
+        bad(f"Optimizer must be one of {', '.join(OPTIMIZERS)}")
+    if t.get("scheduler", "none") not in SCHEDULERS:
+        bad(f"Scheduler must be one of {', '.join(SCHEDULERS)}")
+    if not 1 <= int(t.get("epochs", 20)) <= 10000:
+        bad("Epochs must be between 1 and 10000")
+    if not 1 <= int(t.get("batch_size", 64)) <= 65536:
+        bad("Batch size must be between 1 and 65536")
+    if not 0 < float(t.get("lr", 1e-3)) <= 10:
+        bad("Learning rate must be above 0")
+    split = cfg.get("split") or {}
+    if float(split.get("test_size", 0.15)) + float(split.get("val_size", 0.15)) >= 0.9:
+        bad("Test and validation shares must leave at least 10% for training")
+    if fmt == DatasetFormat.images:
+        if body.task != "classification":
+            bad("Image datasets train classification models")
+        img = cfg.get("image") or {}
+        size, ch = int(img.get("size", 64)), int(img.get("channels", 3))
+        if not 8 <= size <= 1024 or ch not in (1, 3):
+            bad("Image size must be 8 to 1024 pixels with 1 or 3 channels")
+        shape = [ch, size, size]
+    else:
+        columns = [c["name"] for c in (version.profile or {}).get("columns", [])]
+        target = cfg.get("target")
+        if not target:
+            bad("Choose a target column")
+        if columns and target not in columns:
+            bad(f"Target column '{target}' isn't in the dataset")
+        feats = [f for f in (cfg.get("features") or columns) if f != target]
+        # Categorical columns are one-hot encoded at train time, so this width is a lower bound.
+        shape = [max(1, len(feats))]
+    try:
+        netspec.infer(cfg.get("layers") or [], shape, 2)
+    except netspec.SpecError as exc:
+        bad(f"Network: {exc}")
+
+
 async def _launch(db, exp: Experiment) -> None:
     """Queue the job. If the queue can't be reached, the experiment fails visibly."""
     exp.status = RunStatus.queued
@@ -145,10 +219,12 @@ async def create_experiment(project_id: uuid.UUID, body: ExperimentIn, db: DB, u
         if version is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Dataset version not found")
         columns = [c["name"] for c in (version.profile or {}).get("columns", [])]
-    elif body.framework == Framework.sklearn:
+    else:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose a dataset")
     if body.framework == Framework.sklearn:
         _validate_classic(body, columns)
+    else:
+        _validate_deep(body, version, ds.format)
     exp = Experiment(project_id=project.id, name=body.name, framework=body.framework, task=body.task,
                      algorithm=body.algorithm, dataset_id=body.dataset_id,
                      dataset_version=version.version if version else None,
@@ -236,6 +312,32 @@ async def cancel_experiment(experiment_id: uuid.UUID, db: DB, user: CurrentUser)
     return exp
 
 
+@router.post("/experiments/{experiment_id}/pause", response_model=ExperimentDetail)
+async def pause_experiment(experiment_id: uuid.UUID, db: DB, user: CurrentUser) -> Experiment:
+    """Deep learning runs stop after the current epoch and keep their checkpoint."""
+    exp = await get_experiment(db, experiment_id, user)
+    if exp.framework not in DEEP:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Only deep learning runs can be paused")
+    if exp.status not in (RunStatus.preparing, RunStatus.running):
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Experiment is {exp.status.value}, not running")
+    exp.status = RunStatus.paused
+    exp.message = "Pausing after this epoch"
+    await db.commit()
+    await db.refresh(exp)
+    return exp
+
+
+@router.post("/experiments/{experiment_id}/resume", response_model=ExperimentDetail)
+async def resume_experiment(experiment_id: uuid.UUID, db: DB, user: CurrentUser) -> Experiment:
+    """Queue the run again; the engine continues from its last checkpoint."""
+    exp = await get_experiment(db, experiment_id, user)
+    if exp.status != RunStatus.paused:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Experiment is {exp.status.value}, not paused")
+    exp.error = ""
+    await _launch(db, exp)
+    return exp
+
+
 @router.post("/experiments/{experiment_id}/reproduce", response_model=ExperimentOut, status_code=201)
 async def reproduce(experiment_id: uuid.UUID, db: DB, user: CurrentUser) -> Experiment:
     """Run again with the same data version, configuration and seed."""
@@ -294,10 +396,14 @@ async def download_artifact(artifact_id: uuid.UUID, db: DB, user: CurrentUser) -
 @router.post("/artifacts/{artifact_id}/export", response_model=ArtifactOut)
 async def export_artifact(artifact_id: uuid.UUID, body: ExportIn, db: DB, user: CurrentUser) -> Artifact:
     art = await _artifact(db, artifact_id, user)
-    if art.format != "joblib":
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Exports start from the joblib model")
+    if art.format not in MODEL_FORMATS:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Exports start from the trained model artifact")
+    queue, prefix, formats = MODEL_FORMATS[art.format]
+    if body.format not in formats:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            f"{art.format} models export to {', '.join(sorted(formats))}, not {body.format}")
     try:
-        res = await run_in_threadpool(jobs.run_sync, "kerniq.classic.export", [str(art.id), body.format], "classic", 300)
+        res = await run_in_threadpool(jobs.run_sync, f"{prefix}.export", [str(art.id), body.format], queue, 600)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Export failed: {exc}"[:500]) from None
     return await db.get(Artifact, uuid.UUID(res["artifact_id"]))
@@ -306,12 +412,34 @@ async def export_artifact(artifact_id: uuid.UUID, body: ExportIn, db: DB, user: 
 @router.post("/experiments/{experiment_id}/predict")
 async def predict(experiment_id: uuid.UUID, body: PredictIn, db: DB, user: CurrentUser) -> dict:
     exp = await get_experiment(db, experiment_id, user)
+    art = await _model_artifact(db, exp)
+    queue, prefix, _ = MODEL_FORMATS[art.format]
+    try:
+        return await run_in_threadpool(jobs.run_sync, f"{prefix}.predict", [art.path, body.rows], queue, 60)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Prediction failed: {exc}"[:500]) from None
+
+
+async def _model_artifact(db, exp: Experiment) -> Artifact:
     if exp.status != RunStatus.completed:
         raise HTTPException(status.HTTP_409_CONFLICT, "Only completed runs can make predictions")
-    art = await db.scalar(select(Artifact).where(Artifact.experiment_id == exp.id, Artifact.format == "joblib"))
+    art = await db.scalar(select(Artifact).where(Artifact.experiment_id == exp.id, Artifact.format.in_(list(MODEL_FORMATS))))
     if art is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "This run has no saved model")
+    return art
+
+
+@router.post("/experiments/{experiment_id}/predict-image")
+async def predict_image(experiment_id: uuid.UUID, db: DB, user: CurrentUser, file: Annotated[UploadFile, File()]) -> dict:
+    exp = await get_experiment(db, experiment_id, user)
+    art = await _model_artifact(db, exp)
+    if art.format not in ("pt", "keras"):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Image prediction needs a deep learning model")
+    data = await file.read(10 * 1024 * 1024 + 1)
+    if len(data) > 10 * 1024 * 1024:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Images up to 10 MB")
+    queue, prefix, _ = MODEL_FORMATS[art.format]
     try:
-        return await run_in_threadpool(jobs.run_sync, "kerniq.classic.predict", [art.path, body.rows], "classic", 60)
+        return await run_in_threadpool(jobs.run_sync, f"{prefix}.predict_image", [art.path, base64.b64encode(data).decode()], queue, 60)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Prediction failed: {exc}"[:500]) from None

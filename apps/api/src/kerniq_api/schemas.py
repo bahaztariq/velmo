@@ -205,7 +205,7 @@ class ArtifactOut(ORM):
 
 
 class ExportIn(BaseModel):
-    format: str = Field(pattern="^(pickle|onnx)$")
+    format: str = Field(pattern="^(pickle|onnx|torchscript|safetensors|savedmodel)$")
 
 
 class PredictIn(BaseModel):
@@ -245,3 +245,20 @@ class NotificationOut(ORM):
     link: str
     read: bool
     created_at: datetime
+
+
+# ---- network architectures (visual builder)
+class ArchitectureIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    framework: Framework = Framework.pytorch
+    graph: dict = Field(default_factory=dict)  # {"input": "tabular"|"image", "layers": [...], "positions": {...}}
+
+
+class ArchitectureOut(ORM):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    name: str
+    framework: Framework
+    graph: dict
+    created_at: datetime
+    updated_at: datetime
