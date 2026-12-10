@@ -9,6 +9,7 @@ import { api } from '@/lib/api'
 import { useSession, useSignOut } from '@/lib/session'
 import { cn } from '@/lib/utils'
 import { LogoMark } from './Logo'
+import { NotificationBell } from './Notifications'
 import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
 import { Field, Input } from './ui/input'
@@ -18,9 +19,9 @@ const NAV: { to: string; label: string; icon: ReactNode; soon?: string }[] = [
   { to: '/', label: 'Overview', icon: <LayoutGrid /> },
   { to: '/projects', label: 'Projects', icon: <FolderKanban /> },
   { to: '/datasets', label: 'Datasets', icon: <Database /> },
-  { to: '/models', label: 'Models', icon: <Boxes />, soon: 'Phase 2' },
-  { to: '/experiments', label: 'Experiments', icon: <FlaskConical />, soon: 'Phase 2' },
-  { to: '/jobs', label: 'Training jobs', icon: <Timer />, soon: 'Phase 2' },
+  { to: '/models', label: 'Models', icon: <Boxes /> },
+  { to: '/experiments', label: 'Experiments', icon: <FlaskConical /> },
+  { to: '/jobs', label: 'Training jobs', icon: <Timer /> },
   { to: '/compute', label: 'Compute', icon: <Cpu /> },
   { to: '/code', label: 'Code Studio', icon: <Code2 />, soon: 'Phase 5' },
 ]
@@ -117,6 +118,7 @@ export function AppShell() {
           <div className="flex items-center gap-2 px-2 py-1.5">
             <span className="grid size-6 place-items-center rounded-full bg-hover text-[11px] font-semibold">{user.name.slice(0, 1).toUpperCase()}</span>
             <span className="min-w-0 flex-1 truncate text-xs text-dim">{user.email}</span>
+            <NotificationBell />
             <button onClick={signOut} className="rounded p-1 text-faint hover:bg-hover hover:text-fg" aria-label="Sign out" title="Sign out">
               <LogOut className="size-3.5" />
             </button>
