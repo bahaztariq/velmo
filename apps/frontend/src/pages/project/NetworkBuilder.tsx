@@ -1,9 +1,10 @@
 import '@xyflow/react/dist/style.css'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Background, Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react'
-import { ArrowDown, ArrowUp, Image as ImageIcon, Plus, Save, Table2, Target, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Code2, Image as ImageIcon, Plus, Save, Table2, Target, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { CodeDialog } from '@/components/CodeDialog'
 import { columnsOf, DatasetSelect } from '@/components/DatasetSelect'
 import { ParamInput } from '@/components/ParamInput'
 import { Button } from '@/components/ui/button'
@@ -223,16 +224,34 @@ export function NetworkBuilder({ project }: { project: Project }) {
     mutationFn: () => api.saveArchitecture(project.id, { name: archName || 'Untitled network', framework, graph: { input: image ? 'image' : 'tabular', layers: strip(layers) } }, archId),
     onSuccess: (a) => { setArchId(a.id); qc.invalidateQueries({ queryKey: ['architectures', project.id] }) },
   })
+  const [showCode, setShowCode] = useState(false)
+  const config = () => ({
+    target: image ? undefined : target, features: !image && features.length ? features : undefined,
+    image: image ? { size, channels, augment: Object.fromEntries(Object.entries(augment).filter(([, v]) => v)) } : undefined,
+    layers: strip(layers), training: { ...t, loss: t.loss || undefined, class_weight: task === 'classification' ? t.class_weight : 'none' }, seed,
+    split: { test_size: testSize / 100, val_size: valSize / 100 },
+  })
+  const body = () => ({
+    name: name || `${archName || catalog.data?.templates[template]?.label || 'Network'} on ${ds?.name ?? 'data'}`,
+    framework, task, algorithm: archName ? 'custom' : template || 'custom', dataset_id: dsId, config: config(),
+  })
+  // Loads an edited setup back into the builder; missing keys keep their current value.
+  const applySetup = (c: any) => {
+    if (c.framework === 'pytorch' || c.framework === 'keras') setFramework(c.framework)
+    if (c.task) setTask(c.task)
+    if (c.target) setTarget(c.target)
+    if (Array.isArray(c.features)) setFeatures(c.features)
+    if (Array.isArray(c.layers)) { setLayers(withIds(c.layers)); setTemplate(''); setArchId(undefined); setArchName('') }
+    if (c.training) setT((x) => ({ ...x, ...c.training, loss: c.training.loss ?? '' }))
+    if (c.seed !== undefined) setSeed(+c.seed)
+    if (c.split?.test_size !== undefined) setTestSize(Math.round(c.split.test_size * 100))
+    if (c.split?.val_size !== undefined) setValSize(Math.round(c.split.val_size * 100))
+    if (c.image?.size) setSize(+c.image.size)
+    if (c.image?.channels) setChannels(+c.image.channels)
+    if (c.image?.augment) setAugment({ flip: false, vflip: false, rotate: 0, brightness: 0, contrast: 0, zoom: 0, ...c.image.augment })
+  }
   const launch = useMutation({
-    mutationFn: () => api.createExperiment(project.id, {
-      name: name || `${archName || catalog.data?.templates[template]?.label || 'Network'} on ${ds?.name ?? 'data'}`,
-      framework, task, algorithm: archName ? 'custom' : template || 'custom', dataset_id: dsId,
-      config: {
-        target: image ? undefined : target, features: !image && features.length ? features : undefined,
-        image: image ? { size, channels, augment: Object.fromEntries(Object.entries(augment).filter(([, v]) => v)) } : undefined,
-        layers: strip(layers), training: { ...t, loss: t.loss || undefined, class_weight: task === 'classification' ? t.class_weight : 'none' }, seed, split: { test_size: testSize / 100, val_size: valSize / 100 },
-      },
-    }),
+    mutationFn: () => api.createExperiment(project.id, body()),
     onSuccess: (e) => nav(`/experiments/${e.id}`),
   })
 
@@ -365,11 +384,14 @@ export function NetworkBuilder({ project }: { project: Project }) {
               <Field label="Run name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder={`${archName || cat.templates[template]?.label || 'Network'} on ${ds?.name ?? 'data'}`} /></Field>
               <ErrorText error={launch.error} />
               <Button variant="primary" className="w-full" disabled={launch.isPending || !dsId || !ok}><Target />{launch.isPending ? 'Starting…' : 'Start training'}</Button>
+              <Button type="button" className="w-full" disabled={!dsId || !ok} onClick={() => setShowCode(true)}><Code2 />View or edit as code</Button>
               <p className="text-[11px] text-faint">Runs on the {framework === 'pytorch' ? 'PyTorch' : 'Keras'} worker, on a GPU when the worker has one. You can pause and resume from the run page.</p>
             </div>
           </Panel>
         </div>
       </div>
+      <CodeDialog open={showCode} onOpenChange={setShowCode} title={`Network as ${framework === 'pytorch' ? 'PyTorch' : 'Keras'} code`}
+        load={() => api.setupCode(project.id, body())} config={{ framework, task, ...config() }} onApply={applySetup} />
     </form>
   )
 }
