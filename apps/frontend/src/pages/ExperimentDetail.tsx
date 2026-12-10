@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { PageHeader } from '@/components/AppShell'
 import { CodeDialog } from '@/components/CodeDialog'
 import { EvaluationView } from '@/components/Evaluation'
+import { ChatTest, FineTuneCharts, Samples } from '@/components/FineTuneRun'
 import { duration, StatusPill } from '@/components/RunStatus'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/input'
@@ -17,11 +18,15 @@ const EXPORTS: Record<string, { format: ExportFormat; label: string }[]> = {
   joblib: [{ format: 'onnx', label: 'ONNX' }, { format: 'pickle', label: 'Pickle' }],
   pt: [{ format: 'onnx', label: 'ONNX' }, { format: 'torchscript', label: 'TorchScript' }, { format: 'safetensors', label: 'safetensors' }],
   keras: [{ format: 'savedmodel', label: 'SavedModel' }],
+  'hf-adapter': [{ format: 'merged', label: 'Merged model' }, { format: 'gguf', label: 'GGUF' }],
+  hf: [{ format: 'gguf', label: 'GGUF' }],
 }
 const EXPORT_NOTE: Record<string, string> = {
   joblib: 'The ONNX file takes preprocessed features. The joblib file includes preprocessing.',
   pt: 'Exports take preprocessed inputs (scaled, one-hot encoded, or normalized images). model.pt includes the preprocessing.',
   keras: 'SavedModel takes preprocessed inputs. model.keras is the native Keras file.',
+  'hf-adapter': 'The adapter loads on top of the base model with PEFT. Merged is a standalone Hugging Face model (safetensors). GGUF runs in llama.cpp, Ollama and LM Studio.',
+  hf: 'A full Hugging Face model in safetensors. GGUF runs in llama.cpp, Ollama and LM Studio.',
 }
 
 function PredictImage({ exp }: { exp: Experiment }) {
@@ -110,12 +115,15 @@ export function ExperimentDetailPage() {
   const resume = useMutation({ mutationFn: () => api.resumeExperiment(id), onSuccess: refresh })
   const rerun = useMutation({ mutationFn: () => api.reproduceExperiment(id), onSuccess: (e) => { refresh(); nav(`/experiments/${e.id}`) } })
   const remove = useMutation({ mutationFn: () => api.deleteExperiment(id), onSuccess: () => { refresh(); nav(exp ? `/projects/${exp.project_id}/experiments` : '/experiments') } })
-  const exportTo = useMutation({ mutationFn: (v: { art: string; format: ExportFormat }) => api.exportArtifact(v.art, v.format), onSuccess: () => qc.invalidateQueries({ queryKey: ['artifacts', id] }) })
+  const [gguf, setGguf] = useState('f16')
+  const exportTo = useMutation({ mutationFn: (v: { art: string; format: ExportFormat }) => api.exportArtifact(v.art, v.format, v.format === 'gguf' ? gguf : undefined), onSuccess: () => qc.invalidateQueries({ queryKey: ['artifacts', id] }) })
 
   if (q.isError) return <div className="p-8"><Empty title="Run not found">It may have been deleted, or you don't have access.</Empty></div>
   if (!exp) return null
   const model = artifacts.data?.find((a) => a.format in EXPORTS)
   const deep = exp.framework === 'pytorch' || exp.framework === 'keras'
+  const ft = exp.framework === 'finetune'
+  const pausable = deep || ft
   const cfg = exp.config
   return (
     <>
@@ -126,7 +134,7 @@ export function ExperimentDetailPage() {
         </>}
         title={<span className="flex items-center gap-3">{exp.name}<StatusPill status={exp.status} /></span>}
         actions={<div className="flex gap-2">
-          {deep && (exp.status === 'running' || exp.status === 'preparing') && <Button onClick={() => pause.mutate()} disabled={pause.isPending} title="Stops after the current epoch and keeps the checkpoint"><Pause />Pause</Button>}
+          {pausable && (exp.status === 'running' || exp.status === 'preparing') && <Button onClick={() => pause.mutate()} disabled={pause.isPending} title="Stops at the next step and keeps a checkpoint"><Pause />Pause</Button>}
           {exp.status === 'paused' && <Button variant="primary" onClick={() => resume.mutate()} disabled={resume.isPending} title="Continues from the last checkpoint"><Play />Resume</Button>}
           {active && <Button onClick={() => cancel.mutate()} disabled={cancel.isPending}><Square />Cancel</Button>}
           {!active && <Button onClick={() => rerun.mutate()} disabled={rerun.isPending} title="Same data version, settings and seed"><RotateCcw />Run again</Button>}
@@ -140,7 +148,7 @@ export function ExperimentDetailPage() {
             <div className="space-y-2 p-4">
               <div className="flex justify-between text-[12px]"><span className="text-dim">{exp.message || 'Waiting'}</span><span className="tabular">{Math.round(exp.progress * 100)}%</span></div>
               <Meter value={exp.progress * 100} />
-              {exp.status === 'queued' && <p className="text-[11px] text-faint">Queued {exp.queued_at ? timeAgo(exp.queued_at) : ''}. If this doesn't start, check in Compute that the {deep ? (exp.framework === 'pytorch' ? 'PyTorch' : 'Keras') : 'classic ML'} worker is running.</p>}
+              {exp.status === 'queued' && <p className="text-[11px] text-faint">Queued {exp.queued_at ? timeAgo(exp.queued_at) : ''}. If this doesn't start, check in Compute that the {ft ? 'fine-tuning' : deep ? (exp.framework === 'pytorch' ? 'PyTorch' : 'Keras') : 'classic ML'} worker is running.</p>}
             </div>
           </Panel>
         )}
@@ -149,7 +157,7 @@ export function ExperimentDetailPage() {
             <div className="space-y-2 p-4">
               <div className="flex justify-between text-[12px]"><span className="text-dim">{exp.message || 'Paused'}</span><span className="tabular">{Math.round(exp.progress * 100)}%</span></div>
               <Meter value={exp.progress * 100} />
-              <p className="text-[11px] text-faint">Paused with its checkpoint saved. Resume continues from the last finished epoch.</p>
+              <p className="text-[11px] text-faint">Paused with its checkpoint saved. Resume continues from the last {ft ? 'checkpoint' : 'finished epoch'}.</p>
             </div>
           </Panel>
         )}
@@ -161,15 +169,18 @@ export function ExperimentDetailPage() {
 
         <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
           <div className="min-w-0 space-y-4">
-            {exp.status === 'completed' && <EvaluationView exp={exp} series={series.data} />}
-            {(active || exp.status === 'paused') && series.data && Object.keys(series.data).length > 0 && <EvaluationView exp={{ ...exp, results: {}, metrics: {} }} series={series.data} />}
-            {exp.status === 'completed' && exp.task !== 'dimensionality_reduction' && exp.task !== 'clustering' && (exp.results?.input_shape?.length === 3 ? <PredictImage exp={exp} /> : <Predict exp={exp} />)}
+            {ft && <FineTuneCharts exp={exp.status === 'completed' ? exp : { ...exp, metrics: {} }} series={series.data} />}
+            {ft && exp.status === 'completed' && <><ChatTest exp={exp} /><Samples exp={exp} /></>}
+            {!ft && exp.status === 'completed' && <EvaluationView exp={exp} series={series.data} />}
+            {!ft && (active || exp.status === 'paused') && series.data && Object.keys(series.data).length > 0 && <EvaluationView exp={{ ...exp, results: {}, metrics: {} }} series={series.data} />}
+            {!ft && exp.status === 'completed' && exp.task !== 'dimensionality_reduction' && exp.task !== 'clustering' && (exp.results?.input_shape?.length === 3 ? <PredictImage exp={exp} /> : <Predict exp={exp} />)}
           </div>
           <div className="space-y-4">
             <Panel title="Run details">
               <dl className="divide-y divide-line text-[12px]">
                 {[
-                  [deep ? 'Network' : 'Algorithm', exp.algorithm.replace(/_/g, ' ')],
+                  [deep ? 'Network' : ft ? 'Method' : 'Algorithm', exp.algorithm.replace(/_/g, ' ')],
+                  ...(ft ? [['Base model', cfg.base_model?.ref ?? '—'], ['Backend', cfg.backend ?? 'transformers'], ['Data format', exp.results?.format_used ?? cfg.data?.format ?? '—'], ['Device', exp.results?.device ?? '—']] : []),
                   ...(deep ? [['Framework', exp.framework === 'pytorch' ? 'PyTorch' : 'Keras'], ['Parameters', exp.metrics.parameters?.toLocaleString() ?? '—'], ['Epochs run', exp.metrics.epochs_run ?? '—'], ['Device', exp.results?.device ?? '—']] : []),
                   ['Task', exp.task.replace(/_/g, ' ')],
                   ['Dataset', exp.dataset_id ? <Link key="d" to={`/datasets/${exp.dataset_id}`} className="hover:underline">version {exp.dataset_version}</Link> : '—'],
@@ -194,9 +205,14 @@ export function ExperimentDetailPage() {
                   ))}
                 </ul>
                 {model && (
-                  <div className="flex gap-2 border-t border-line p-3">
-                    {EXPORTS[model.format].filter((f) => !artifacts.data?.some((a) => a.format === f.format)).map((f) => (
-                      <Button key={f.format} size="sm" onClick={() => exportTo.mutate({ art: model.id, format: f.format })} disabled={exportTo.isPending}><FileDown />{f.label}</Button>
+                  <div className="flex flex-wrap items-center gap-2 border-t border-line p-3">
+                    {EXPORTS[model.format].some((f) => f.format === 'gguf') && (
+                      <select aria-label="GGUF type" className="h-7 rounded-md bg-transparent px-2 text-[12px] ring-1 ring-inset ring-line" value={gguf} onChange={(e) => setGguf(e.target.value)}>
+                        {['f16', 'bf16', 'q8_0', 'f32'].map((o) => <option key={o}>{o}</option>)}
+                      </select>
+                    )}
+                    {EXPORTS[model.format].filter((f) => !artifacts.data?.some((a) => a.format === (f.format === 'gguf' ? `gguf-${gguf}` : f.format))).map((f) => (
+                      <Button key={f.format} size="sm" onClick={() => exportTo.mutate({ art: model.id, format: f.format })} disabled={exportTo.isPending}><FileDown />{exportTo.isPending && exportTo.variables?.format === f.format ? 'Exporting…' : f.label}</Button>
                     ))}
                   </div>
                 )}
