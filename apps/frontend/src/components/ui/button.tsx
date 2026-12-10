@@ -1,25 +1,28 @@
-import { cva, type VariantProps } from 'class-variance-authority'
+// Kerniq's Button is BoardUI's Button. This adapter keeps the call sites we already
+// have (children-first icons, `sm`/`md`/`icon` sizes, native form submit) working.
 import type { ButtonHTMLAttributes } from 'react'
+import { Button as BoardButton } from '@/components/base/buttons/button'
 import { cn } from '@/lib/utils'
 
-const button = cva(
-  'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0',
-  {
-    variants: {
-      variant: {
-        primary: 'bg-accent text-white hover:bg-accent-hover',
-        secondary: 'bg-raised text-fg border border-line hover:bg-hover hover:border-line-strong',
-        ghost: 'text-dim hover:text-fg hover:bg-hover',
-        danger: 'bg-raised text-bad border border-line hover:border-bad/50 hover:bg-bad/10',
-      },
-      size: { sm: 'h-7 px-2.5 text-xs', md: 'h-8 px-3 text-[13px]', icon: 'size-7' },
-    },
-    defaultVariants: { variant: 'secondary', size: 'md' },
-  },
-)
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
+type Size = 'sm' | 'md' | 'icon'
 
-export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & VariantProps<typeof button>
+export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant | null; size?: Size | null }
 
-export function Button({ className, variant, size, ...props }: ButtonProps) {
-  return <button className={cn(button({ variant, size }), className)} {...props} />
+export function Button({ className, variant, size, type, children, ...props }: ButtonProps) {
+  const s = size ?? 'md'
+  return (
+    <BoardButton
+      type={type ?? 'submit'}
+      variant={variant === 'primary' ? 'primary' : 'secondary'}
+      size={s === 'sm' ? 'xs' : 'small'}
+      className={cn('[&_svg]:size-3.5 [&_svg]:shrink-0 [&>span]:gap-1.5', s === 'sm' && 'h-7 px-2 text-xs', s === 'icon' && 'size-7 px-0',
+        variant === 'ghost' && 'border-transparent bg-transparent text-dim shadow-none hover:border-transparent hover:text-fg',
+        variant === 'danger' && 'text-bad hover:border-bad/50',
+        className)}
+      {...props}
+    >
+      {children}
+    </BoardButton>
+  )
 }
