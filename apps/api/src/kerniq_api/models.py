@@ -54,6 +54,7 @@ class WorkspaceRole(enum.StrEnum):
     owner = "owner"
     admin = "admin"
     member = "member"
+    viewer = "viewer"  # sees everything in the workspace, changes nothing
 
 
 class Workspace(Timestamped, Base):
@@ -334,6 +335,17 @@ class Deployment(Timestamped, Base):
     requests: Mapped[int] = mapped_column(Integer, default=0)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+
+
+class ExperimentNote(Base):
+    """A comment on a run, for discussing results with the team."""
+
+    __tablename__ = "experiment_notes"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    experiment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("experiments.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class Script(Timestamped, Base):
