@@ -76,15 +76,18 @@ interface; all datasets, models and computation stay on your infrastructure.
 
 ### Deep learning (Phase 3)
 
-- Visual network builder (React Flow): dense, convolution, pooling, normalization,
-  dropout, embedding, LSTM and GRU layers, with output shapes and parameter counts
-  checked by the API as you edit. Templates: MLP, small CNN, LeNet-5, VGG-style
+- Visual network builder (React Flow): dense, conv 1D/2D, pooling, global pooling,
+  residual blocks, normalization, dropout, embedding, simple RNN, LSTM, GRU and
+  self-attention layers, with output shapes and parameter counts checked by the API
+  as you edit. Templates: MLP, small CNN, LeNet-5, VGG-style
 - Save networks per project and reuse them
 - Train the same network with PyTorch or Keras (TensorFlow backend), each in its own
   worker image, on tables or on a .zip of images in class folders
-- Optimizers (AdamW, Adam, SGD, RMSprop), learning rate schedules (step, cosine,
-  on plateau), weight decay, gradient clipping, label smoothing, mixed precision
-  (PyTorch on GPU), early stopping, image flips
+- Optimizers (AdamW, Adam, SGD, RMSprop, Nadam, Adamax, Adagrad, Adadelta, RAdam),
+  schedules (step, cosine, cosine with restarts, exponential, on plateau), losses
+  (cross-entropy, focal, MSE, MAE, Huber), class weights, weight init, weight decay,
+  gradient clipping, label smoothing, mixed precision (PyTorch on GPU), early stopping,
+  image augmentation (flips, rotation, brightness, contrast, zoom)
 - Live loss, accuracy and learning rate curves; best and last checkpoints every epoch;
   pause and resume from the last checkpoint; NaN losses fail the run with a clear message
 - Exports: TorchScript, ONNX and safetensors (PyTorch); SavedModel (Keras). Predictions
@@ -93,7 +96,18 @@ interface; all datasets, models and computation stay on your infrastructure.
   and CPU workers otherwise
 
 > GPU training paths (CUDA, mixed precision, multi-GPU hosts) are written but have not
-> been run on real GPU hardware yet. Everything else above was tested on CPU.
+> been run on real GPU hardware yet, and the PyTorch and Keras worker images were not
+> rebuilt for an end-to-end Docker run on this machine. The engines' own tests pass on CPU.
+
+### Code for everything
+
+Every visual setup has a **View or edit as code** button: the classic model setup, the
+network builder, preprocessing pipelines and every finished run. It shows a standalone
+scikit-learn, PyTorch or Keras script that follows the same steps as the workers (tests
+check that the scikit-learn and PyTorch scripts reach the same scores), and the setup as
+JSON that you can edit and load back into the form.
+
+The full checklist of what is built, partial or planned is in [docs/COVERAGE.md](docs/COVERAGE.md).
 
 ## Planned
 
