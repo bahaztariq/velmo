@@ -127,7 +127,7 @@ export function Points({ x, y, groups, xName = 'x', yName = 'y', diagonal }: { x
 }
 
 /** Matrix heatmap (confusion matrix, correlation). Values are always printed, so color is never the only channel. */
-export function Heatmap({ rows, cols, values, diverging = false, rowLabel, colLabel }: { rows: string[]; cols: string[]; values: (number | null)[][]; diverging?: boolean; rowLabel?: string; colLabel?: string }) {
+export function Heatmap({ rows, cols, values, diverging = false, rowLabel, colLabel, cellWidth }: { rows: string[]; cols: string[]; values: (number | null)[][]; diverging?: boolean; rowLabel?: string; colLabel?: string; cellWidth?: number }) {
   const flat = values.flat().filter((v): v is number => v != null)
   const max = Math.max(1e-9, ...flat.map(Math.abs))
   const bg = (v: number | null) => {
@@ -143,8 +143,8 @@ export function Heatmap({ rows, cols, values, diverging = false, rowLabel, colLa
       <table className="border-separate" style={{ borderSpacing: 2 }}>
         <thead>
           <tr>
-            <th className="w-28 text-left text-[11px] font-normal text-faint">{rowLabel}</th>
-            {cols.map((c) => <th key={c} className="max-w-16 truncate px-1 text-[11px] font-normal text-dim" title={c}>{c}</th>)}
+            <th className="w-28 min-w-28 max-w-28 text-left text-[11px] font-normal text-faint">{rowLabel}</th>
+            {cols.map((c) => <th key={c} className="max-w-16 truncate px-1 text-[11px] font-normal text-dim" style={cellWidth ? { width: cellWidth, minWidth: cellWidth, maxWidth: cellWidth } : undefined} title={c}>{c}</th>)}
           </tr>
         </thead>
         <tbody>
@@ -152,7 +152,7 @@ export function Heatmap({ rows, cols, values, diverging = false, rowLabel, colLa
             <tr key={r}>
               <th className="max-w-28 truncate pr-2 text-left text-[11px] font-normal text-dim" title={r}>{r}</th>
               {values[i].map((v, j) => (
-                <td key={j} title={`${r} × ${cols[j]}: ${fmt(v)}`} className="tabular rounded-sm text-center text-[11px]" style={{ background: bg(v), minWidth: small ? 34 : 52, height: small ? 26 : 36 }}>
+                <td key={j} title={`${r} × ${cols[j]}: ${fmt(v)}`} className="tabular rounded-sm text-center text-[11px]" style={{ background: bg(v), minWidth: cellWidth ?? (small ? 34 : 52), maxWidth: cellWidth, width: cellWidth, height: small ? 26 : 36 }}>
                   {v == null ? '—' : Number.isInteger(v) ? v : v.toFixed(2)}
                 </td>
               ))}
