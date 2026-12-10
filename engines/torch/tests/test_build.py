@@ -52,3 +52,31 @@ def test_invalid_specs(layers, shape, msg):
 
 def test_every_layer_type_is_buildable():
     assert set(LAYERS) >= {"dense", "conv2d", "lstm", "gru", "embedding", "output"}
+
+
+NEW_LAYERS = [
+    ([3, 16, 16], [{"type": "conv2d", "params": {"filters": 8}}, {"type": "residual_block"}, {"type": "dropout2d"}, {"type": "global_max_pool"}, {"type": "output"}]),
+    ([20], [{"type": "to_sequence"}, {"type": "conv1d", "params": {"filters": 8, "kernel": 3}}, {"type": "batchnorm"}, {"type": "maxpool1d"},
+            {"type": "attention", "params": {"heads": 2}}, {"type": "simple_rnn", "params": {"units": 6}}, {"type": "output"}]),
+    ([12], [{"type": "to_sequence"}, {"type": "conv1d", "params": {"filters": 4, "kernel": 3, "padding": "valid"}}, {"type": "avgpool1d"},
+            {"type": "global_avg_pool"}, {"type": "activation", "params": {"fn": "mish"}}, {"type": "output"}]),
+]
+
+
+@pytest.mark.parametrize("shape,layers", NEW_LAYERS)
+def test_new_layers_match_spec(shape, layers):
+    from kerniq_api.netspec import infer
+
+    spec = infer(layers, shape, 3)
+    model = build(layers, shape, 3)
+    assert sum(p.numel() for p in model.parameters()) == spec["total_params"]
+    assert tuple(model(torch.randn(2, *shape)).shape) == (2, 3)
+
+
+@pytest.mark.parametrize("scheme", ["xavier_uniform", "kaiming_normal", "orthogonal"])
+def test_init_weights(scheme):
+    from kerniq_torch.build import init_weights
+
+    model = build([{"type": "dense", "params": {"units": 8}}, {"type": "output"}], [4], 2)
+    init_weights(model, scheme)
+    assert float(model[0].bias.abs().sum()) == 0.0
