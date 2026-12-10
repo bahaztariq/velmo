@@ -9,6 +9,7 @@ from sqlalchemy import (
     BigInteger,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -328,7 +329,25 @@ class Deployment(Timestamped, Base):
     port: Mapped[int | None] = mapped_column(Integer, nullable=True)
     container_id: Mapped[str] = mapped_column(String(100), default="")
     api_key_hash: Mapped[str] = mapped_column(String(64), default="")
+    key_prefix: Mapped[str] = mapped_column(String(16), default="")  # shown so people can tell keys apart
     message: Mapped[str] = mapped_column(Text, default="")
+    requests: Mapped[int] = mapped_column(Integer, default=0)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+
+
+class Script(Timestamped, Base):
+    """A Python script in Code Studio. Runs execute on an engine worker, never in the API."""
+
+    __tablename__ = "scripts"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    code: Mapped[str] = mapped_column(Text, default="")
+    environment: Mapped[str] = mapped_column(String(30), default="classic")
+    dataset_ids: Mapped[list] = mapped_column(JSON, default=list)
+    timeout_s: Mapped[int] = mapped_column(Integer, default=600)
+    memory_gb: Mapped[float] = mapped_column(Float, default=4.0)
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
 
 
