@@ -10,7 +10,18 @@ import numpy as np
 import pandas as pd
 from sklearn import metrics as M
 from sklearn.decomposition import PCA
-from sklearn.model_selection import KFold, StratifiedKFold, cross_val_score, train_test_split
+from sklearn.model_selection import (
+    GroupKFold,
+    GroupShuffleSplit,
+    KFold,
+    RepeatedKFold,
+    RepeatedStratifiedKFold,
+    StratifiedGroupKFold,
+    StratifiedKFold,
+    TimeSeriesSplit,
+    cross_val_score,
+    train_test_split,
+)
 
 from kerniq_api.catalog import ALGORITHMS, SUPERVISED
 from kerniq_api.models import ArtifactKind
@@ -56,17 +67,42 @@ def default_metric(task: str) -> str:
     return {"classification": "f1_weighted", "regression": "neg_root_mean_squared_error"}.get(task, "")
 
 
+def make_cv(cv_cfg: dict, task: str, seed: int, groups=None, folds_default: int = 3):
+    """Cross-validation splitter. Strategies: auto (stratified for classification), kfold, stratified,
+    repeated, group (rows with the same group never split across folds) and timeseries (train on the past only)."""
+    folds = max(2, int(cv_cfg.get("folds") or folds_default))
+    strategy = cv_cfg.get("strategy", "auto")
+    cls = task == "classification"
+    if strategy == "auto":
+        strategy = "group" if groups is not None else "stratified" if cls else "kfold"
+    if strategy == "kfold":
+        return KFold(folds, shuffle=True, random_state=seed)
+    if strategy == "stratified":
+        if not cls:
+            raise ValueError("Stratified folds need a classification target")
+        return StratifiedKFold(folds, shuffle=True, random_state=seed)
+    if strategy == "repeated":
+        reps = int(cv_cfg.get("repeats") or 3)
+        return (RepeatedStratifiedKFold if cls else RepeatedKFold)(n_splits=folds, n_repeats=reps, random_state=seed)
+    if strategy == "group":
+        if groups is None:
+            raise ValueError("Group folds need a group column in the split settings")
+        return StratifiedGroupKFold(folds, shuffle=True, random_state=seed) if cls else GroupKFold(folds)
+    if strategy == "timeseries":
+        return TimeSeriesSplit(folds)
+    raise ValueError(f"Unknown cross-validation strategy {strategy!r}")
+
+
 # ------------------------------------------------------------------ search
 
-def search_params(run: Run, algorithm, base_params, search, X, y, task, seed, cv_folds):
+def search_params(run: Run, algorithm, base_params, search, X, y, task, seed, cv_cfg, groups=None):
     method = search.get("method", "none")
     if method == "none":
         return base_params, None
     from sklearn.model_selection import GridSearchCV, RandomizedSearchCV
 
-    scoring = search.get("metric") or default_metric(task)
-    folds = max(2, int(cv_folds or 3))
-    cv = StratifiedKFold(folds, shuffle=True, random_state=seed) if task == "classification" else KFold(folds, shuffle=True, random_state=seed)
+    scoring = search.get("metric") or cv_cfg.get("metric") or default_metric(task)
+    cv = make_cv(cv_cfg, task, seed, groups)
     spec = {p["name"]: p for p in ALGORITHMS[algorithm]["params"]}
     space = search.get("space") or {}
     if not space:
@@ -86,7 +122,7 @@ def search_params(run: Run, algorithm, base_params, search, X, y, task, seed, cv
         Search = GridSearchCV if method == "grid" else RandomizedSearchCV
         kwargs = {"n_iter": n_trials, "random_state": seed} if method == "random" else {}
         run.progress(0.2, f"{method.title()} search over {', '.join(grid)}")
-        s = Search(est, grid, scoring=scoring, cv=cv, n_jobs=1, **kwargs).fit(X, y)
+        s = Search(est, grid, scoring=scoring, cv=cv, n_jobs=1, **kwargs).fit(X, y, groups=groups)
         for i, score in enumerate(s.cv_results_["mean_test_score"]):
             run.log("search_score", i, float(score))
         return {**base_params, **s.best_params_}, {"best_score": float(s.best_score_), "metric": scoring,
@@ -107,7 +143,7 @@ def search_params(run: Run, algorithm, base_params, search, X, y, task, seed, cv
                 params[name] = trial.suggest_int(name, int(rng["min"]), int(rng["max"]), log=bool(p.get("log")))
             else:
                 params[name] = trial.suggest_float(name, float(rng["min"]), float(rng["max"]), log=bool(p.get("log")))
-        score = cross_val_score(build_estimator(algorithm, params, seed), X, y, scoring=scoring, cv=cv).mean()
+        score = cross_val_score(build_estimator(algorithm, params, seed), X, y, scoring=scoring, cv=cv, groups=groups).mean()
         run.log("search_score", trial.number, float(score))
         run.progress(0.2 + 0.5 * (trial.number + 1) / n_trials, f"Bayesian search, trial {trial.number + 1} of {n_trials}")
         return score
@@ -132,6 +168,9 @@ def eval_classification(est, X, y, classes) -> tuple[dict, dict]:
         "recall": M.recall_score(y, pred, average="weighted", zero_division=0),
         "f1": M.f1_score(y, pred, average="weighted", zero_division=0),
         "f1_macro": M.f1_score(y, pred, average="macro", zero_division=0),
+        "balanced_accuracy": M.balanced_accuracy_score(y, pred),
+        "mcc": M.matthews_corrcoef(y, pred),
+        "cohen_kappa": M.cohen_kappa_score(y, pred),
     }
     labels = sorted(np.unique(np.concatenate([np.asarray(y), np.asarray(pred)])).tolist())
     names = [classes[i] if classes and 0 <= i < len(classes) else str(i) for i in labels]
@@ -161,7 +200,10 @@ def eval_classification(est, X, y, classes) -> tuple[dict, dict]:
 def eval_regression(est, X, y, seed) -> tuple[dict, dict]:
     pred = est.predict(X)
     mse = M.mean_squared_error(y, pred)
-    m = {"mae": M.mean_absolute_error(y, pred), "mse": mse, "rmse": float(np.sqrt(mse)), "r2": M.r2_score(y, pred)}
+    m = {"mae": M.mean_absolute_error(y, pred), "mse": mse, "rmse": float(np.sqrt(mse)), "r2": M.r2_score(y, pred),
+         "median_ae": M.median_absolute_error(y, pred), "max_error": M.max_error(y, pred), "explained_variance": M.explained_variance_score(y, pred)}
+    if (np.asarray(y) > -1).all() and (np.asarray(pred) > -1).all():
+        m["rmsle"] = float(np.sqrt(M.mean_squared_log_error(y, pred)))
     if (np.asarray(y) != 0).all():
         m["mape"] = M.mean_absolute_percentage_error(y, pred)
     idx = _sample_idx(len(y), seed)
@@ -249,16 +291,43 @@ def train(run: Run) -> None:
     # ---- split before anything learns from the data
     test_size = float(split.get("test_size", 0.2))
     val_size = float(split.get("val_size", 0.1)) if supervised else 0.0
-    stratify = y_all if (task == "classification" and split.get("stratify", True) and y_all.value_counts().min() >= 2) else None
+    method = split.get("method", "random")
+    groups_all = None
+    if method == "group":
+        gcol = split.get("group_by")
+        if gcol not in df.columns:
+            raise ValueError("Choose the group column for a group split")
+        groups_all = df[gcol].astype(str).reset_index(drop=True)
+    if method == "time":
+        order_col = split.get("order_by")
+        if order_col not in df.columns:
+            raise ValueError("Choose the column that orders rows in time")
+        key = df[order_col] if pd.api.types.is_numeric_dtype(df[order_col]) else pd.to_datetime(df[order_col], errors="coerce").fillna(pd.Timestamp.min)
+        order = np.argsort(key.to_numpy(), kind="stable")
+        X_all, y_all = X_all.iloc[order].reset_index(drop=True), (y_all.iloc[order].reset_index(drop=True) if supervised else None)
+    stratify = y_all if (task == "classification" and method == "random" and split.get("stratify", True) and y_all.value_counts().min() >= 2) else None
+
+    def cut(X, y, frac, strat, groups):
+        """Split off the last (time), a group-disjoint (group) or a random share of rows."""
+        if method == "time":
+            n = len(X) - int(round(len(X) * frac))
+            return X.iloc[:n], X.iloc[n:], y.iloc[:n], y.iloc[n:], None, None
+        if method == "group":
+            tr, te = next(GroupShuffleSplit(1, test_size=frac, random_state=seed).split(X, y, groups))
+            return X.iloc[tr], X.iloc[te], y.iloc[tr], y.iloc[te], groups.iloc[tr], groups.iloc[te]
+        a, b, c, d = train_test_split(X, y, test_size=frac, random_state=seed, stratify=strat)
+        return a, b, c, d, None, None
+
+    g_train = None
     if supervised and test_size > 0:
-        X_tmp, X_test, y_tmp, y_test = train_test_split(X_all, y_all, test_size=test_size, random_state=seed, stratify=stratify)
+        X_tmp, X_test, y_tmp, y_test, g_tmp, _ = cut(X_all, y_all, test_size, stratify, groups_all)
         strat2 = y_tmp if stratify is not None and y_tmp.value_counts().min() >= 2 else None
         if val_size > 0:
-            X_train, X_val, y_train, y_val = train_test_split(X_tmp, y_tmp, test_size=val_size / (1 - test_size), random_state=seed, stratify=strat2)
+            X_train, X_val, y_train, y_val, g_train, _ = cut(X_tmp, y_tmp, val_size / (1 - test_size), strat2, g_tmp)
         else:
-            X_train, y_train, X_val, y_val = X_tmp, y_tmp, None, None
+            X_train, y_train, X_val, y_val, g_train = X_tmp, y_tmp, None, None, g_tmp
     else:
-        X_train, y_train, X_val, y_val, X_test, y_test = X_all, y_all, None, None, None, None
+        X_train, y_train, X_val, y_val, X_test, y_test, g_train = X_all, y_all, None, None, None, None, groups_all
     sizes = {"train": len(X_train), "validation": 0 if X_val is None else len(X_val), "test": 0 if X_test is None else len(X_test)}
 
     run.progress(0.1, "Fitting preprocessing on the training split")
@@ -273,8 +342,11 @@ def train(run: Run) -> None:
     params = dict(cfg.get("params") or {})
     search_info = None
     if supervised:
-        params, search_info = search_params(run, algorithm, params, cfg.get("search") or {}, Xtr, ytr, task, seed,
-                                            (cfg.get("cv") or {}).get("folds"))
+        groups_tr = None if g_train is None or len(g_train) != len(Xtr) else g_train.reset_index(drop=True)  # resampling breaks groups
+        cv_cfg = dict(cfg.get("cv") or {})
+        if method == "time" and cv_cfg.get("strategy", "auto") == "auto":
+            cv_cfg["strategy"] = "timeseries"  # never validate on the past with a model trained on the future
+        params, search_info = search_params(run, algorithm, params, cfg.get("search") or {}, Xtr, ytr, task, seed, cv_cfg, groups_tr)
 
     metrics: dict = {}
     results: dict = {"split_sizes": sizes, "features_in": features, "features_out": list(Xtr.columns), "params": params}
@@ -284,9 +356,9 @@ def train(run: Run) -> None:
     folds = int((cfg.get("cv") or {}).get("folds") or 0)
     if supervised and folds >= 2:
         run.progress(0.7, f"{folds}-fold cross-validation")
-        cv = StratifiedKFold(folds, shuffle=True, random_state=seed) if task == "classification" else KFold(folds, shuffle=True, random_state=seed)
-        scoring = default_metric(task)
-        scores = cross_val_score(build_estimator(algorithm, params, seed), Xtr, ytr, cv=cv, scoring=scoring)
+        cv = make_cv(cv_cfg, task, seed, groups_tr)
+        scoring = cv_cfg.get("metric") or default_metric(task)
+        scores = cross_val_score(build_estimator(algorithm, params, seed), Xtr, ytr, cv=cv, scoring=scoring, groups=groups_tr)
         for i, s in enumerate(scores):
             run.log(f"cv_{scoring}", i, float(s))
         metrics[f"cv_{scoring}_mean"], metrics[f"cv_{scoring}_std"] = float(scores.mean()), float(scores.std())
