@@ -100,7 +100,7 @@ def _print_services(services: list[docker.Service]) -> bool:
         ui.step("GPU Monitor", "Running" if s.state == "running" else s.state.capitalize(),
                 s.state == "running")
     # Training workers arrive in Phase 2; say so rather than pretending.
-    ui.step("Training Workers", "Not installed yet", None)
+    ui.step("Deep Learning Workers", "Not installed yet", None)
     return all_ok
 
 
