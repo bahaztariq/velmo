@@ -88,7 +88,13 @@ export type LayerSpec = { label: string; group: string; params: ParamSpec[] }
 export type DeepCatalog = { layers: Record<string, LayerSpec>; templates: Record<string, { label: string; input: 'tabular' | 'image'; layers: Layer[] }>; optimizers: string[]; schedulers: string[]; tasks: string[]; torch_only_optimizers?: string[]; losses?: Record<string, string[]>; inits?: string[]; augmentations?: Record<string, string> }
 export type NetCheck = { ok: true; layers: { type: string; shape: number[]; params: number }[]; total_params: number; output_shape: number[] } | { ok: false; error: string; index: number }
 export type Architecture = { id: string; project_id: string; name: string; framework: 'pytorch' | 'keras'; graph: { input?: 'tabular' | 'image'; layers?: Layer[] }; updated_at: string }
-export type ExportFormat = 'pickle' | 'onnx' | 'torchscript' | 'safetensors' | 'savedmodel'
+export type ExportFormat = 'pickle' | 'onnx' | 'torchscript' | 'safetensors' | 'savedmodel' | 'merged' | 'gguf'
+
+export type CachedModel = { id: string; source: 'huggingface' | 'local' | 'kaggle' | 'trained'; ref: string; revision: string; path: string; size_bytes: number; status: 'queued' | 'running' | 'completed' | 'failed'; message: string; meta: { architectures?: string[]; model_type?: string; context_length?: number; params?: number; has_chat_template?: boolean; causal_lm?: boolean; vision?: boolean } }
+export type FinetuneCatalog = { methods: Record<string, string>; techniques: Record<string, string>; backends: Record<string, string>; formats: Record<string, string>; training: Record<string, any>; lora: Record<string, any>; optimizers: string[]; gpu_only_optimizers: string[]; schedulers: string[]; dpo_losses: string[]; gguf_types: string[] }
+export type FormatPreview = { ok: true; format: string; columns: string[]; rows_read: number; skipped: number; records: Record<string, any>[]; rows_total?: number } | { ok: false; error: string; columns: string[] }
+export type FitCheck = { ok: boolean; problems: string[]; warnings: string[]; estimate_gb: number | null; params: number | null; architectures?: string[]; context_length?: number; gpus: { name: string; memory_total_mb: number; memory_used_mb: number }[] }
+export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string }
 
 export type CodeExport = { filename: string; code: string; config: Record<string, any>; input_shape?: number[] }
 
@@ -171,7 +177,20 @@ export const api = {
   compare: (ids: string[]) => request<Experiment[]>(`/experiments/compare?${ids.map((i) => `ids=${i}`).join('&')}`),
   artifacts: (id: string) => request<Artifact[]>(`/experiments/${id}/artifacts`),
   artifactUrl: (id: string) => `/api/artifacts/${id}/download`,
-  exportArtifact: (id: string, format: ExportFormat) => request<Artifact>(`/artifacts/${id}/export`, json('POST', { format })),
+  exportArtifact: (id: string, format: ExportFormat, outtype?: string) => request<Artifact>(`/artifacts/${id}/export`, json('POST', { format, ...(outtype ? { outtype } : {}) })),
+
+  finetuneCatalog: () => request<FinetuneCatalog>('/catalog/finetune'),
+  models: () => request<CachedModel[]>('/models'),
+  downloadModel: (repo_id: string, revision = '') => request<CachedModel>('/models/huggingface', json('POST', { repo_id, revision })),
+  localFolders: () => request<{ root: string; host_hint: string; folders: string[] }>('/models/local-folders'),
+  importLocalModel: (folder: string) => request<CachedModel>('/models/local', json('POST', { folder })),
+  retryModel: (id: string) => request<CachedModel>(`/models/${id}/retry`, { method: 'POST' }),
+  deleteModel: (id: string) => request<void>(`/models/${id}`, { method: 'DELETE' }),
+  previewFinetuneData: (projectId: string, d: { dataset_id: string; method: string; format: string; columns?: Record<string, string>; system_prompt?: string }) =>
+    request<FormatPreview>(`/projects/${projectId}/finetune/preview`, json('POST', d)),
+  checkFit: (d: { model_id: string; technique: string; backend: string; max_length: number; batch_size: number }) => request<FitCheck>('/finetune/check', json('POST', d)),
+  chat: (id: string, d: { messages: ChatMessage[]; max_new_tokens?: number; temperature?: number; base_only?: boolean }) =>
+    request<{ output: string }>(`/experiments/${id}/chat`, json('POST', d)),
   predict: (id: string, rows: Record<string, unknown>[]) => request<{ predictions: unknown[]; probabilities?: Record<string, number>[] }>(`/experiments/${id}/predict`, json('POST', { rows })),
 
   pipelines: (projectId: string) => request<Pipeline[]>(`/projects/${projectId}/pipelines`),
