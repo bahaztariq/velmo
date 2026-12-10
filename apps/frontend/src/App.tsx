@@ -7,9 +7,11 @@ import { AuthPage } from '@/pages/Auth'
 import { ComputePage } from '@/pages/Compute'
 import { DatasetDetailPage } from '@/pages/DatasetDetail'
 import { DatasetsPage } from '@/pages/Datasets'
+import { ExperimentDetailPage } from '@/pages/ExperimentDetail'
 import { OverviewPage } from '@/pages/Overview'
 import { ProjectDetailPage } from '@/pages/ProjectDetail'
 import { ProjectsPage } from '@/pages/Projects'
+import { ExperimentsPage, JobsPage, ModelsPage } from '@/pages/Runs'
 import { SettingsPage } from '@/pages/Settings'
 import { SoonPage } from '@/pages/Soon'
 
@@ -45,9 +47,10 @@ function Gate() {
           <Route path="datasets/:id" element={<DatasetDetailPage />} />
           <Route path="compute" element={<ComputePage />} />
           <Route path="settings" element={<SettingsPage />} />
-          <Route path="models" element={<SoonPage which="models" />} />
-          <Route path="experiments" element={<SoonPage which="experiments" />} />
-          <Route path="jobs" element={<SoonPage which="jobs" />} />
+          <Route path="models" element={<ModelsPage />} />
+          <Route path="experiments" element={<ExperimentsPage />} />
+          <Route path="experiments/:id" element={<ExperimentDetailPage />} />
+          <Route path="jobs" element={<JobsPage />} />
           <Route path="code" element={<SoonPage which="code" />} />
           <Route path="login" element={<Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
