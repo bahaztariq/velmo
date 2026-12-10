@@ -36,6 +36,10 @@ class Cancelled(Exception):
     pass
 
 
+class Paused(Exception):
+    """Raised between steps when the user pauses a run; engines with checkpoints can resume it."""
+
+
 @lru_cache
 def _maker() -> sessionmaker:
     url = get_settings().database_url.replace("+asyncpg", "+psycopg").replace("+aiosqlite", "")
@@ -107,6 +111,8 @@ class Run:
             status = s.scalar(select(Experiment.status).where(Experiment.id == self.id))
         if status == RunStatus.cancelled:
             raise Cancelled
+        if status == RunStatus.paused:
+            raise Paused
 
     def preparing(self, message: str = "Preparing") -> None:
         self._update(status=RunStatus.preparing, message=message, worker=socket.gethostname(),
@@ -154,6 +160,9 @@ class Run:
         if isinstance(exc, Cancelled):
             self._update(message="Cancelled", finished_at=datetime.now(UTC))
             return
+        if isinstance(exc, Paused):
+            self._update(message="Paused. Resume continues from the last saved epoch.")
+            return
         detail = "".join(traceback.format_exception_only(type(exc), exc)).strip()
         self._update(status=RunStatus.failed, message="Failed", error=detail[:4000],
                      finished_at=datetime.now(UTC))
@@ -189,5 +198,5 @@ def run_training(experiment_id: str, task_id: str, train_fn) -> None:
         train_fn(run)
     except BaseException as exc:
         run.fail(exc)
-        if not isinstance(exc, (Exception, Cancelled)):
+        if not isinstance(exc, (Exception, Cancelled, Paused)):
             raise
