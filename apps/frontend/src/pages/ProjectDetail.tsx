@@ -3,6 +3,7 @@ import { AlertCircle, Database, Loader2, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { PageHeader } from '@/components/AppShell'
+import { Tab, TabList, Tabs } from '@/components/base/tabs/tabs'
 import { HubPicker, SourceTag } from '@/components/HubPicker'
 import { ImportDialog } from '@/components/ImportDialog'
 import { TypeBar } from '@/components/TypeBar'
@@ -234,17 +235,11 @@ export function ProjectDetailPage() {
           </span>
         }
       >
-        <nav className="-mb-px flex gap-5 overflow-x-auto text-[13px]" aria-label="Project">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => nav(`/projects/${p.id}/${t.id}`)}
-              className={cn('shrink-0 border-b-2 pb-2', current === t.id ? 'border-accent text-fg' : 'border-transparent text-dim hover:text-fg')}
-            >
-              {t.label}
-            </button>
-          ))}
-        </nav>
+        <Tabs selectedKey={current} onSelectionChange={(k) => nav(`/projects/${p.id}/${String(k)}`)} className="-mb-px">
+          <TabList aria-label="Project" className="overflow-x-auto">
+            {TABS.map((t) => <Tab key={t.id} id={t.id}>{t.label}</Tab>)}
+          </TabList>
+        </Tabs>
       </PageHeader>
       <div className="px-8 py-6">
         {current === 'overview' && <OverviewTab project={p} />}
