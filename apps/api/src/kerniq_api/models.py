@@ -171,3 +171,173 @@ class DatasetImport(Timestamped, Base):
     dataset_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("datasets.id", ondelete="SET NULL"), nullable=True)
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+
+
+# ---------------------------------------------------------------- training
+
+class Framework(enum.StrEnum):
+    sklearn = "sklearn"
+    pytorch = "pytorch"
+    keras = "keras"
+    finetune = "finetune"
+    python = "python"
+
+
+class RunStatus(enum.StrEnum):
+    pending = "pending"
+    queued = "queued"
+    preparing = "preparing"
+    running = "running"
+    paused = "paused"
+    completed = "completed"
+    failed = "failed"
+    cancelled = "cancelled"
+
+
+ACTIVE_STATUSES = (RunStatus.pending, RunStatus.queued, RunStatus.preparing, RunStatus.running)
+
+
+class Experiment(Timestamped, Base):
+    """One training execution: its inputs, live status, and results.
+
+    The training job lifecycle (PENDING -> QUEUED -> PREPARING -> RUNNING ->
+    COMPLETED/FAILED/CANCELLED) lives on this record, so every run is tracked.
+    """
+
+    __tablename__ = "experiments"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    framework: Mapped[Framework] = mapped_column(Enum(Framework, name="framework"))
+    task: Mapped[str] = mapped_column(String(50))  # classification, regression, clustering, ...
+    algorithm: Mapped[str] = mapped_column(String(100))
+    dataset_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("datasets.id", ondelete="SET NULL"), nullable=True, index=True)
+    dataset_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Everything needed to reproduce the run: features, target, preprocessing, params, split, seed.
+    config: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[RunStatus] = mapped_column(Enum(RunStatus, name="run_status"), default=RunStatus.pending, index=True)
+    progress: Mapped[float] = mapped_column(default=0.0)
+    message: Mapped[str] = mapped_column(Text, default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    metrics: Mapped[dict] = mapped_column(JSON, default=dict)  # final metrics
+    results: Mapped[dict] = mapped_column(JSON, default=dict)  # confusion matrix, curves, importances, ...
+    hardware: Mapped[dict] = mapped_column(JSON, default=dict)
+    worker: Mapped[str] = mapped_column(String(200), default="")
+    task_id: Mapped[str] = mapped_column(String(100), default="")
+    queued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("experiments.id", ondelete="SET NULL"), nullable=True)  # reproduced from / AutoML parent
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+
+
+class ExperimentMetric(Base):
+    """A time series point (loss per epoch, fold score, ...)."""
+
+    __tablename__ = "experiment_metrics"
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
+    experiment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("experiments.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    step: Mapped[int] = mapped_column(Integer)
+    value: Mapped[float]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ArtifactKind(enum.StrEnum):
+    model = "model"
+    checkpoint = "checkpoint"
+    export = "export"
+    report = "report"
+    log = "log"
+
+
+class Artifact(Base):
+    """A file produced by a run (model, checkpoint, export). Files live on disk, not in the DB."""
+
+    __tablename__ = "artifacts"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    experiment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("experiments.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[ArtifactKind] = mapped_column(Enum(ArtifactKind, name="artifact_kind"))
+    format: Mapped[str] = mapped_column(String(50))  # joblib, pickle, onnx, pt, savedmodel, safetensors, gguf, ...
+    path: Mapped[str] = mapped_column(String(1024))
+    size_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    meta: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class PreprocessingPipeline(Timestamped, Base):
+    """An ordered list of preprocessing steps, plus the visual graph layout."""
+
+    __tablename__ = "preprocessing_pipelines"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    dataset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("datasets.id", ondelete="SET NULL"), nullable=True)
+    steps: Mapped[list] = mapped_column(JSON, default=list)
+    graph: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+
+
+class ModelArchitecture(Timestamped, Base):
+    """A neural network designed in the visual builder (layers and connections)."""
+
+    __tablename__ = "model_architectures"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    framework: Mapped[Framework] = mapped_column(Enum(Framework, name="framework", create_type=False))
+    graph: Mapped[dict] = mapped_column(JSON, default=dict)  # {nodes, edges} from the builder
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+
+
+class ModelSource(enum.StrEnum):
+    huggingface = "huggingface"
+    kaggle = "kaggle"
+    local = "local"
+    trained = "trained"
+
+
+class CachedModel(Timestamped, Base):
+    """A pretrained model downloaded to this server (for fine-tuning)."""
+
+    __tablename__ = "cached_models"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    source: Mapped[ModelSource] = mapped_column(Enum(ModelSource, name="model_source"))
+    ref: Mapped[str] = mapped_column(String(300), index=True)
+    revision: Mapped[str] = mapped_column(String(100), default="")
+    path: Mapped[str] = mapped_column(String(1024), default="")
+    size_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    status: Mapped[JobStatus] = mapped_column(Enum(JobStatus, name="job_status", create_type=False), default=JobStatus.queued)
+    message: Mapped[str] = mapped_column(Text, default="")
+    meta: Mapped[dict] = mapped_column(JSON, default=dict)  # architecture, params, license, task
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+
+
+class Deployment(Timestamped, Base):
+    """A model served behind a REST endpoint in its own container."""
+
+    __tablename__ = "deployments"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    experiment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("experiments.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(100))
+    status: Mapped[str] = mapped_column(String(30), default="stopped")
+    port: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    container_id: Mapped[str] = mapped_column(String(100), default="")
+    api_key_hash: Mapped[str] = mapped_column(String(64), default="")
+    message: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(50))
+    title: Mapped[str] = mapped_column(String(300))
+    link: Mapped[str] = mapped_column(String(500), default="")
+    read: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
