@@ -1,6 +1,12 @@
-# Kerniq
+<p align="center">
+  <img src="docs/brand/kerniq-mark.svg" alt="Kerniq" width="96">
+</p>
 
-Your self-hosted workspace for Machine Learning and Deep Learning.
+<h1 align="center">Kerniq</h1>
+
+<p align="center">Your self-hosted workspace for Machine Learning and Deep Learning.</p>
+
+<!-- Dashboard preview: added once the dashboard UI lands (Phase 1, step 4). -->
 
 Kerniq runs on your own Linux server or GPU box. The browser is the management
 interface; all datasets, models and computation stay on your infrastructure.
