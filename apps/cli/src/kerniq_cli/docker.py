@@ -1,0 +1,108 @@
+"""Thin wrapper over `docker compose` so users never have to touch Docker."""
+
+import json
+import os
+import shutil
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+PROJECT = "kerniq"
+
+
+class DockerError(RuntimeError):
+    pass
+
+
+@dataclass
+class Service:
+    name: str
+    state: str  # running, exited, ...
+    health: str  # healthy, unhealthy, starting, or ""
+
+
+def docker_available() -> tuple[bool, str]:
+    if not shutil.which("docker"):
+        return False, "docker is not installed"
+    r = subprocess.run(["docker", "info", "--format", "{{.ServerVersion}}"],
+                       capture_output=True, text=True, check=False)
+    if r.returncode != 0:
+        msg = r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "daemon unreachable"
+        return False, msg
+    return True, r.stdout.strip()
+
+
+def compose_available() -> tuple[bool, str]:
+    r = subprocess.run(["docker", "compose", "version", "--short"], capture_output=True, text=True, check=False)
+    return (r.returncode == 0, r.stdout.strip() or r.stderr.strip())
+
+
+def nvidia_runtime_available() -> bool:
+    r = subprocess.run(["docker", "info", "--format", "{{json .Runtimes}}"],
+                       capture_output=True, text=True, check=False)
+    return r.returncode == 0 and "nvidia" in r.stdout
+
+
+class Compose:
+    def __init__(self, compose_file: Path, env_file: Path, env: dict[str, str] | None = None):
+        self.compose_file = compose_file
+        self.env_file = env_file
+        self.env = env or {}
+
+    def _cmd(self, *args: str) -> list[str]:
+        return ["docker", "compose", "-p", PROJECT, "-f", str(self.compose_file),
+                "--env-file", str(self.env_file), *args]
+
+    def _run(self, *args: str, capture: bool = True) -> subprocess.CompletedProcess:
+        return subprocess.run(self._cmd(*args), capture_output=capture, text=True,
+                              env={**os.environ, **self.env},
+                              cwd=self.compose_file.parent, check=False)
+
+    def up(self, timeout: int = 300) -> None:
+        r = self._run("up", "-d", "--wait", "--wait-timeout", str(timeout))
+        if r.returncode != 0:
+            raise DockerError(r.stderr.strip() or r.stdout.strip())
+
+    def stop(self) -> None:
+        r = self._run("stop", "--timeout", "30")
+        if r.returncode != 0:
+            raise DockerError(r.stderr.strip())
+
+    def down(self, volumes: bool = False) -> None:
+        args = ["down", "--remove-orphans"] + (["--volumes"] if volumes else [])
+        r = self._run(*args)
+        if r.returncode != 0:
+            raise DockerError(r.stderr.strip())
+
+    def build(self) -> None:
+        r = self._run("build", capture=False)
+        if r.returncode != 0:
+            raise DockerError("image build failed")
+
+    def pull(self) -> None:
+        self._run("pull", "--ignore-buildable", "--quiet")
+
+    def ps(self) -> list[Service]:
+        r = self._run("ps", "--all", "--format", "json")
+        if r.returncode != 0:
+            raise DockerError(r.stderr.strip())
+        return parse_ps(r.stdout)
+
+    def logs(self, service: str | None, follow: bool, tail: int) -> int:
+        args = ["logs", "--tail", str(tail)] + (["--follow"] if follow else [])
+        if service:
+            args.append(service)
+        return self._run(*args, capture=False).returncode
+
+
+def parse_ps(output: str) -> list[Service]:
+    """`docker compose ps --format json` prints a JSON array (older) or JSON lines (newer)."""
+    output = output.strip()
+    if not output:
+        return []
+    if output.startswith("["):
+        rows = json.loads(output)
+    else:
+        rows = [json.loads(line) for line in output.splitlines() if line.strip()]
+    return [Service(r.get("Service", r.get("Name", "?")), r.get("State", ""), r.get("Health", ""))
+            for r in rows]
