@@ -1,4 +1,37 @@
-@import "tailwindcss";
+@import "./styles/globals.css";
+
+/* BoardUI re-tint: its accent ramp becomes Kerniq royal blue, its dark
+   neutrals become Kerniq charcoal, and it reads the Inter we already load. */
+@theme {
+  --color-accent-50: #eef2ff;
+  --color-accent-100: #dfe6ff;
+  --color-accent-200: #c2cfff;
+  --color-accent-300: #96acff;
+  --color-accent-400: #6a89ff;
+  --color-accent-500: #3060ff;
+  --color-accent-600: #2149e6;
+  --color-accent-700: #1a3abc;
+  --color-accent-800: #183296;
+  --color-accent-900: #172c74;
+  --color-accent-950: #0f1b47;
+  --color-neutral-800: #20242a;
+  --color-neutral-900: #14161a;
+  --color-neutral-925: #0e0f12;
+  --color-neutral-950: #0b0c0e;
+
+}
+:root { --font-inter: "Inter Variable", "Inter"; }
+
+/* BoardUI chart slots 1-5, re-stepped so adjacent series stay apart for
+   colour-blind readers on the dark panel (validated: CVD ΔE ≥ 21).
+   Set on :root and .dark because BoardUI defines its semantic tokens there. */
+:root, .dark {
+  --color-chart-1: #4a74ff;
+  --color-chart-2: #ff6200;
+  --color-chart-3: #12a8f8;
+  --color-chart-4: #c08f00;
+  --color-chart-5: #c85cb8;
+}
 
 /* Kerniq tokens. Dark-first: charcoal surfaces, royal blue for actions,
    the rest of the brand palette reserved for data and status. */
