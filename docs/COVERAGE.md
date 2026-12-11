@@ -1,140 +1,235 @@
-# What Kerniq covers
+# Kerniq feature checklist
 
-The goal: train classic ML or deep learning models with or without writing a
-line of code, with every common choice available in the forms, and a code path
-for everything the forms do.
+Everything Kerniq does today, and what it does not do yet, across ETL, EDA,
+classic ML, deep learning, LLM fine-tuning and the platform around them.
 
-Status words used below:
+How to read the marks:
 
-- **Built**: in the app and covered by automated tests.
-- **Built, untested**: in the app, but not run end to end here (the reason is given).
-- **Partial**: some of it works; what is missing is listed.
-- **Planned**: not in the app yet.
+- ✅ **In the app**: works, and was tested here (automated tests, and most of it also by hand in the browser).
+- 🟡 **Partial**: some of it works. What is missing, or what could not be tested here, is written next to it.
+- ❌ **Missing**: not in the app yet.
 
-## Data
+What this machine could not test: it has no GPU, Hugging Face downloads are
+blocked from it, and the PyTorch, Keras and fine-tuning worker images were not
+rebuilt in Docker here (their engine tests pass outside Docker, and fine-tuning
+ran end to end on a host worker). Those items are marked 🟡 even where the code
+is complete.
 
-| Item | Status |
-|---|---|
-| Upload CSV, TSV, Parquet, JSON, JSON Lines, Excel | Built |
-| Image folders in a .zip (folder name = class) | Built |
-| Text files | Built (stored and profiled; no text model yet) |
-| Import from Hugging Face and Kaggle without an API key | Built |
-| Dataset versions and profiles | Built |
-| Databases, S3 or other remote sources | Planned |
+Totals: 118 in the app, 12 partial, 37 missing.
 
-## Exploring data (EDA)
+## 1. Getting data in (ETL: extract and load)
 
 | Item | Status |
 |---|---|
-| Column summary, missing values, outlier counts | Built |
-| Histogram, KDE, ECDF | Built |
-| Box plot, violin plot, strip plot (by group) | Built |
-| Bar chart (counts, or mean with 95% interval, with hue) | Built |
-| Line chart (binned, with band), scatter with colour | Built |
-| Regression plot with confidence band, joint plot, pair plot | Built |
-| Correlation heatmap (Pearson, Spearman), clustered heatmap | Built |
-| Value counts | Built |
-| Very large tables | Partial: plots use a bounded sample, and the page says so |
+| Upload CSV and TSV | ✅ |
+| Upload Parquet | ✅ |
+| Upload JSON and JSON Lines | ✅ |
+| Upload Excel (.xlsx) | ✅ |
+| Image folders in a .zip (folder name is the class) | ✅ |
+| Plain text files | ✅ stored and profiled |
+| Import public datasets from Hugging Face without a key | 🟡 built; Hugging Face is blocked from this machine, so not run here |
+| Import public datasets from Kaggle without a key | ✅ |
+| Dataset versions (each change makes a new version) | ✅ |
+| Column types detected, with a profile per version | ✅ |
+| Upload size limit and checks on file type | ✅ |
+| Read from SQL databases (Postgres, MySQL, ...) | ❌ |
+| Read from S3, GCS or Azure storage | ❌ |
+| Scheduled re-imports | ❌ |
+| Data from a URL (any CSV link) | ❌ |
+| Audio and video data | ❌ |
 
-## Preparing data (no code)
-
-| Item | Status |
-|---|---|
-| Remove duplicates, drop columns, filter rows (query) | Built |
-| Drop rows or columns over a missing-value threshold | Built |
-| Fill gaps forward, backward or by interpolation (time order) | Built |
-| Fill missing values: mean, median, most frequent, constant, KNN, iterative, with missing flags | Built |
-| Encode categories: one-hot (with drop and max categories), ordinal, target, frequency | Built |
-| Scale: standard, min-max, robust, max-abs | Built |
-| Normalize rows (L1, L2, max) | Built |
-| Make distributions normal: Yeo-Johnson, Box-Cox, quantile (normal or uniform) | Built |
-| Log transform | Built |
-| Create a feature from a formula | Built |
-| Date and time parts (year to second, weekend flag) | Built |
-| Polynomial and interaction features | Built |
-| Binning (uniform, quantile, k-means) | Built |
-| Text to TF-IDF features | Built |
-| Feature selection: F-test, mutual information, chi-squared, variance, correlation, L1 model, tree importance, RFE | Built |
-| Outliers: cap or remove by IQR, z-score or percentiles | Built |
-| Class balancing: SMOTE, Borderline-SMOTE, ADASYN, SMOTE-Tomek, random over/under, NearMiss | Built |
-| Custom Python step (runs in the worker, never the API) | Built |
-| No leakage: split first, every learned step fitted on training rows only | Built |
-| Preview before and after, save and reuse pipelines | Built |
-
-## Classic machine learning (no code)
+## 2. Exploring data (EDA)
 
 | Item | Status |
 |---|---|
-| Classification: 21 algorithms (linear, SVM, KNN, naive Bayes, LDA/QDA, trees, forests, boosting incl. XGBoost, LightGBM, CatBoost, MLP) | Built |
-| Regression: 19 algorithms | Built |
-| Clustering: 10 algorithms (K-Means, DBSCAN, HDBSCAN, OPTICS, spectral, BIRCH, hierarchical, Gaussian mixture, ...) | Built |
-| Dimensionality reduction: 8 (PCA, kernel PCA, SVD, ICA, NMF, Isomap, t-SNE, UMAP) | Built |
-| Anomaly detection: 4 (Isolation Forest, One-Class SVM, LOF, Elliptic Envelope) | Built |
-| Every hyperparameter of each algorithm in the form, with library defaults | Built |
-| Splits: random (stratified), time order, group | Built |
-| Cross-validation: k-fold, stratified, repeated, group, time series | Built |
-| Search: grid, random, Bayesian (Optuna) over chosen hyperparameters | Built |
-| Metric choice for folds and search (10 classification, 7 regression) | Built |
-| Results: confusion matrix, per-class scores, ROC and PR curves, residuals, feature importance, boosting curves, cluster and embedding plots | Built |
-| Compare runs, reproduce a run, cancel | Built |
-| Export: pickle (joblib), ONNX | Built |
-| Predict from the run page (JSON rows) | Built |
-| Batch prediction on an uploaded file | Planned |
-| SHAP explanations, partial dependence | Planned |
-| Probability calibration, decision threshold tuning | Planned |
-| Voting and stacking ensembles | Planned |
-| Time-series forecasting models (ARIMA, Prophet style) | Planned |
-| Multi-label and multi-output targets | Planned |
+| Column summary: type, missing share, unique values, min, max, mean | ✅ |
+| Missing values by column | ✅ |
+| Outlier counts (IQR) per column | ✅ |
+| Histogram, KDE, ECDF | ✅ |
+| Box plot, violin plot, strip plot, split by a group | ✅ |
+| Bar chart: counts, or mean with 95% interval, with a hue column | ✅ |
+| Line chart (binned, with a band) | ✅ |
+| Scatter plot with a colour column | ✅ |
+| Regression plot with confidence band | ✅ |
+| Joint plot and pair plot | ✅ |
+| Correlation heatmap (Pearson, Spearman) and clustered heatmap | ✅ |
+| Value counts | ✅ |
+| Your own seaborn and matplotlib charts in Code Studio, saved as files | ✅ |
+| Very large tables | 🟡 plots use a bounded sample, and the page says so |
+| Automatic data-quality warnings (drift, constant columns, leakage hints) | 🟡 AutoML drops ID-like columns and explains why; no drift or leakage checks |
+| Time-series EDA (seasonality, autocorrelation plots) | ❌ |
+| Text EDA (word counts, top tokens) | ❌ |
+| Image EDA (class counts, sample grid, image sizes) | 🟡 class counts and file types; no sample grid or size stats |
 
-## Deep learning (no code)
+## 3. Preparing data (ETL: transform, no code)
 
 | Item | Status |
 |---|---|
-| Visual network builder with live shapes and parameter counts | Built |
-| Layers: dense, activation (11 kinds), dropout, batch norm, layer norm, flatten | Built |
-| Layers: conv 2D, max/average pool 2D, global average/max pool, residual block, spatial dropout | Built |
-| Layers: reshape to sequence, conv 1D, max/average pool 1D, simple RNN, LSTM, GRU (bidirectional), self-attention, embedding | Built |
-| Templates: MLP, small CNN, LeNet-5, VGG-style; save and load your own networks | Built |
-| PyTorch and Keras (TensorFlow) engines | Built |
-| Optimizers: AdamW, Adam, SGD with momentum, RMSprop, Nadam, Adamax, Adagrad, Adadelta, RAdam (PyTorch) | Built |
-| Schedules: constant, step, cosine, cosine with restarts, exponential, reduce on plateau | Built |
-| Losses: cross-entropy (label smoothing), focal, MSE, MAE, Huber | Built |
-| Class weights, weight init (Xavier, Kaiming, orthogonal), gradient clipping, weight decay, early stopping | Built |
-| Image augmentation: flips, rotation, brightness, contrast, zoom | Built |
-| Tabular input (imputation, one-hot, scaling fitted on training rows) and image input | Built |
-| Live loss and accuracy curves, pause and resume, checkpoints, best epoch kept | Built |
-| Export: TorchScript, ONNX, safetensors (PyTorch); SavedModel (Keras) | Built |
-| Full Docker runs of the PyTorch and Keras workers | Built, untested: the images are large and were not rebuilt on this machine; engine tests pass outside Docker |
-| GPU training and mixed precision | Built, untested: no GPU here |
-| Text models (tokenizer + embedding input) | Partial: the embedding layer exists, but there is no text data path yet |
-| Pretrained backbones and transfer learning (ResNet, EfficientNet, ...) | Planned |
-| Object detection and segmentation | Planned |
-| Multi-GPU training | Planned |
+| Remove duplicates, drop columns, filter rows with a query | ✅ |
+| Drop rows or columns over a missing-value threshold | ✅ |
+| Fill gaps forward, backward or by interpolation (time order) | ✅ |
+| Fill missing values: mean, median, most frequent, constant, KNN, iterative, with missing flags | ✅ |
+| Encode categories: one-hot (drop first, max categories), ordinal, target, frequency | ✅ |
+| Scaling: standard, min-max, robust, max-abs | ✅ |
+| Row normalization (L1, L2, max) | ✅ |
+| Make distributions normal: Yeo-Johnson, Box-Cox, quantile (normal or uniform) | ✅ |
+| Log transform | ✅ |
+| New feature from a formula | ✅ |
+| Date and time parts (year to second, weekday, weekend flag) | ✅ |
+| Polynomial and interaction features | ✅ |
+| Binning (uniform, quantile, k-means) | ✅ |
+| Text to TF-IDF features | ✅ |
+| Feature selection: F-test, mutual information, chi-squared, variance, correlation, L1 model, tree importance, RFE | ✅ |
+| Outliers: cap or remove by IQR, z-score or percentiles | ✅ |
+| Class balancing: SMOTE, Borderline-SMOTE, ADASYN, SMOTE-Tomek, random over and under, NearMiss | ✅ |
+| Custom Python step (runs on a worker, never on the web server) | ✅ |
+| No leakage: split first, every learned step fitted on training rows only | ✅ |
+| Preview before and after each step | ✅ |
+| Save, reuse and export pipelines as a Python script | ✅ |
+| Automatic preprocessing suggestions with reasons (AutoML) | ✅ |
+| Join or merge two datasets | ❌ |
+| Group-by and aggregate | ❌ |
+| Pivot and unpivot | ❌ |
+| Text cleaning (lowercase, strip, regex replace) | ❌ |
+| Lag and rolling-window features for time series | ❌ |
 
-## Doing it in code
-
-| Item | Status |
-|---|---|
-| Model setup as a standalone scikit-learn script (same split, same preprocessing, same numbers as the worker) | Built |
-| Network as a standalone PyTorch script (same numbers as the worker on CPU) | Built |
-| Network as a standalone Keras script (same network and parameter count) | Built |
-| Preprocessing pipeline as a script that writes the prepared train, validation and test files | Built |
-| Edit any setup as JSON and load it back into the form | Built |
-| Code view of any finished run | Built |
-| Code Studio: write and run your own notebooks and scripts on the workers | Planned (Phase 5) |
-
-## LLM fine-tuning (Phase 4)
+## 4. Classic machine learning
 
 | Item | Status |
 |---|---|
-| Pick a base model from Hugging Face without a key | Partial: the picker exists; training does not |
-| LoRA / QLoRA supervised fine-tuning, chat templates, evaluation | Planned |
+| Classification: 21 algorithms (linear, SVM, KNN, naive Bayes, LDA and QDA, trees, forests, boosting incl. XGBoost, LightGBM, CatBoost, MLP) | ✅ |
+| Regression: 19 algorithms | ✅ |
+| Clustering: 10 algorithms (K-Means, DBSCAN, HDBSCAN, OPTICS, spectral, BIRCH, hierarchical, Gaussian mixture, ...) | ✅ |
+| Dimensionality reduction: 8 (PCA, kernel PCA, SVD, ICA, NMF, Isomap, t-SNE, UMAP) | ✅ |
+| Anomaly detection: 4 (Isolation Forest, One-Class SVM, LOF, Elliptic Envelope) | ✅ |
+| Every hyperparameter in the form, with library defaults | ✅ |
+| Splits: random (stratified), time order, group | ✅ |
+| Cross-validation: k-fold, stratified, repeated, group, time series | ✅ |
+| Hyperparameter search: grid, random, Bayesian (Optuna) | ✅ |
+| Choice of metric for folds and search (10 classification, 7 regression) | ✅ |
+| AutoML: suggested preprocessing, candidate models cross-validated on training rows, time budget, leaderboard | ✅ |
+| Results: confusion matrix, per-class scores, ROC and PR curves, residuals, feature importance, boosting curves, cluster and embedding plots | ✅ |
+| Compare runs, reproduce a run, cancel a run | ✅ |
+| Export: pickle (joblib) and ONNX | ✅ |
+| Predict from the run page (JSON rows) | ✅ |
+| Batch prediction on an uploaded file | ❌ |
+| SHAP explanations and partial dependence | ❌ |
+| Probability calibration and decision threshold tuning | ❌ |
+| Voting and stacking ensembles | ❌ |
+| Time-series forecasting models (ARIMA, Prophet style) | ❌ |
+| Multi-label and multi-output targets | ❌ |
 
-## Running and serving (Phase 5)
+## 5. Deep learning
 
 | Item | Status |
 |---|---|
-| Live CPU, memory, GPU and storage dashboard | Built |
-| Job queues per engine, cancel, pause and resume | Built |
-| Serving a model behind an HTTP endpoint | Planned |
-| GPU scheduling across several jobs | Planned |
+| Visual network builder with live shapes and parameter counts | ✅ |
+| Dense, activation (11 kinds), dropout, batch norm, layer norm, flatten | ✅ |
+| Conv 2D, max and average pool 2D, global pools, residual block, spatial dropout | ✅ |
+| Conv 1D, pools 1D, simple RNN, LSTM, GRU (bidirectional), self-attention, embedding | ✅ |
+| Templates (MLP, small CNN, LeNet-5, VGG-style); save and load your own | ✅ |
+| PyTorch and Keras (TensorFlow) engines | ✅ engine tests pass |
+| Optimizers: AdamW, Adam, SGD with momentum, RMSprop, Nadam, Adamax, Adagrad, Adadelta, RAdam | ✅ |
+| Schedules: constant, step, cosine, cosine with restarts, exponential, reduce on plateau | ✅ |
+| Losses: cross-entropy with label smoothing, focal, MSE, MAE, Huber | ✅ |
+| Class weights, weight init, gradient clipping, weight decay, early stopping | ✅ |
+| Image augmentation: flips, rotation, brightness, contrast, zoom | ✅ |
+| Tabular input (preprocessing fitted on training rows) and image input | ✅ |
+| Live loss and accuracy curves, pause and resume, checkpoints, best epoch kept | ✅ |
+| Export: TorchScript, ONNX, safetensors (PyTorch); SavedModel (Keras) | ✅ |
+| Pick a GPU and a free-memory minimum per run | ✅ |
+| Full Docker runs of the PyTorch and Keras workers | 🟡 images not rebuilt here |
+| GPU training and mixed precision | 🟡 no GPU here |
+| Text models (tokenizer and embedding input) | 🟡 the embedding layer exists; no text data path |
+| Pretrained backbones and transfer learning (ResNet, EfficientNet, ...) | ❌ |
+| Object detection and segmentation | ❌ |
+| Multi-GPU training of one model (DDP) | ❌ |
+
+## 6. LLM fine-tuning
+
+| Item | Status |
+|---|---|
+| Model cache: add a Hugging Face model by name, download in the background, retry, remove | 🟡 built; Hugging Face is blocked here |
+| Use a model from a local folder | ✅ |
+| Dataset formats: chat (messages or ShareGPT), Alpaca, prompt and completion, plain text, preference | ✅ |
+| Format detection, column mapping, system prompt, live preview of training examples | ✅ |
+| Methods: SFT and DPO (7 DPO losses, beta) | ✅ SFT run end to end here; DPO covered by engine tests |
+| Techniques: LoRA (rank, alpha, dropout, target modules, rsLoRA, DoRA), full fine-tuning | ✅ |
+| QLoRA (4-bit) | 🟡 NVIDIA GPU only; not run here |
+| Backends: Transformers + PEFT + TRL | ✅ |
+| Backend: Unsloth | 🟡 NVIDIA GPU only; not run here |
+| Training settings: epochs or max steps, LR, batch, gradient accumulation, max length, warmup, 7 schedulers, 7 optimizers, gradient checkpointing, packing | ✅ |
+| "Will it fit?" memory estimate against the real GPU before launch | ✅ |
+| Eval split, live loss, eval loss and perplexity charts | ✅ |
+| Sample answers during training | ✅ |
+| Chat with the fine-tuned model, side by side with the base model | ✅ |
+| Export: LoRA adapter, merged model (safetensors) | ✅ |
+| Export: GGUF (f16, q8_0, ...) | 🟡 needs llama.cpp's converter in the image; not run here |
+| Benchmarks (MMLU and similar) after training | ❌ |
+| Reward modelling, PPO, GRPO, ORPO, KTO | ❌ |
+| Multi-GPU fine-tuning (DeepSpeed, FSDP) | ❌ |
+| Push the result to the Hugging Face Hub | ❌ |
+
+## 7. Code Studio (doing it in code)
+
+| Item | Status |
+|---|---|
+| Every model setup as a standalone scikit-learn script with the same numbers | ✅ |
+| Every network as a standalone PyTorch or Keras script | ✅ |
+| Preprocessing pipeline as a script | ✅ |
+| Edit any setup as JSON and load it back into the form | ✅ |
+| Write and run Python scripts on a chosen environment (classic, PyTorch, TensorFlow, fine-tuning) | ✅ classic tested here |
+| Limits per script: time, memory, CPU; cancel; server passwords removed from the environment | ✅ |
+| Live output, log metrics with `kerniq.log_metric`, save files with `kerniq.output_path` | ✅ |
+| Templates: explore, train with scikit-learn, seaborn chart, PyTorch loop, blank | ✅ |
+| Jupyter notebooks (cells, inline charts) | ❌ |
+| Install extra pip packages per script | ❌ |
+
+## 8. Deployment and serving
+
+| Item | Status |
+|---|---|
+| Deploy a classic model as an HTTP endpoint | ✅ |
+| API key per deployment (shown once, stored hashed), rotate key | ✅ |
+| Stop, start and delete; request count and last-used time | ✅ |
+| Ready-made curl, Python and JavaScript snippets | ✅ |
+| Download a Docker bundle (serve.py, Dockerfile, model, example) | ✅ |
+| Serve deep learning and fine-tuned models from the app | 🟡 the bundle covers them; the built-in endpoint serves classic models |
+| Rate limits per key | ❌ |
+| Model monitoring (drift, latency charts) | ❌ |
+| A/B and canary releases | ❌ |
+
+## 9. Running jobs and hardware
+
+| Item | Status |
+|---|---|
+| Live CPU, memory, GPU and storage readings (real, never made up) | ✅ |
+| Separate queues and worker images per engine | ✅ |
+| Cancel, pause and resume | ✅ |
+| GPU placement: pick a device or auto, wait for free memory, one job per GPU process | ✅ logic tested; 🟡 not run on real GPUs |
+| Several machines as one cluster | ❌ |
+
+## 10. Platform
+
+| Item | Status |
+|---|---|
+| CLI: launch, stop, restart, status, doctor, logs, update, uninstall | ✅ |
+| One-line installer | ✅ |
+| CPU and GPU Docker Compose profiles | ✅ |
+| Sign up (first user), sign in, sign out; HttpOnly session cookie | ✅ |
+| Add users from Settings (sign-up closed after the first user) | ✅ |
+| Password reset and email | ❌ |
+| Single sign-on (Google, GitHub, OIDC) | ❌ |
+| Two-factor sign-in | ❌ |
+| Workspaces, switcher, invite members | ✅ |
+| Roles: owner, admin, member, viewer (viewer can look but not change) | ✅ |
+| Projects with task types (classic ML, computer vision, LLM fine-tuning, ...) | ✅ |
+| Experiments list, filters, compare, reproduce | ✅ |
+| Team notes on runs, with a notification to whoever ran it | ✅ |
+| Notifications bell | ✅ |
+| Quick search (Ctrl K) over projects, datasets and runs | ✅ |
+| Top navigation header; overview of charts from real data | ✅ |
+| Light mode (default) and dark mode | ✅ |
+| Personal API tokens for scripting the REST API | ❌ |
+| Audit log | ❌ |
+| Backups and restore from the CLI | ❌ |
