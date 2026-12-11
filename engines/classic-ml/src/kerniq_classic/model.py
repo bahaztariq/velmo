@@ -9,7 +9,12 @@ class KerniqModel:
     def __init__(self, task, features, row_steps, preprocessor, estimator, target_encoder, target):
         self.task = task
         self.features = features
-        self.row_steps = [s for s in row_steps if s["type"] in ("create_feature", "drop_columns")]
+        # Steps that work row by row are replayed on new input. Joined tables are kept inside the model,
+        # so predictions look up the same values the model was trained with.
+        self.row_steps = [s for s in row_steps if s["type"] in ("create_feature", "drop_columns", "text_clean", "join")]
+        from kerniq_classic.preprocess import load_tables
+
+        self.tables = load_tables(self.row_steps)
         self.preprocessor = preprocessor
         self.estimator = estimator
         self.target_encoder = target_encoder
@@ -18,7 +23,7 @@ class KerniqModel:
     def _prepare(self, df: pd.DataFrame) -> pd.DataFrame:
         from kerniq_classic.preprocess import apply_row_steps
 
-        df = apply_row_steps(df.copy(), self.row_steps)
+        df = apply_row_steps(df.copy(), self.row_steps, getattr(self, "tables", None))
         missing = [c for c in self.features if c not in df.columns]
         if missing:
             raise ValueError(f"Missing input columns: {', '.join(missing)}")

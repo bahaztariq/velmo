@@ -29,7 +29,7 @@ from kerniq_api.runtime import Run, experiment_dir
 from kerniq_classic import automl
 from kerniq_classic.data import load_frame
 from kerniq_classic.model import KerniqModel
-from kerniq_classic.preprocess import FeaturePipeline, TargetEncoder, apply_row_steps, apply_train_row_steps
+from kerniq_classic.preprocess import FeaturePipeline, TargetEncoder, apply_row_steps, apply_train_row_steps, load_tables
 
 MAX_POINTS = 1000
 
@@ -266,7 +266,7 @@ def train(run: Run) -> None:
     path, fmt = run.dataset_path()
     run.progress(0.02, "Loading data")
     df = load_frame(path, fmt)
-    df = apply_row_steps(df, steps)
+    df = apply_row_steps(df, steps, load_tables(steps))
     supervised = task in SUPERVISED
     target = cfg.get("target")
     if supervised:
