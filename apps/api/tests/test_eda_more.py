@@ -118,3 +118,13 @@ async def test_image_overview_and_file(client, project):
     r = await client.get(f"/api/datasets/{ds}/images/file", params={"name": name})
     assert r.status_code == 200 and r.headers["content-type"] == "image/png" and r.content[:4] == b"\x89PNG"
     assert (await client.get(f"/api/datasets/{ds}/images/file", params={"name": "../../etc/passwd"})).status_code == 404
+
+
+def test_timestamps_with_microseconds_and_timezone():
+    ts = pa.array([1_700_000_000_123_456, 1_700_086_400_654_321, 1_700_172_800_000_001], pa.timestamp("us", tz="UTC"))
+    t = pa.table({"at": ts, "v": [1.0, 2.0, 3.0]})
+    out = eda.timeseries(t, "at", "v", "day")
+    assert [p["y"] for p in out["points"]] == [1.0, 2.0, 3.0]
+    assert not [w for w in eda.quality(pa.table({"at": pa.array(range(100), pa.timestamp("s"))}))["warnings"] if w["kind"] == "id_like"]
+    with pytest.raises(ValueError, match="text"):
+        eda.text_stats(t, "at")

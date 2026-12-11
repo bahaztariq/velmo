@@ -430,6 +430,10 @@ def cluster_correlation(table: pa.Table, method: str = "pearson") -> dict:
 
 # ------------------------------------------------------------------ time series
 
+def _temporal(col: pa.ChunkedArray) -> bool:
+    return pa.types.is_timestamp(col.type) or pa.types.is_date(col.type) or pa.types.is_time(col.type)
+
+
 FREQS = {"hour": 3600, "day": 86400, "week": 7 * 86400, "month": None}
 SEASON = {"hour": 24, "day": 7, "week": 52, "month": 12}
 
@@ -438,8 +442,8 @@ def timestamps(col: pa.ChunkedArray) -> np.ndarray:
     """Seconds since 1970 as floats (NaN where a value isn't a date)."""
     t = col.type
     if pa.types.is_timestamp(t) or pa.types.is_date(t):
-        arr = pc.cast(col, pa.timestamp("s")) if not pa.types.is_timestamp(t) else col
-        return pc.cast(pc.cast(arr, pa.timestamp("s")), pa.int64()).to_numpy(zero_copy_only=False).astype(float)
+        arr = pc.cast(col, pa.timestamp("s"), safe=False)  # dropping sub-second detail is fine here
+        return pc.cast(arr, pa.int64()).to_numpy(zero_copy_only=False).astype(float)
     if is_numeric(col):
         raise ValueError("Pick a date or time column for the time axis")
     s = pc.cast(col, pa.string())
@@ -557,7 +561,7 @@ def text_stats(table: pa.Table, name: str, top: int = 25) -> dict:
     from collections import Counter
 
     col = column(table, name)
-    if is_numeric(col):
+    if is_numeric(col) or _temporal(col):
         raise ValueError("Pick a text column")
     values = [v for v in pc.cast(col, pa.string()).to_pylist()]
     texts = [v for v in values if v is not None]
@@ -625,6 +629,8 @@ def quality(table: pa.Table, target: str | None = None) -> dict:
                 if len(d) and (np.all(d > 0) or np.all(d < 0)):
                     warn(name, "id_like", "medium", "Every value is unique and they only go up: looks like a row id",
                          "Drop it from the features")
+        elif _temporal(col):
+            pass  # dates are expected to be unique; the date-parts step turns them into features
         else:
             if present > 50 and distinct / present > 0.95:
                 warn(name, "id_like", "medium", "Almost every value is unique: looks like an id or free text",
