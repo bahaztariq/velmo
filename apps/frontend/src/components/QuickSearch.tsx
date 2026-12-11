@@ -6,9 +6,11 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '@/lib/api'
 import { useSession } from '@/lib/session'
+import { cn } from '@/lib/utils'
 
 /** Jump to any project, dataset or run in the workspace. Opens with Ctrl+K or ⌘K. */
-export function QuickSearch() {
+/** wide: fills its container (sidebar); otherwise shrinks to an icon on narrow screens (top bar). */
+export function QuickSearch({ wide = false }: { wide?: boolean }) {
   const { workspace } = useSession()
   const nav = useNavigate()
   const [open, setOpen] = useState(false)
@@ -26,10 +28,10 @@ export function QuickSearch() {
   const item = 'flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px] data-[selected=true]:bg-hover [&_svg]:size-3.5 [&_svg]:text-faint'
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger className="flex h-8 w-48 items-center gap-2 rounded-lg border border-line bg-canvas px-2.5 text-[13px] text-faint hover:border-line-strong max-xl:w-8 max-xl:justify-center max-xl:px-0" aria-label="Search">
+      <Popover.Trigger className={cn('flex h-8 items-center gap-2 rounded-lg border border-line bg-canvas px-2.5 text-[13px] text-faint hover:border-line-strong', wide ? 'w-full' : 'w-8 justify-center px-0')} aria-label="Search">
         <Search className="size-3.5 shrink-0" />
-        <span className="flex-1 text-left max-xl:hidden">Search…</span>
-        <kbd className="rounded border border-line px-1 font-sans text-[10px] max-xl:hidden">Ctrl K</kbd>
+        <span className={cn('flex-1 text-left', !wide && 'hidden')}>Search…</span>
+        <kbd className={cn('rounded border border-line px-1 font-sans text-[10px]', !wide && 'hidden')}>Ctrl K</kbd>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content align="end" sideOffset={6} className="z-50 w-[420px] overflow-hidden rounded-xl border border-line bg-raised shadow-xl shadow-black/20">
