@@ -1,17 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Database, Loader2, Plus } from 'lucide-react'
+import { AlertCircle, Database, Loader2, Plus, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { PageHeader } from '@/components/AppShell'
 import { Tab, TabList, Tabs } from '@/components/base/tabs/tabs'
 import { HubPicker, SourceTag } from '@/components/HubPicker'
 import { ImportDialog } from '@/components/ImportDialog'
+import { REFRESH_CHOICES } from '@/components/RemoteSourceForm'
 import { TypeBar } from '@/components/TypeBar'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Field, Input, Textarea } from '@/components/ui/input'
 import { Badge, Empty, ErrorText, Panel } from '@/components/ui/misc'
-import { api, CATEGORY_COLOR, CATEGORY_LABEL, type HubItem, type Project } from '@/lib/api'
+import { api, CATEGORY_COLOR, CATEGORY_LABEL, type HubItem, type ImportJob, type Project } from '@/lib/api'
 import { cn, formatBytes, formatCount, timeAgo } from '@/lib/utils'
 import { EdaTab } from './project/EdaTab'
 import { FineTuneTab } from './project/FineTuneTab'
@@ -33,6 +34,38 @@ const TABS = [
 ] as const
 type Tab = (typeof TABS)[number]['id']
 
+/** Links, databases and S3 files: refresh now, or change how often they refresh. */
+function SourcesPanel({ jobs, projectId }: { jobs: ImportJob[]; projectId: string }) {
+  const qc = useQueryClient()
+  const refresh = () => qc.invalidateQueries({ queryKey: ['imports', projectId] })
+  const run = useMutation({ mutationFn: api.runImport, onSuccess: refresh })
+  const schedule = useMutation({ mutationFn: ({ id, h }: { id: string; h: number | null }) => api.scheduleImport(id, h), onSuccess: refresh })
+  return (
+    <Panel title="Connected sources">
+      <ul className="divide-y divide-line">
+        {jobs.map((j) => (
+          <li key={j.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+            <SourceTag source={j.source} />
+            <span className="min-w-0 flex-1 truncate" title={j.ref}>{j.source === 'sql' ? `${j.options.name ?? 'query'} · ${j.ref}` : j.ref}</span>
+            <span className="text-xs text-faint">
+              {j.last_refresh_at ? `Last ${timeAgo(j.last_refresh_at)}` : ''}
+              {j.next_refresh_at ? ` · next ${new Date(j.next_refresh_at).toLocaleString()}` : ''}
+            </span>
+            <select aria-label="Refresh schedule" value={String(j.refresh_hours ?? '')}
+              onChange={(e) => schedule.mutate({ id: j.id, h: e.target.value ? Number(e.target.value) : null })}
+              className="h-7 rounded-md border border-line bg-canvas px-2 text-xs">
+              {REFRESH_CHOICES.map((c) => <option key={c.label} value={c.hours ?? ''}>{c.hours ? c.label : 'No schedule'}</option>)}
+            </select>
+            <Button size="sm" onClick={() => run.mutate(j.id)} disabled={j.status === 'queued' || j.status === 'running' || run.isPending}>
+              <RefreshCw />Refresh now
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  )
+}
+
 function DataTab({ project }: { project: Project }) {
   const [open, setOpen] = useState(false)
   const qc = useQueryClient()
@@ -44,6 +77,7 @@ function DataTab({ project }: { project: Project }) {
   })
   const active = imports.data?.filter((j) => j.status === 'queued' || j.status === 'running') ?? []
   const recentFailed = imports.data?.filter((j) => j.status === 'failed').slice(0, 3) ?? []
+  const scheduled = imports.data?.filter((j) => j.refresh_hours || ((j.source === 'url' || j.source === 'sql' || j.source === 's3') && j.status === 'completed')) ?? []
   const activeCount = active.length
   useEffect(() => {
     // When an import finishes, refresh the dataset list.
@@ -53,7 +87,7 @@ function DataTab({ project }: { project: Project }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <p className="text-dim">Upload a file, or pick a dataset from Hugging Face or Kaggle. No keys needed for public data.</p>
+        <p className="text-dim">Upload a file, pick one from Hugging Face or Kaggle, or connect a link, a database or S3.</p>
         <Button variant="primary" onClick={() => setOpen(true)}><Plus />Add dataset</Button>
       </div>
 
@@ -63,7 +97,7 @@ function DataTab({ project }: { project: Project }) {
             {[...active, ...recentFailed].map((j) => (
               <li key={j.id} className="flex items-center gap-3 px-4 py-2.5">
                 {j.status === 'failed' ? <AlertCircle className="size-4 text-bad" /> : <Loader2 className="size-4 animate-spin text-accent" />}
-                <SourceTag source={j.source as 'huggingface' | 'kaggle'} />
+                <SourceTag source={j.source} />
                 <span className="min-w-0 flex-1 truncate">{j.ref}</span>
                 <span className={cn('max-w-[50%] truncate text-xs', j.status === 'failed' ? 'text-bad' : 'text-dim')} title={j.message}>
                   {j.message}{j.status === 'running' && j.bytes_done > 0 && ` · ${formatBytes(j.bytes_done)}`}
@@ -73,6 +107,8 @@ function DataTab({ project }: { project: Project }) {
           </ul>
         </Panel>
       )}
+
+      {scheduled.length > 0 && <SourcesPanel jobs={scheduled} projectId={project.id} />}
 
       {datasets.data?.length ? (
         <div className="overflow-hidden rounded-lg border border-line">
@@ -94,7 +130,7 @@ function DataTab({ project }: { project: Project }) {
                     <td className="px-4 py-2.5">
                       <Link to={`/datasets/${d.id}`} className="font-medium hover:underline">{d.name}</Link>
                       <span className="ml-2 text-[11px] text-faint">{d.format.toUpperCase()}</span>
-                      {v.profile.source && <span className="ml-2"><SourceTag source={v.profile.source.type as 'huggingface' | 'kaggle'} /></span>}
+                      {v.profile.source && <span className="ml-2"><SourceTag source={v.profile.source.type} /></span>}
                     </td>
                     <td className="px-4 py-2.5">
                       {v.profile.columns ? (

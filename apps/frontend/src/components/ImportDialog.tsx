@@ -4,15 +4,22 @@ import { useRef, useState } from 'react'
 import { api, type HubItem } from '@/lib/api'
 import { cn, formatBytes } from '@/lib/utils'
 import { HubPicker } from './HubPicker'
+import { RemoteSourceForm } from './RemoteSourceForm'
 import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
 import { Field, Input } from './ui/input'
 import { ErrorText } from './ui/misc'
 
+type Tab = 'hub' | 'upload' | 'url' | 'sql' | 's3'
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'hub', label: 'Hugging Face & Kaggle' }, { id: 'upload', label: 'Upload file' }, { id: 'url', label: 'Link' },
+  { id: 'sql', label: 'Database' }, { id: 's3', label: 'S3' },
+]
+
 const ACCEPT = '.csv,.tsv,.json,.jsonl,.ndjson,.parquet,.xlsx,.xlsm,.txt,.zip'
 
 export function ImportDialog({ projectId, open, onOpenChange }: { projectId: string; open: boolean; onOpenChange: (o: boolean) => void }) {
-  const [tab, setTab] = useState<'hub' | 'upload'>('hub')
+  const [tab, setTab] = useState<Tab>('hub')
   const [item, setItem] = useState<HubItem | null>(null)
   const [split, setSplit] = useState('')
   const [file, setFile] = useState('')
@@ -49,16 +56,18 @@ export function ImportDialog({ projectId, open, onOpenChange }: { projectId: str
   const doUpload = useMutation({ mutationFn: () => api.uploadDataset(projectId, upload!), onSuccess: done })
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Add dataset" description="Pick one from Hugging Face or Kaggle, or upload a file from your computer." className="w-[min(600px,calc(100vw-32px))]">
+    <Dialog open={open} onOpenChange={onOpenChange} title="Add dataset" description="Upload a file, pick one from Hugging Face or Kaggle, or read from a link, a database or S3." className="w-[min(640px,calc(100vw-32px))]">
       <div className="mb-4 inline-flex rounded-md border border-line p-0.5" role="tablist">
-        {(['hub', 'upload'] as const).map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cn('h-7 rounded px-3 text-xs', tab === t ? 'bg-hover text-fg' : 'text-dim hover:text-fg')}>
-            {t === 'hub' ? 'Hugging Face & Kaggle' : 'Upload file'}
+        {TABS.map((t) => (
+          <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={cn('h-7 rounded px-3 text-xs', tab === t.id ? 'bg-hover text-fg' : 'text-dim hover:text-fg')}>
+            {t.label}
           </button>
         ))}
       </div>
 
-      {tab === 'hub' ? (
+      {tab === 'url' || tab === 'sql' || tab === 's3' ? (
+        <RemoteSourceForm key={tab} kind={tab} projectId={projectId} onDone={done} />
+      ) : tab === 'hub' ? (
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); startImport.mutate() }}>
           <Field label="Dataset">
             <HubPicker kind="datasets" value={item} onChange={(i) => { setItem(i); setSplit(''); setFile('') }} placeholder="Choose a dataset" />

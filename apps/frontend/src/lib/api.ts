@@ -46,7 +46,8 @@ export type Preview = { columns: string[]; rows: unknown[][]; offset: number; li
 export type Member = { user: User; role: Role; created_at: string }
 export type HubItem = { source: 'huggingface' | 'kaggle'; id: string; title: string; url: string; downloads: number | null; likes: number | null; task: string | null; size_bytes: number | null; gated: boolean; curated: boolean }
 export type HubSearch = { results: HubItem[]; huggingface: string; kaggle: string; kaggle_note?: string }
-export type ImportJob = { id: string; project_id: string; source: string; ref: string; options: Record<string, string>; status: 'queued' | 'running' | 'completed' | 'failed'; bytes_done: number; bytes_total: number | null; message: string; dataset_id: string | null }
+export type ImportJob = { id: string; project_id: string; source: string; ref: string; options: Record<string, string>; status: 'queued' | 'running' | 'completed' | 'failed'; bytes_done: number; bytes_total: number | null; message: string; dataset_id: string | null; refresh_hours: number | null; next_refresh_at: string | null; last_refresh_at: string | null; has_secret: boolean }
+export type ImportIn = { source: string; ref?: string; config?: string; split?: string; file?: string; connection?: string; query?: string; name?: string; max_rows?: number; access_key?: string; secret_key?: string; endpoint?: string; region?: string; refresh_hours?: number | null }
 export type Gpu = { index: number; name: string; utilization_pct: number | null; memory_used_mb: number | null; memory_total_mb: number | null; temperature_c: number | null; power_w: number | null; driver: string }
 export type Hardware = {
   cpu: { percent: number; per_core: number[]; cores: number; load_avg: number[] }
@@ -154,7 +155,9 @@ export const api = {
   hubDatasets: (q: string, source: string) => request<HubSearch>(`/hub/datasets?q=${encodeURIComponent(q)}&source=${source}`),
   hubModels: (q: string, source: string) => request<HubSearch>(`/hub/models?q=${encodeURIComponent(q)}&source=${source}`),
   hfSplits: (dataset: string) => request<{ config: string; split: string }[]>(`/hub/huggingface/splits?dataset=${encodeURIComponent(dataset)}`),
-  startImport: (projectId: string, d: { source: string; ref: string; config?: string; split?: string; file?: string }) => request<ImportJob>(`/projects/${projectId}/imports`, json('POST', d)),
+  startImport: (projectId: string, d: ImportIn) => request<ImportJob>(`/projects/${projectId}/imports`, json('POST', d)),
+  runImport: (id: string) => request<ImportJob>(`/imports/${id}/run`, json('POST', {})),
+  scheduleImport: (id: string, refresh_hours: number | null) => request<ImportJob>(`/imports/${id}`, json('PATCH', { refresh_hours })),
   imports: (projectId: string) => request<ImportJob[]>(`/projects/${projectId}/imports`),
 
   hardware: () => request<Hardware>('/system/hardware'),

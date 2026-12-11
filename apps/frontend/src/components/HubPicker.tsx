@@ -13,15 +13,22 @@ const SOURCES: { id: Source; label: string }[] = [
   { id: 'kaggle', label: 'Kaggle' },
 ]
 
-export function SourceTag({ source }: { source: HubItem['source'] }) {
+const SOURCE_TAGS: Record<string, { label: string; color: string }> = {
+  huggingface: { label: 'HF', color: 'var(--color-sun)' },
+  kaggle: { label: 'Kaggle', color: 'var(--color-sky)' },
+  url: { label: 'Link', color: 'var(--color-chart-3)' },
+  sql: { label: 'SQL', color: 'var(--color-chart-4)' },
+  s3: { label: 'S3', color: 'var(--color-chart-5)' },
+}
+
+export function SourceTag({ source }: { source: string }) {
+  const t = SOURCE_TAGS[source] ?? { label: source, color: 'var(--color-dim)' }
   return (
     <span
       className="inline-flex h-4 shrink-0 items-center rounded px-1 text-[10px] font-semibold"
-      style={source === 'huggingface'
-        ? { background: 'color-mix(in srgb, var(--color-sun) 16%, transparent)', color: 'var(--color-sun)' }
-        : { background: 'color-mix(in srgb, var(--color-sky) 16%, transparent)', color: 'var(--color-sky)' }}
+      style={{ background: `color-mix(in srgb, ${t.color} 16%, transparent)`, color: t.color }}
     >
-      {source === 'huggingface' ? 'HF' : 'Kaggle'}
+      {t.label}
     </span>
   )
 }
