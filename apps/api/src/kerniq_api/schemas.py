@@ -30,6 +30,7 @@ class RegisterIn(BaseModel):
 class LoginIn(BaseModel):
     email: EmailStr
     password: str
+    code: str | None = Field(default=None, max_length=32, description="Authenticator or recovery code, when two-factor sign-in is on")
 
 
 class UserOut(ORM):
@@ -37,6 +38,7 @@ class UserOut(ORM):
     email: str
     name: str
     is_admin: bool
+    totp_enabled: bool = False
     created_at: datetime
 
 

@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from sqlalchemy import delete, func, select
 
+from kerniq_api import audit, secretbox
 from kerniq_api.config import get_settings
 from kerniq_api.deps import DB, SESSION_COOKIE, CurrentUser
 from kerniq_api.models import Session, User, Workspace, WorkspaceMember, WorkspaceRole
@@ -14,6 +15,7 @@ from kerniq_api.security import (
     hash_token,
     new_session_token,
     verify_password,
+    verify_totp,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -64,6 +66,7 @@ async def register(body: RegisterIn, db: DB, request: Request, response: Respons
     db.add(ws)
     await db.flush()
     db.add(WorkspaceMember(workspace_id=ws.id, user_id=user.id, role=WorkspaceRole.owner))
+    await audit.record(db, request, "auth.register", user_id=user.id, actor=user.email, commit=False)
     await db.commit()
     await _start_session(db, user, request, response)
     return user
@@ -74,15 +77,39 @@ async def login(body: LoginIn, db: DB, request: Request, response: Response) -> 
     user = await db.scalar(select(User).where(User.email == body.email.lower()))
     ok = verify_password(body.password, user.password_hash if user else None)
     if not ok or user is None or not user.is_active:
+        await audit.record(db, request, "auth.login_failed", user_id=user.id if user else None, actor=body.email.lower(), status=401)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Incorrect email or password")
+    if user.totp_enabled:
+        if not body.code:
+            # The password was right; the app now asks for the code and sends both again.
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "two_factor_required")
+        if not _check_second_factor(user, body.code):
+            await audit.record(db, request, "auth.two_factor_failed", user_id=user.id, actor=user.email, status=401)
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "That code didn't match. Codes change every 30 seconds.")
+    await audit.record(db, request, "auth.login", user_id=user.id, actor=user.email, commit=False)
     await _start_session(db, user, request, response)
     return user
+
+
+def _check_second_factor(user: User, code: str) -> bool:
+    """A current authenticator code, or one unused recovery code (which is then spent)."""
+    secret = secretbox.open_(user.totp_secret) if user.totp_secret else None
+    if secret and verify_totp(secret, code) is not None:
+        return True
+    h = hash_token(code.strip().lower())
+    if h in (user.recovery_codes or []):
+        user.recovery_codes = [c for c in user.recovery_codes if c != h]
+        return True
+    return False
 
 
 @router.post("/logout", status_code=204)
 async def logout(request: Request, response: Response, db: DB) -> None:
     token = request.cookies.get(SESSION_COOKIE)
     if token:
+        sess = await db.scalar(select(Session).where(Session.token_hash == hash_token(token)))
+        if sess:
+            await audit.record(db, request, "auth.logout", user_id=sess.user_id, actor=sess.user.email, commit=False)
         await db.execute(delete(Session).where(Session.token_hash == hash_token(token)))
         await db.commit()
     response.delete_cookie(SESSION_COOKIE, path="/")
