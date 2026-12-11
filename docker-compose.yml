@@ -118,6 +118,7 @@ services:
 
   # PyTorch engine on the "torch" queue. The CLI starts the CPU service, or the
   # GPU one when it finds an NVIDIA GPU and the Container Toolkit (COMPOSE_PROFILES).
+  # The two use different images: only the GPU one carries the CUDA libraries.
   worker-torch: &worker-torch
     <<: *restart
     profiles: ["cpu"]
@@ -125,6 +126,7 @@ services:
     build:
       context: .
       dockerfile: infrastructure/docker/torch-worker.Dockerfile
+      args: { TORCH_VARIANT: cpu }  # CPU build of torch: a few hundred MB instead of several GB of CUDA
     user: "${KERNIQ_UID:-1000}:${KERNIQ_GID:-1000}"
     environment:
       KERNIQ_DATABASE_URL: postgresql+asyncpg://kerniq:${KERNIQ_DB_PASSWORD}@postgres:5432/kerniq
@@ -146,6 +148,11 @@ services:
   worker-torch-gpu:
     <<: *worker-torch
     profiles: ["gpu"]
+    image: kerniq/worker-torch-gpu:${KERNIQ_VERSION:-dev}
+    build:
+      context: .
+      dockerfile: infrastructure/docker/torch-worker.Dockerfile
+      args: { TORCH_VARIANT: gpu }
     deploy:
       resources:
         reservations:
@@ -201,6 +208,7 @@ services:
     build:
       context: .
       dockerfile: infrastructure/docker/finetune-worker.Dockerfile
+      args: { TORCH_VARIANT: cpu }
     user: "${KERNIQ_UID:-1000}:${KERNIQ_GID:-1000}"
     environment:
       KERNIQ_DATABASE_URL: postgresql+asyncpg://kerniq:${KERNIQ_DB_PASSWORD}@postgres:5432/kerniq
@@ -224,10 +232,11 @@ services:
   worker-finetune-gpu:
     <<: *worker-finetune
     profiles: ["gpu"]
+    image: kerniq/worker-finetune-gpu:${KERNIQ_VERSION:-dev}
     build:
       context: .
       dockerfile: infrastructure/docker/finetune-worker.Dockerfile
-      args: { INSTALL_UNSLOTH: "1" }
+      args: { TORCH_VARIANT: gpu, INSTALL_UNSLOTH: "1" }
     deploy:
       resources:
         reservations:
