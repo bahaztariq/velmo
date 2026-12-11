@@ -15,7 +15,7 @@ rebuilt in Docker here (their engine tests pass outside Docker, and fine-tuning
 ran end to end on a host worker). Those items are marked 🟡 even where the code
 is complete.
 
-Totals: 118 in the app, 12 partial, 37 missing.
+Totals: 143 in the app, 12 partial, 12 missing.
 
 ## 1. Getting data in (ETL: extract and load)
 
@@ -32,10 +32,10 @@ Totals: 118 in the app, 12 partial, 37 missing.
 | Dataset versions (each change makes a new version) | ✅ |
 | Column types detected, with a profile per version | ✅ |
 | Upload size limit and checks on file type | ✅ |
-| Read from SQL databases (Postgres, MySQL, ...) | ❌ |
-| Read from S3, GCS or Azure storage | ❌ |
-| Scheduled re-imports | ❌ |
-| Data from a URL (any CSV link) | ❌ |
+| Read from SQL databases (Postgres, MySQL, ...) | ✅ any SQLAlchemy URL; password stored encrypted |
+| Read from S3, GCS or Azure storage | 🟡 S3 and S3-compatible stores; GCS and Azure only through a signed or SAS link |
+| Scheduled re-imports | ✅ hourly, daily or weekly, plus refresh now |
+| Data from a URL (any CSV link) | ✅ |
 | Audio and video data | ❌ |
 
 ## 2. Exploring data (EDA)
@@ -55,11 +55,11 @@ Totals: 118 in the app, 12 partial, 37 missing.
 | Correlation heatmap (Pearson, Spearman) and clustered heatmap | ✅ |
 | Value counts | ✅ |
 | Your own seaborn and matplotlib charts in Code Studio, saved as files | ✅ |
-| Very large tables | 🟡 plots use a bounded sample, and the page says so |
-| Automatic data-quality warnings (drift, constant columns, leakage hints) | 🟡 AutoML drops ID-like columns and explains why; no drift or leakage checks |
-| Time-series EDA (seasonality, autocorrelation plots) | ❌ |
-| Text EDA (word counts, top tokens) | ❌ |
-| Image EDA (class counts, sample grid, image sizes) | 🟡 class counts and file types; no sample grid or size stats |
+| Very large tables | ✅ plots use a bounded sample, and the page says so |
+| Automatic data-quality warnings (drift, constant columns, leakage hints) | ✅ constant, duplicate, ID-like and leakage checks, plus drift between versions |
+| Time-series EDA (seasonality, autocorrelation plots) | ✅ resampled trend, seasonality and autocorrelation |
+| Text EDA (word counts, top tokens) | ✅ lengths, word counts, top tokens |
+| Image EDA (class counts, sample grid, image sizes) | ✅ class counts, sample grid, image sizes |
 
 ## 3. Preparing data (ETL: transform, no code)
 
@@ -87,11 +87,11 @@ Totals: 118 in the app, 12 partial, 37 missing.
 | Preview before and after each step | ✅ |
 | Save, reuse and export pipelines as a Python script | ✅ |
 | Automatic preprocessing suggestions with reasons (AutoML) | ✅ |
-| Join or merge two datasets | ❌ |
-| Group-by and aggregate | ❌ |
-| Pivot and unpivot | ❌ |
-| Text cleaning (lowercase, strip, regex replace) | ❌ |
-| Lag and rolling-window features for time series | ❌ |
+| Join or merge two datasets | ✅ |
+| Group-by and aggregate | ✅ |
+| Pivot and unpivot | ✅ |
+| Text cleaning (lowercase, strip, regex replace) | ✅ |
+| Lag and rolling-window features for time series | ✅ |
 
 ## 4. Classic machine learning
 
@@ -112,12 +112,12 @@ Totals: 118 in the app, 12 partial, 37 missing.
 | Compare runs, reproduce a run, cancel a run | ✅ |
 | Export: pickle (joblib) and ONNX | ✅ |
 | Predict from the run page (JSON rows) | ✅ |
-| Batch prediction on an uploaded file | ❌ |
-| SHAP explanations and partial dependence | ❌ |
-| Probability calibration and decision threshold tuning | ❌ |
-| Voting and stacking ensembles | ❌ |
-| Time-series forecasting models (ARIMA, Prophet style) | ❌ |
-| Multi-label and multi-output targets | ❌ |
+| Batch prediction on an uploaded file | ✅ an uploaded file or an existing dataset; the result is a new dataset |
+| SHAP explanations and partial dependence | ✅ global and per-row SHAP, beeswarm, partial dependence |
+| Probability calibration and decision threshold tuning | ✅ sigmoid or isotonic; threshold tuned on validation data |
+| Voting and stacking ensembles | ✅ |
+| Time-series forecasting models (ARIMA, Prophet style) | ✅ seasonal naive, ETS, ARIMA and lag boosting, scored against a seasonal naive baseline, with intervals; no Prophet |
+| Multi-label and multi-output targets | 🟡 multi-output regression works; multi-label classification is not built |
 
 ## 5. Deep learning
 
@@ -183,7 +183,7 @@ Totals: 118 in the app, 12 partial, 37 missing.
 | Live output, log metrics with `kerniq.log_metric`, save files with `kerniq.output_path` | ✅ |
 | Templates: explore, train with scikit-learn, seaborn chart, PyTorch loop, blank | ✅ |
 | Jupyter notebooks (cells, inline charts) | ❌ |
-| Install extra pip packages per script | ❌ |
+| Install extra pip packages per script | 🟡 built and tested (wheels only, cached per package set); not run on the Docker stack here |
 
 ## 8. Deployment and serving
 
@@ -194,9 +194,9 @@ Totals: 118 in the app, 12 partial, 37 missing.
 | Stop, start and delete; request count and last-used time | ✅ |
 | Ready-made curl, Python and JavaScript snippets | ✅ |
 | Download a Docker bundle (serve.py, Dockerfile, model, example) | ✅ |
-| Serve deep learning and fine-tuned models from the app | 🟡 the bundle covers them; the built-in endpoint serves classic models |
-| Rate limits per key | ❌ |
-| Model monitoring (drift, latency charts) | ❌ |
+| Serve deep learning and fine-tuned models from the app | 🟡 the built-in endpoint routes them to their workers; not run here because those images were not rebuilt |
+| Rate limits per key | ✅ requests per minute per deployment, 429 with Retry-After |
+| Model monitoring (drift, latency charts) | ✅ traffic, errors, p50/p95 latency, input drift (PSI) against the training data |
 | A/B and canary releases | ❌ |
 
 ## 9. Running jobs and hardware
@@ -218,9 +218,9 @@ Totals: 118 in the app, 12 partial, 37 missing.
 | CPU and GPU Docker Compose profiles | ✅ |
 | Sign up (first user), sign in, sign out; HttpOnly session cookie | ✅ |
 | Add users from Settings (sign-up closed after the first user) | ✅ |
-| Password reset and email | ❌ |
+| Password reset and email | ✅ email link when SMTP is set; admin link or `kerniq reset-password` otherwise |
 | Single sign-on (Google, GitHub, OIDC) | ❌ |
-| Two-factor sign-in | ❌ |
+| Two-factor sign-in | ✅ TOTP with recovery codes; admins can reset it |
 | Workspaces, switcher, invite members | ✅ |
 | Roles: owner, admin, member, viewer (viewer can look but not change) | ✅ |
 | Projects with task types (classic ML, computer vision, LLM fine-tuning, ...) | ✅ |
@@ -230,6 +230,6 @@ Totals: 118 in the app, 12 partial, 37 missing.
 | Quick search (Ctrl K) over projects, datasets and runs | ✅ |
 | Top navigation header; overview of charts from real data | ✅ |
 | Light mode (default) and dark mode | ✅ |
-| Personal API tokens for scripting the REST API | ❌ |
-| Audit log | ❌ |
-| Backups and restore from the CLI | ❌ |
+| Personal API tokens for scripting the REST API | ✅ |
+| Audit log | ✅ sign-ins and every change; admins only |
+| Backups and restore from the CLI | ✅ `kerniq backup` and `kerniq restore` (database, files, secret key) |
