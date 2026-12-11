@@ -385,6 +385,8 @@ def classic_script(cfg: dict, dataset_file: str = "data.csv", model: bool = True
 
     With model=False it stops after preprocessing and writes the prepared splits to CSV files."""
     task = cfg["task"]
+    if task == "forecasting" and model:
+        return forecast_script(cfg, dataset_file)
     algorithm = cfg.get("algorithm") if model else "kmeans"
     spec = ALGORITHMS[algorithm] if model else {"label": "Preprocessing pipeline", "cls": "sklearn.cluster:KMeans", "params": []}
     module, cls = spec["cls"].split(":")
@@ -577,6 +579,174 @@ def classic_script(cfg: dict, dataset_file: str = "data.csv", model: bool = True
                    "    if X is None:\n        continue\n    pred = model.predict(X)\n"
                    "    print(f\"{name}: rmse {np.sqrt(M.mean_squared_error(y, pred)):.4f}  mae {M.mean_absolute_error(y, pred):.4f}  r2 {M.r2_score(y, pred):.4f}\")\n")
     return "".join(out)
+
+
+_FC_MODELS = {
+    "seasonal_naive": '''
+def fit_forecast(y, h):
+    m = SEASON if len(y) > SEASON else 1
+    last = y.to_numpy()[-m:]
+    resid = y.to_numpy()[m:] - y.to_numpy()[:-m]
+    sd = np.std(resid, ddof=1) if len(resid) > 1 else 0.0
+    k = np.arange(h)
+    mean = last[k % m]
+    half = stats.norm.ppf(0.5 + LEVEL / 2) * sd * np.sqrt(k // m + 1)
+    return mean, mean - half, mean + half
+''',
+    "ets": '''
+from statsmodels.tsa.exponential_smoothing.ets import ETSModel
+
+
+def fit_forecast(y, h):
+    trend = None if PARAMS.get("trend", "add") == "none" else PARAMS.get("trend", "add")
+    seasonal = None if PARAMS.get("seasonal", "add") == "none" else PARAMS.get("seasonal", "add")
+    if SEASON <= 1 or len(y) < 2 * SEASON + 2:
+        seasonal = None
+    res = ETSModel(y.reset_index(drop=True), error="add", trend=trend, damped_trend=bool(PARAMS.get("damped", True)) and trend is not None,
+                   seasonal=seasonal, seasonal_periods=SEASON if seasonal else None).fit(disp=False)
+    n = res.nobs
+    pr = res.get_prediction(start=n, end=n + h - 1).summary_frame(alpha=1 - LEVEL)
+    return pr["mean"].to_numpy(), pr["pi_lower"].to_numpy(), pr["pi_upper"].to_numpy()
+''',
+    "arima": '''
+from statsmodels.tsa.arima.model import ARIMA
+
+
+def fit_forecast(y, h):
+    g = lambda k, d: int(PARAMS.get(k, d))  # noqa: E731
+    seasonal = (g("P", 0), g("D", 0), g("Q", 0), SEASON) if SEASON > 1 and (g("P", 0) or g("D", 0) or g("Q", 0)) else (0, 0, 0, 0)
+    res = ARIMA(y.reset_index(drop=True), order=(g("p", 1), g("d", 1), g("q", 1)), seasonal_order=seasonal).fit()
+    f = res.get_forecast(h)
+    ci = np.asarray(f.conf_int(alpha=1 - LEVEL))
+    return np.asarray(f.predicted_mean), ci[:, 0], ci[:, 1]
+''',
+    "lag_gbm": '''
+from sklearn.ensemble import HistGradientBoostingRegressor
+
+LAGS = int(PARAMS.get("lags", 12))
+
+
+def features(hist, when):
+    row = [hist[-k] for k in range(1, LAGS + 1)]
+    row.append(hist[-SEASON] if SEASON > 1 and len(hist) >= SEASON else hist[-1])
+    row.append(float(np.mean(hist[-min(len(hist), max(SEASON, 3)):])))
+    return [*row, when.month, when.day_of_week, when.hour, when.day_of_year]
+
+
+def fit_model(y):
+    v, start = y.to_numpy(), max(LAGS, SEASON)
+    X = [features(v[:t], y.index[t]) for t in range(start, len(v))]
+    return HistGradientBoostingRegressor(max_iter=int(PARAMS.get("max_iter", 300)), learning_rate=float(PARAMS.get("learning_rate", 0.05)),
+                                         random_state=SEED).fit(X, v[start:])
+
+
+def recursive(model, y, h):
+    hist = list(y.to_numpy())
+    out = []
+    for d in pd.date_range(y.index[-1], periods=h + 1, freq=FREQ)[1:]:
+        p = float(model.predict([features(np.asarray(hist), d)])[0])
+        out.append(p)
+        hist.append(p)
+    return np.asarray(out)
+
+
+def fit_forecast(y, h):
+    mean = recursive(fit_model(y), y, h)
+    # Interval: the model's own multi-step errors on the last fifth of this series, fitted on the part before it.
+    cal = max(4, len(y) // 5)
+    try:
+        err = np.abs(recursive(fit_model(y.iloc[:-cal]), y.iloc[:-cal], cal) - y.to_numpy()[-cal:])
+    except ValueError:
+        return mean, mean * np.nan, mean * np.nan
+    half = np.array([np.quantile(err[:min(k + 1, len(err))], LEVEL) for k in range(h)])
+    return mean, mean - half, mean + half
+''',
+}
+
+
+def forecast_script(cfg: dict, dataset_file: str = "data.csv") -> str:
+    """A standalone script that repeats a forecasting run: same series, holdout, model and intervals."""
+    algorithm = cfg["algorithm"]
+    fc = cfg.get("forecast") or {}
+    freq = fc.get("frequency") or None
+    season = fc.get("season_length")
+    agg = fc.get("aggregate", "sum")
+    reader = "pd.read_parquet" if dataset_file.endswith(".parquet") else "pd.read_csv"
+    head = f'''"""KERNIQ forecasting run: {ALGORITHMS[algorithm]['label']}.
+
+Generated from the run's settings. Needs pandas, numpy, scipy, scikit-learn and statsmodels.
+"""
+import numpy as np
+import pandas as pd
+from scipy import stats
+
+DATA = {dataset_file!r}
+DATE, TARGET = {fc.get("date_column")!r}, {cfg.get("target")!r}
+HORIZON, LEVEL, SEED = {int(fc.get("horizon", 12))}, {float(fc.get("interval", 0.9))}, {int(cfg.get("seed", 42))}
+PARAMS = {_py(cfg.get("params") or {})}
+SEASON_DEFAULT = {{"h": 24, "D": 7, "W": 52, "MS": 12, "QS": 4, "YS": 1}}
+
+df = {reader}(DATA)
+'''
+    prep = f'''
+dates = pd.to_datetime(df[DATE], errors="coerce", utc=True).dt.tz_localize(None)
+values = pd.to_numeric(df[TARGET], errors="coerce")
+ok = dates.notna() & values.notna()
+raw = pd.Series(values[ok].to_numpy(dtype=float), index=pd.DatetimeIndex(dates[ok]))
+
+
+def infer_freq(idx):
+    """The calendar step between rows, rounded to the nearest common one (as KERNIQ does)."""
+    guess = pd.infer_freq(idx) if len(idx) >= 3 else None
+    guess = getattr(guess, "freqstr", guess)
+    if guess:
+        g = guess.upper()
+        for alias in ("MS", "QS", "YS"):
+            if g.startswith(alias[0]) and not g.startswith("MIN"):
+                return alias
+        if g.startswith("W"):
+            return "W"
+        if g in ("D", "B"):
+            return "D"
+        if g == "H" or g.endswith("H"):
+            return "h"
+    days = pd.Series(idx).diff().median() / pd.Timedelta(days=1)
+    for alias, d in (("h", 1 / 24), ("D", 1), ("W", 7), ("MS", 30.4), ("QS", 91.3), ("YS", 365.25)):
+        if days <= d * 1.5:
+            return alias
+    return "YS"
+
+
+FREQ = {freq!r} or infer_freq(raw.index.sort_values().unique())
+y = raw.resample(FREQ).agg({agg!r})
+{"counts = pd.Series(1, index=raw.index).resample(FREQ).sum()" + chr(10) + "y[counts == 0] = np.nan  # empty periods are interpolated, not zero" if agg == "sum" else ""}
+y = y.interpolate(method="time").bfill().ffill().astype(float)
+SEASON = {int(season) if season else "SEASON_DEFAULT[FREQ]"}
+'''
+    tail = '''
+
+def scores(actual, pred, train, m):
+    err = actual - pred
+    out = {"mae": np.mean(np.abs(err)), "rmse": np.sqrt(np.mean(err ** 2))}
+    m = m if len(train) > m else 1
+    scale = np.mean(np.abs(train[m:] - train[:-m]))
+    if scale > 0:
+        out["mase"] = out["mae"] / scale
+    return {k: float(v) for k, v in out.items()}
+
+
+train, test = y.iloc[:-HORIZON], y.iloc[-HORIZON:]
+mean, lo, hi = fit_forecast(train, HORIZON)
+print("Holdout of the last", HORIZON, "periods:", scores(test.to_numpy(), mean, train.to_numpy(), SEASON))
+print("Interval coverage:", float(np.mean((test.to_numpy() >= lo) & (test.to_numpy() <= hi))))
+
+mean, lo, hi = fit_forecast(y, HORIZON)
+future = pd.date_range(y.index[-1], periods=HORIZON + 1, freq=FREQ)[1:]
+out = pd.DataFrame({"date": future, "forecast": mean, "lower": lo, "upper": hi})
+out.to_csv("forecast.csv", index=False)
+print(out)
+'''
+    return head + prep + _FC_MODELS[algorithm] + tail
 
 
 def config_json(cfg: dict) -> str:
