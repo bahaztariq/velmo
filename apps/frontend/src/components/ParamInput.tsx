@@ -71,7 +71,7 @@ export function ParamInput({ spec, value, onChange, columns = [] }: { spec: Para
       <label htmlFor={id} className="text-xs text-dim">
         {label(spec.name)}
         {spec.type === 'columns' && <span className="ml-1 text-faint">(none selected means all that apply)</span>}
-        {spec.type === 'multi' && <span className="ml-1 text-faint">(pick at least two)</span>}
+        {spec.type === 'multi' && spec.name === 'estimators' && <span className="ml-1 text-faint">(pick at least two)</span>}
       </label>
       {control}
     </div>

@@ -92,7 +92,7 @@ function Predict({ exp, classic }: { exp: Experiment; classic: boolean }) {
             <ul className="space-y-1.5 text-[12px]">
               {run.data.predictions.map((p, i) => (
                 <li key={i} className="rounded-md border border-line px-3 py-2">
-                  <span className="text-faint">Row {i + 1}: </span><span className="font-medium">{Array.isArray(p) ? p.map((v) => Number(v).toFixed(3)).join(', ') : String(p)}</span>
+                  <span className="text-faint">Row {i + 1}: </span><span className="font-medium">{Array.isArray(p) ? p.map((v) => Number(v).toFixed(3)).join(', ') : p && typeof p === 'object' ? Object.entries(p).map(([k, v]) => `${k} ${fmt(v)}`).join(' · ') : String(p)}</span>
                   {run.data.probabilities?.[i] && <span className="ml-2 text-dim">{Object.entries(run.data.probabilities[i]).map(([k, v]) => `${k} ${(v * 100).toFixed(1)}%`).join(' · ')}</span>}
                   {run.data.explanations?.[i] && <RowContrib e={run.data.explanations[i]} />}
                 </li>

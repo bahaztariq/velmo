@@ -72,6 +72,7 @@ function ClassicModel({ project }: { project: Project }) {
   const [calibration, setCalibration] = useState('none')
   const [thrMetric, setThrMetric] = useState('none')
   const [explain, setExplain] = useState(true)
+  const [moreTargets, setMoreTargets] = useState<string[]>([])
 
   useEffect(() => { if (!dsId && datasets.data?.length) setDsId(datasets.data[0].id) }, [datasets.data, dsId])
   const ds = datasets.data?.find((d) => d.id === dsId)
@@ -87,14 +88,15 @@ function ClassicModel({ project }: { project: Project }) {
   const [showCode, setShowCode] = useState(false)
   const config = () => ({
     target: supervised ? target : undefined,
+    targets: task === 'regression' && moreTargets.length ? [target, ...moreTargets.filter((t) => t !== target)] : undefined,
     features: features.length ? features : undefined,
     preprocessing: stripIds(steps),
     params,
     seed,
     split: { test_size: testSize / 100, val_size: valSize / 100, stratify, method: splitMethod,
       order_by: splitMethod === 'time' ? orderBy || columns[0] : undefined, group_by: splitMethod === 'group' ? groupBy || columns[0] : undefined },
-    cv: { folds, strategy: cvStrategy, repeats, metric: metric || undefined },
-    search: method === 'none' ? { method } : { method, n_trials: trials, space, metric: metric || undefined },
+    cv: { folds: multi ? 0 : folds, strategy: cvStrategy, repeats, metric: metric || undefined },
+    search: method === 'none' || multi ? { method: 'none' } : { method, n_trials: trials, space, metric: metric || undefined },
     ...(task === 'classification' ? { calibration: { method: calibration }, threshold: { metric: thrMetric } } : {}),
     explain: supervised ? { enabled: explain } : undefined,
   })
@@ -111,6 +113,7 @@ function ClassicModel({ project }: { project: Project }) {
       if (se.space) setSpace(se.space)
     }
     if (c.target !== undefined) setTarget(c.target ?? '')
+    if (Array.isArray(c.targets)) { setTarget(c.targets[0] ?? ''); setMoreTargets(c.targets.slice(1)) } else setMoreTargets([])
     if (Array.isArray(c.features)) setFeatures(c.features)
     if (Array.isArray(c.preprocessing)) setSteps(withIds(c.preprocessing))
     if (c.seed !== undefined) setSeed(+c.seed)
@@ -140,7 +143,8 @@ function ClassicModel({ project }: { project: Project }) {
 
   if (datasets.isSuccess && !datasets.data?.length) return <Panel><Empty title="No tabular datasets yet">Add one in the Data tab to train a model.</Empty></Panel>
   if (!catalog.data || !spec) return null
-  const featureChoices = columns.filter((c) => c !== target)
+  const multi = task === 'regression' && moreTargets.length > 0
+  const featureChoices = columns.filter((c) => c !== target && !(multi && moreTargets.includes(c)))
 
   return (
     <form className="grid gap-5 xl:grid-cols-[1fr_320px]" onSubmit={(e) => { e.preventDefault(); launch.mutate() }}>
@@ -153,6 +157,12 @@ function ClassicModel({ project }: { project: Project }) {
             </Field>
             {supervised && <Field label="Target column" hint="What the model learns to predict"><Select value={target} onChange={(e) => setTarget(e.target.value)}>{columns.map((c) => <option key={c}>{c}</option>)}</Select></Field>}
             <Field label="Algorithm"><Select value={algorithm} onChange={(e) => setAlgorithm(e.target.value)}>{algos.map(([k, a]) => <option key={k} value={k}>{a.label}</option>)}</Select></Field>
+            {task === 'regression' && (
+              <div className="md:col-span-2">
+                <ParamInput spec={{ name: 'more_targets', type: 'multi', default: [], choices: columns.filter((c) => c !== target) }} value={moreTargets} onChange={setMoreTargets} />
+                <p className="mt-1 text-[11px] text-faint">Optional. Predicts these columns together with the target. Search, cross-validation and ensembles take one target, so they are off for several.</p>
+              </div>
+            )}
             <div className="md:col-span-2">
               <ParamInput spec={{ name: 'feature_columns', type: 'columns', default: [] }} value={features} onChange={setFeatures} columns={featureChoices} />
             </div>
@@ -181,7 +191,7 @@ function ClassicModel({ project }: { project: Project }) {
           </div>
         </Panel>
 
-        {supervised && (
+        {supervised && !multi && (
           <Panel title="Probabilities and explanations">
             <div className="grid gap-4 p-4 md:grid-cols-3">
               {task === 'classification' && (
@@ -213,7 +223,7 @@ function ClassicModel({ project }: { project: Project }) {
           </Panel>
         )}
 
-        {supervised && (
+        {supervised && !multi && (
           <Panel title="Hyperparameter search" action={<Search className="size-3.5 text-faint" />}>
             <div className="space-y-4 p-4">
               <div className="flex flex-wrap gap-2">

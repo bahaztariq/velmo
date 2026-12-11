@@ -40,6 +40,19 @@ export function EvaluationView({ exp, series }: { exp: Experiment; series?: Reco
     <div className="space-y-4">
       <MetricGrid metrics={exp.metrics} />
       <ForecastCharts exp={exp} />
+      {r.per_target && Object.keys(r.per_target).length > 0 && (
+        <section className="rounded-lg border border-line bg-panel">
+          <h3 className="border-b border-line px-4 py-2 text-[12px] font-medium text-dim">Each target, test split ({r.multi_output?.strategy})</h3>
+          <table className="w-full text-[12px]">
+            <thead className="text-left text-faint"><tr>{['Target', 'R²', 'MAE', 'RMSE'].map((h) => <th key={h} className="px-4 py-2 font-medium">{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-line">
+              {Object.entries(r.per_target).map(([t, v]: [string, any]) => (
+                <tr key={t}><td className="px-4 py-2">{t}</td><td className="tabular px-4 py-2">{fmt(v.r2)}</td><td className="tabular px-4 py-2">{fmt(v.mae)}</td><td className="tabular px-4 py-2">{fmt(v.rmse)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
       {r.automl && <AutoMLBoard a={r.automl} />}
       <div className="grid gap-4 lg:grid-cols-2">
         {Object.keys(curves).length > 0 && (
@@ -98,6 +111,11 @@ export function EvaluationView({ exp, series }: { exp: Experiment; series?: Reco
             <Points x={r.pred_vs_actual.actual} y={r.pred_vs_actual.predicted} xName="actual" yName="predicted" diagonal />
           </ChartFrame>
         )}
+        {r.pred_vs_actual_multi && Object.entries(r.pred_vs_actual_multi).map(([t, v]: [string, any]) => (
+          <ChartFrame key={t} title={`${t}: predicted against actual`} height={260} note="Dashed line is a perfect prediction">
+            <Points x={v.actual} y={v.predicted} xName="actual" yName="predicted" diagonal />
+          </ChartFrame>
+        ))}
         {r.residuals && (
           <ChartFrame title="Residuals, test split" note="actual minus predicted">
             <Histogram {...hist(r.residuals)} />
