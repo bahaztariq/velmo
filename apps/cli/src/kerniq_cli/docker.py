@@ -2,12 +2,29 @@
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
 PROJECT = "kerniq"
+BUILD_MARKER = "kerniq-build-workers"  # $0 of the background build, to recognise it in /proc
+
+
+def image_exists(tag: str) -> bool:
+    r = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", tag], capture_output=True, text=True, check=False)
+    return r.returncode == 0
+
+
+def background_build_running(pid_file: Path) -> bool:
+    """True while the process started by Compose.build_in_background is still alive."""
+    try:
+        pid = int(pid_file.read_text().strip())
+        cmdline = Path(f"/proc/{pid}/cmdline").read_bytes()
+    except (OSError, ValueError):
+        return False
+    return BUILD_MARKER.encode() in cmdline
 
 
 class DockerError(RuntimeError):
@@ -92,6 +109,32 @@ class Compose:
         r = self._run("up", "-d", "--wait", "--wait-timeout", str(timeout), *services)
         if r.returncode != 0:
             raise DockerError(r.stderr.strip() or r.stdout.strip())
+
+    def images(self) -> dict[str, str]:
+        """Image tag of every service in the active profiles."""
+        r = self._run("config", "--format", "json")
+        if r.returncode != 0:
+            raise DockerError(r.stderr.strip())
+        return {name: svc.get("image", "") for name, svc in json.loads(r.stdout).get("services", {}).items()}
+
+    def background_script(self, build: list[str], start: list[str]) -> str:
+        """Shell script that builds `build` one at a time, then starts `start`.
+
+        One at a time keeps memory use down: the deep learning images are large.
+        """
+        cmd = shlex.join(self._cmd())
+        return ("set -e\n" + "".join(f"{cmd} build {shlex.quote(s)}\n" for s in build)
+                + f"{cmd} up -d {shlex.join(start)}\n")
+
+    def build_in_background(self, build: list[str], start: list[str], log: Path, pid_file: Path) -> int:
+        """Run background_script in a process that outlives the CLI, writing its output to `log`."""
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("w") as out:
+            p = subprocess.Popen(["sh", "-c", self.background_script(build, start), BUILD_MARKER],
+                                 stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                 env={**os.environ, **self.env}, cwd=self.compose_file.parent, start_new_session=True)
+        pid_file.write_text(str(p.pid))
+        return p.pid
 
     def stop_only(self, *services: str) -> None:
         r = self._run("stop", "--timeout", "30", *services)
