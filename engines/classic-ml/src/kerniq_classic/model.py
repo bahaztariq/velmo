@@ -48,3 +48,14 @@ class KerniqModel:
         proba = self.estimator.predict_proba(self._prepare(df))
         classes = self.target_encoder.classes or [str(c) for c in getattr(self.estimator, "classes_", range(proba.shape[1]))]
         return [dict(zip(classes, map(float, row), strict=False)) for row in proba]
+
+
+class MultiTargetModel(KerniqModel):
+    """Several numeric targets predicted together; each prediction is a {target: value} mapping."""
+
+    def predict(self, df: pd.DataFrame) -> list:
+        pred = self.estimator.predict(self._prepare(df))
+        return [{t: float(v) for t, v in zip(self.target, row, strict=True)} for row in pred]
+
+    def predict_proba(self, df: pd.DataFrame):
+        return None

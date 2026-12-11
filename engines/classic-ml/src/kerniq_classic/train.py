@@ -340,6 +340,8 @@ def train(run: Run) -> None:
     df = apply_row_steps(df, steps, load_tables(steps))
     if task == "forecasting":
         return _train_forecast(run, cfg, df, algorithm, seed)
+    if task == "regression" and len(cfg.get("targets") or []) >= 2:
+        return _train_multi(run, cfg, df, steps, algorithm, seed)
     supervised = task in SUPERVISED
     target = cfg.get("target")
     if supervised:
@@ -583,6 +585,77 @@ def _train_forecast(run: Run, cfg: dict, df: pd.DataFrame, algorithm: str, seed:
     run.artifact(path_joblib, ArtifactKind.model, "joblib",
                  {"features": [], "target": bundle.target, "task": "forecasting", "date_column": bundle.date_col,
                   "frequency": bundle.freq, "horizon": bundle.horizon})
+    run.complete(metrics, results)
+
+
+
+
+def _train_multi(run: Run, cfg: dict, df: pd.DataFrame, steps: list, algorithm: str, seed: int) -> None:
+    """Regression on several numeric targets at once, scored per target and on average."""
+    from sklearn.multioutput import MultiOutputRegressor
+
+    from kerniq_api.codegen import NATIVE_MULTI  # estimators that fit a 2D target natively; the rest get one model per target
+    from kerniq_classic.model import MultiTargetModel
+
+    targets = list(cfg["targets"])
+    missing = [t for t in targets if t not in df.columns]
+    if missing:
+        raise ValueError(f"Target columns not in the data: {', '.join(missing)}")
+    df = df.dropna(subset=targets).reset_index(drop=True)
+    features = [c for c in (cfg.get("features") or df.columns.tolist()) if c not in targets and c in df.columns]
+    if not features:
+        raise ValueError("No feature columns selected")
+    if len(df) < 10:
+        raise ValueError(f"Only {len(df)} rows have every target; need at least 10")
+    Y = df[targets].apply(pd.to_numeric, errors="raise").astype(float)
+    split = cfg.get("split") or {}
+    test_size, val_size = float(split.get("test_size", 0.2)), float(split.get("val_size", 0.1))
+    X_tmp, X_test, y_tmp, y_test = train_test_split(df[features], Y, test_size=test_size, random_state=seed) if test_size > 0 else (df[features], None, Y, None)
+    X_val = y_val = None
+    if val_size > 0:
+        X_tmp, X_val, y_tmp, y_val = train_test_split(X_tmp, y_tmp, test_size=val_size / (1 - test_size), random_state=seed)
+    X_train, y_train = X_tmp, y_tmp
+    sizes = {"train": len(X_train), "validation": 0 if X_val is None else len(X_val), "test": 0 if X_test is None else len(X_test)}
+
+    run.progress(0.1, "Fitting preprocessing on the training split")
+    pre = FeaturePipeline(steps, "regression").fit(X_train.reset_index(drop=True), None)
+    Xtr = pre.transform(X_train.reset_index(drop=True))
+    Xtr, ytr = apply_train_row_steps(Xtr, y_train.reset_index(drop=True), steps, "regression", seed)
+    params = dict(cfg.get("params") or {})
+    run.running(f"Training {ALGORITHMS[algorithm]['label']} on {len(targets)} targets")
+    base = build_estimator(algorithm, params, seed)
+    native = algorithm in NATIVE_MULTI
+    est = base if native else MultiOutputRegressor(base)
+    run.progress(0.6, "Fitting the model" if native else f"Fitting one model per target ({len(targets)})")
+    est.fit(Xtr, ytr.to_numpy())
+
+    metrics: dict = {}
+    results: dict = {"split_sizes": sizes, "features_in": features, "features_out": list(Xtr.columns), "params": params,
+                     "targets": targets, "multi_output": {"strategy": "native" if native else "one model per target"}}
+    per: dict = {}
+    for name, X, y in (("train", Xtr, ytr), ("val", X_val, y_val), ("test", X_test, y_test)):
+        if X is None:
+            continue
+        Xp = X if name == "train" else pre.transform(X.reset_index(drop=True))
+        yv = y.to_numpy()
+        pred = np.asarray(est.predict(Xp)).reshape(len(yv), len(targets))
+        metrics[f"{name}_r2"] = float(M.r2_score(yv, pred))
+        metrics[f"{name}_mae"] = float(M.mean_absolute_error(yv, pred))
+        metrics[f"{name}_rmse"] = float(np.sqrt(M.mean_squared_error(yv, pred)))
+        if name in ("test", "val") and (name == "test" or X_test is None):
+            for j, t in enumerate(targets):
+                per[t] = {"r2": float(M.r2_score(yv[:, j], pred[:, j])), "mae": float(M.mean_absolute_error(yv[:, j], pred[:, j])),
+                          "rmse": float(np.sqrt(M.mean_squared_error(yv[:, j], pred[:, j])))}
+            idx = _sample_idx(len(yv), seed)
+            results["pred_vs_actual_multi"] = {t: {"actual": yv[idx, j].tolist(), "predicted": pred[idx, j].tolist()} for j, t in enumerate(targets)}
+    results["per_target"] = per
+
+    run.progress(0.95, "Saving model")
+    bundle = MultiTargetModel("regression", features, steps, pre, est, TargetEncoder(), targets)
+    out = experiment_dir(run.exp)
+    path_joblib = out / "model.joblib"
+    joblib.dump(bundle, path_joblib, compress=3)
+    run.artifact(path_joblib, ArtifactKind.model, "joblib", {"features": features, "target": targets, "task": "regression", "classes": None})
     run.complete(metrics, results)
 
 

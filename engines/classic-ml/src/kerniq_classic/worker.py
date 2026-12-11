@@ -79,7 +79,7 @@ def predict_file(model_path: str, in_path: str, fmt: str, out_path: str, chunk: 
 
     bundle = joblib.load(model_path)
     df = load_frame(Path(in_path), fmt)
-    taken = {"prediction", *[c for c in df.columns if str(c).startswith("probability_")]} & set(map(str, df.columns))
+    taken = {"prediction", *[c for c in df.columns if str(c).startswith(("probability_", "prediction_"))]} & set(map(str, df.columns))
     if taken:
         raise ValueError(f"The input already has column(s) {', '.join(sorted(taken))}; rename them first")
     writer, rows = None, 0
@@ -88,7 +88,11 @@ def predict_file(model_path: str, in_path: str, fmt: str, out_path: str, chunk: 
             part = df.iloc[start:start + chunk].reset_index(drop=True)
             res = part.copy()
             pred = bundle.predict(part)
-            res["prediction"] = [p if not isinstance(p, list) else str(p) for p in pred]
+            if pred and isinstance(pred[0], dict):  # several targets: one prediction column per target
+                for t in pred[0]:
+                    res[f"prediction_{t}"] = [p[t] for p in pred]
+            else:
+                res["prediction"] = [p if not isinstance(p, list) else str(p) for p in pred]
             proba = bundle.predict_proba(part)
             if proba:
                 for cls in proba[0]:
