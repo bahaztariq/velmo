@@ -153,7 +153,7 @@ export function AppShell() {
 
 export function PageHeader({ title, crumbs, actions, children }: { title: ReactNode; crumbs?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   return (
-    <header className="border-b border-line px-8 pb-0 pt-6">
+    <header className="border-b border-line px-4 pb-0 pt-6 sm:px-8">
       {crumbs && <div className="mb-1 text-xs text-faint">{crumbs}</div>}
       <div className="flex items-center justify-between gap-4 pb-5">
         <h1 className="font-display text-xl font-semibold tracking-[-0.01em]">{title}</h1>

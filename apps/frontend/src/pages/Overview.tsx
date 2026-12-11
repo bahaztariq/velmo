@@ -246,8 +246,8 @@ export function OverviewPage() {
     <>
       <PageHeader title={`Good to see you, ${user.name.split(' ')[0]}`} crumbs={workspace.name}
         actions={<Button variant="primary" onClick={() => setNewProject(true)}><Plus />New project</Button>} />
-      <div className="space-y-5 bg-canvas px-8 py-6">
-        <div className="grid gap-5 xl:grid-cols-3">
+      <div className="space-y-5 bg-canvas px-4 py-6 sm:px-8">
+        <div className="grid gap-5 xl:grid-cols-3 [&>*]:min-w-0">
           <RunsCard runs={all} />
           <OutcomesCard runs={all} />
           <EnginesCard runs={all} />
