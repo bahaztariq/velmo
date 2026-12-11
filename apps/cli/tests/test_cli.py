@@ -36,3 +36,45 @@ def test_status_shows_gpu_worker_variant(capsys):
     out = capsys.readouterr().out
     assert "PyTorch Worker (GPU)" in out and "Keras Worker (GPU)" in out and "Fine-tuning Worker (GPU)" in out
     assert main._print_services([Service(n, "running", "") for n in names if "keras" not in n]) is False
+
+
+def test_workers_being_built_do_not_count_as_failures(capsys):
+    from kerniq_cli import main
+    from kerniq_cli.docker import Service
+
+    core = [Service(n, "running", "") for n in ["postgres", "redis", "api", "worker-classic", "frontend"]]
+    assert main._print_services(core, {"worker-torch", "worker-keras", "worker-finetune"}) is True
+    assert "Building in background" in capsys.readouterr().out
+    assert main._print_services(core) is False
+
+
+def test_heavy_workers_follow_the_profile(tmp_path):
+    from kerniq_cli import main
+    from kerniq_cli.docker import Compose
+
+    f = tmp_path / "c.yml"
+    assert main._heavy(Compose(f, f, env={"COMPOSE_PROFILES": "cpu"})) == ["worker-torch", "worker-keras", "worker-finetune"]
+    assert main._heavy(Compose(f, f, env={"COMPOSE_PROFILES": "gpu"}))[0] == "worker-torch-gpu"
+
+
+def test_start_heavy_builds_only_missing_images(tmp_path, monkeypatch):
+    from kerniq_cli import main
+    from kerniq_cli.docker import Compose
+
+    monkeypatch.setenv("KERNIQ_HOME", str(tmp_path))
+    monkeypatch.setattr("kerniq_cli.docker.image_exists", lambda tag: tag == "kerniq/worker-keras:main")
+    calls = {}
+
+    class C(Compose):
+        def up_only(self, *s, timeout=120):
+            calls["up"] = list(s)
+
+        def build_in_background(self, build, start, log, pid_file):
+            calls["build"] = list(build)
+            return 1
+
+    c = C(tmp_path / "c.yml", tmp_path / "e", env={"COMPOSE_PROFILES": "cpu"})
+    images = {"worker-torch": "kerniq/worker-torch:main", "worker-keras": "kerniq/worker-keras:main",
+              "worker-finetune": "kerniq/worker-finetune:main"}
+    assert main._start_heavy(c, images) == {"worker-torch", "worker-finetune"}
+    assert calls == {"up": ["worker-keras"], "build": ["worker-torch", "worker-finetune"]}

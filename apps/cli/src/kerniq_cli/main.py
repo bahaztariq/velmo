@@ -2,6 +2,7 @@
 
 import os
 import shutil
+from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -28,6 +29,9 @@ SERVICES = [("postgres", "PostgreSQL"), ("redis", "Redis"), ("api", "API Server"
             ("worker-classic", "Classic ML Worker"), ("worker-torch", "PyTorch Worker"),
             ("worker-keras", "Keras Worker"), ("worker-finetune", "Fine-tuning Worker"),
             ("frontend", "Dashboard")]
+# Deep learning workers. Their images are the large ones, so on a first launch they are built in
+# the background after the dashboard is up. Jobs for them wait in the queue until they're ready.
+HEAVY = ("worker-torch", "worker-keras", "worker-finetune")
 
 
 def _version_cb(value: bool) -> None:
@@ -66,6 +70,45 @@ def _compose(values: dict[str, str]) -> Compose:
     return Compose(paths.compose_file(), paths.config_file(), env=env)
 
 
+def _build_log() -> Path:
+    return paths.kerniq_home() / "logs" / "workers-build.log"
+
+
+def _build_pid() -> Path:
+    return paths.kerniq_home() / "logs" / "workers-build.pid"
+
+
+def _heavy(compose: Compose) -> list[str]:
+    """The deep learning worker services in the active profile (GPU variants on GPU hosts)."""
+    suffix = "-gpu" if compose.env.get("COMPOSE_PROFILES") == "gpu" else ""
+    return [f"{s}{suffix}" for s in HEAVY]
+
+
+def _building(compose: Compose, services: list[docker.Service]) -> set[str]:
+    """Deep learning workers not running yet because the background build is still going."""
+    if not docker.background_build_running(_build_pid()):
+        return set()
+    running = {s.name for s in services if s.state == "running"}
+    return {s for s in _heavy(compose) if s not in running}
+
+
+def _start_heavy(compose: Compose, images: dict[str, str]) -> set[str]:
+    """Start the deep learning workers whose images exist and build the others in the background.
+
+    Returns the services that are being built.
+    """
+    heavy = _heavy(compose)
+    if docker.background_build_running(_build_pid()):
+        return _building(compose, compose.ps())
+    missing = [s for s in heavy if not docker.image_exists(images.get(s, ""))]
+    ready = [s for s in heavy if s not in missing]
+    if ready:
+        compose.up_only(*ready, timeout=120)
+    if missing:
+        compose.build_in_background(missing, missing, _build_log(), _build_pid())
+    return set(missing)
+
+
 def _require_install() -> None:
     ok, msg = docker.docker_available()
     if not ok:
@@ -80,14 +123,17 @@ def _require_install() -> None:
         raise typer.Exit(1)
 
 
-def _print_services(services: list[docker.Service]) -> bool:
+def _print_services(services: list[docker.Service], building: set[str] = frozenset()) -> bool:
+    """Print one line per service. `building` services count as fine: they start on their own."""
     by_name = {s.name: s for s in services}
     all_ok = True
     for key, label in SERVICES:
         gpu = by_name.get(f"{key}-gpu")  # deep learning workers have a GPU variant
         s = gpu or by_name.get(key)
-        label = f"{label} (GPU)" if gpu else label
-        if s is None:
+        label = f"{label} (GPU)" if gpu or f"{key}-gpu" in building else label
+        if s is None and (key in building or f"{key}-gpu" in building):
+            ui.step(label, "Building in background", None)
+        elif s is None:
             ui.step(label, "Not created", False)
             all_ok = False
         elif s.state == "running" and s.health in ("", "healthy"):
@@ -173,9 +219,14 @@ def launch_studio(
     if changed:
         config.save(paths.config_file(), values)
 
-    with ui.console.status("  Starting services (first launch builds images and can take a few minutes)…"):
+    # The dashboard, API and classic worker come up first; the large deep learning images are
+    # built afterwards in the background so the first launch doesn't wait for them.
+    with ui.console.status("  Starting services (the first launch builds the dashboard images, a few minutes)…"):
         try:
-            compose.up()
+            images = compose.images()
+            heavy = set(_heavy(compose))
+            compose.up_only(*[s for s in images if s not in heavy], timeout=300)
+            building = _start_heavy(compose, images)
         except DockerError as exc:
             _print_services(compose.ps())
             ui.error("Services did not become healthy.")
@@ -183,7 +234,7 @@ def launch_studio(
             ui.hint("Inspect with: kerniq logs")
             raise typer.Exit(1) from None
 
-    ok = _print_services(compose.ps())
+    ok = _print_services(compose.ps(), building)
     ui.console.print()
     if not ok:
         ui.error("Some services are not healthy. Inspect with: kerniq logs")
@@ -191,6 +242,11 @@ def launch_studio(
     ui.console.print("  [bold green]Studio is ready![/bold green]")
     ui.console.print()
     _print_urls(values)
+    if building:
+        ui.console.print()
+        ui.hint("The deep learning workers are being built in the background, one at a time, and start")
+        ui.hint("on their own. PyTorch, Keras and fine-tuning jobs wait in the queue until then.")
+        ui.hint(f"Follow it with: tail -f {_build_log()}")
     ui.console.print()
     _print_gpu(hw)
     if values["KERNIQ_BIND"] not in ("127.0.0.1", "localhost"):
@@ -225,11 +281,18 @@ def status() -> None:
     ui.banner()
     _require_install()
     values = _load_config()
-    ok = _print_services(_compose(values).ps())
+    compose = _compose(values)
+    services = compose.ps()
+    building = _building(compose, services)
+    ok = _print_services(services, building)
     ui.console.print()
     if ok:
         _print_urls(values)
+        if building:
+            ui.hint(f"Deep learning workers are still building: tail -f {_build_log()}")
     else:
+        if _build_log().exists() and not building and not any(s.name in _heavy(compose) for s in services):
+            ui.hint(f"The last background build of the deep learning workers stopped. See {_build_log()}")
         ui.hint("Start with: kerniq launch studio")
     ui.console.print()
     raise typer.Exit(0 if ok else 1)
