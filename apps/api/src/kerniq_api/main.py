@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from kerniq_api import __version__, imports
 from kerniq_api.config import get_settings
 from kerniq_api.routers import (
+    account,
     architectures,
     auth,
     batch,
@@ -52,6 +53,10 @@ def create_app() -> FastAPI:
         openapi_url="/api/openapi.json",
         lifespan=lifespan,
     )
+    from kerniq_api import audit
+
+    app.middleware("http")(audit.middleware)
+
     @app.middleware("http")
     async def remember_method(request, call_next):
         from kerniq_api.deps import request_method
@@ -67,7 +72,7 @@ def create_app() -> FastAPI:
             allow_methods=["*"],
             allow_headers=["*"],
         )
-    for r in (health, auth, users, architectures, workspaces, projects, datasets, eda, pipelines, experiments, notifications, live,
+    for r in (health, auth, account, users, architectures, workspaces, projects, datasets, eda, pipelines, experiments, notifications, live,
               hub, system, finetune, code, deployments, notes, batch):
         app.include_router(r.router, prefix="/api")
     app.include_router(eda.images, prefix="/api")
