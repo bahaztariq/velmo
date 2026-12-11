@@ -140,7 +140,7 @@ type TextStats = { rows: number; missing: number; empty: number; distinct: numbe
 
 /** Lengths and the most common words of a text column. */
 export function TextColumn({ dsId, cols }: { dsId: string; cols: ColumnSummary[] }) {
-  const textCols = cols.filter((c) => c.kind !== 'numeric')
+  const textCols = cols.filter((c) => c.kind !== 'numeric' && !/date|time/i.test(c.type))
   const longest = [...textCols].sort((a, b) => b.unique - a.unique)[0]
   const [col, setCol] = useState(longest?.name ?? '')
   const q = useQuery({ queryKey: ['eda', dsId, 'text', col], queryFn: () => api.eda<TextStats>(dsId, 'text', { column: col }), enabled: !!col, retry: false })
