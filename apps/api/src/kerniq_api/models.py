@@ -147,6 +147,9 @@ class DatasetVersion(Base):
 class ImportSource(enum.StrEnum):
     huggingface = "huggingface"
     kaggle = "kaggle"
+    url = "url"
+    sql = "sql"
+    s3 = "s3"
 
 
 class JobStatus(enum.StrEnum):
@@ -173,6 +176,12 @@ class DatasetImport(Timestamped, Base):
     dataset_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("datasets.id", ondelete="SET NULL"), nullable=True)
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    # Passwords and keys for SQL and S3 sources, encrypted (see secretbox). Never sent back to the browser.
+    secret: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Re-import on a schedule: each run adds a new version of the same dataset.
+    refresh_hours: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    next_refresh_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    last_refresh_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 # ---------------------------------------------------------------- training
