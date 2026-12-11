@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import re
 import resource
 import signal
 import subprocess
@@ -101,6 +102,59 @@ def _limits(memory_gb: float, cpu_seconds: int):
     return apply
 
 
+# A requirement as pip writes it: name, optional extras, optional version specifiers. No URLs, paths or options.
+_REQ = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}(\[[A-Za-z0-9._,-]{1,100}\])?(\s*(==|>=|<=|~=|!=|>|<)\s*[A-Za-z0-9.*+!_-]{1,50}(\s*,\s*(==|>=|<=|~=|!=|>|<)\s*[A-Za-z0-9.*+!_-]{1,50})*)?$")
+
+
+def check_requirement(req: str) -> str:
+    req = req.strip()
+    if not _REQ.match(req):
+        raise ValueError(f"'{req[:60]}' isn't a package name with an optional version, like pandas==2.2 or scikit-image>=0.24")
+    return req
+
+
+def install_packages(packages: list[str], env: dict, log) -> Path:
+    """Install wheels into a folder shared by runs that ask for the same packages; returns the folder.
+
+    Only prebuilt wheels are accepted, so nothing from a package runs at install time, and the
+    installer gets the same stripped environment as the script.
+    """
+    import hashlib
+
+    reqs = sorted({check_requirement(p) for p in packages})
+    key = hashlib.sha256(("\n".join(reqs) + sys.version).encode()).hexdigest()[:16]
+    from kerniq_api.config import get_settings
+
+    root = get_settings().data_dir / "data" / "cache" / "pip" / key
+    done = root / ".complete"
+    if done.exists():
+        log.write(f"[Kerniq] Using cached packages: {', '.join(reqs)}\n")
+        return root
+    tmp = root.with_name(key + f".tmp-{os.getpid()}")
+    tmp.mkdir(parents=True, exist_ok=True)
+    log.write(f"[Kerniq] Installing {', '.join(reqs)}\n")
+    log.flush()
+    cmd = ["uv", "pip", "install", "--python", sys.executable, "--target", str(tmp), "--only-binary", ":all:", *reqs]
+    # Network settings the installer needs; none of these are the server's own secrets.
+    net = {k: os.environ[k] for k in ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+                                      "SSL_CERT_FILE", "UV_INDEX_URL", "UV_EXTRA_INDEX_URL", "PIP_INDEX_URL") if k in os.environ}
+    r = subprocess.run(cmd, env={**env, **net, "UV_NO_CACHE": "1"}, capture_output=True, text=True, timeout=900, check=False)
+    log.write((r.stdout + r.stderr)[-20_000:])
+    if r.returncode != 0:
+        import shutil
+
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise RuntimeError("Installing packages failed (only prebuilt wheels are allowed):\n" + (r.stderr or r.stdout).strip()[-2000:])
+    (tmp / ".complete").write_text("\n".join(reqs))
+    try:
+        tmp.rename(root)
+    except OSError:  # another run finished the same install first
+        import shutil
+
+        shutil.rmtree(tmp, ignore_errors=True)
+    return root
+
+
 def execute(run: Run) -> None:
     cfg = run.config
     code = cfg.get("code") or ""
@@ -116,8 +170,17 @@ def execute(run: Run) -> None:
     env = {k: os.environ[k] for k in SAFE_ENV if k in os.environ}
     env.update(HOME=str(work), PYTHONUNBUFFERED="1", MPLBACKEND="Agg", KERNIQ_OUTPUT_DIR=str(outputs),
                KERNIQ_DATASETS=json.dumps(_datasets(cfg.get("datasets") or [])))
-    run.running("Running the script")
     log_path = work / "run.log"
+    pre_log = ""
+    if cfg.get("packages"):
+        import io
+
+        run.running("Installing packages")
+        buf = io.StringIO()
+        site = install_packages(cfg["packages"], {**env, "HOME": str(work)}, buf)
+        pre_log = buf.getvalue() + "\n"
+        env["PYTHONPATH"] = str(site)
+    run.running("Running the script")
     started = time.monotonic()
     metrics_seen: dict[str, float] = {}
     written = 0
@@ -137,6 +200,7 @@ def execute(run: Run) -> None:
     tail: list[str] = []
     done = False
     with log_path.open("w", encoding="utf-8") as log:
+        log.write(pre_log)
         last_check = 0.0
         while not done:
             try:

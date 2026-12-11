@@ -84,3 +84,42 @@ def test_memory_limit(project):
 
     exp = run_script(project, "x = bytearray(3 * 1024 ** 3)\nprint(len(x))\n", memory_gb=1)
     assert exp.status == RunStatus.failed and "memory" in exp.error.lower(), exp.error
+
+
+def test_extra_packages_install_once_and_are_importable(project, monkeypatch, tmp_path):
+    """The installer is faked here (no network in tests); it drops a module into the target folder."""
+    import subprocess
+
+    from kerniq_api import scriptrun
+
+    calls = []
+    real_run = subprocess.run
+
+    def fake_uv(cmd, **kw):
+        if cmd[:3] != ["uv", "pip", "install"]:
+            return real_run(cmd, **kw)
+        calls.append(cmd)
+        assert "--only-binary" in cmd and ":all:" in cmd and "DATABASE" not in " ".join(kw["env"])
+        target = cmd[cmd.index("--target") + 1]
+        (tmp_path / "x").mkdir(exist_ok=True)
+        __import__("pathlib").Path(target, "tinypkg.py").write_text("VALUE = 41\n")
+        return subprocess.CompletedProcess(cmd, 0, "Installed 1 package\n", "")
+
+    monkeypatch.setattr(scriptrun.subprocess, "run", fake_uv)
+    code = "import tinypkg\nprint('value', tinypkg.VALUE + 1)\n"
+    for _ in range(2):
+        exp = run_script(project, code, packages=["tinypkg==1.0"])
+        assert exp.status.value == "completed", exp.error
+    assert len(calls) == 1  # the second run reuses the cached folder
+
+
+def test_package_names_are_checked():
+    import pytest
+
+    from kerniq_api.scriptrun import check_requirement
+
+    assert check_requirement(" scikit-image>=0.24, <0.26 ") == "scikit-image>=0.24, <0.26"
+    assert check_requirement("requests[socks]==2.32.3")
+    for bad in ("--index-url=http://evil", "git+https://x/y.git", "../local", "pkg; os_name=='nt'", "a b"):
+        with pytest.raises(ValueError):
+            check_requirement(bad)
