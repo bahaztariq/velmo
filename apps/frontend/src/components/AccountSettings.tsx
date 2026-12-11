@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, KeyRound, ShieldCheck, Trash2 } from 'lucide-react'
+import { Copy, ShieldCheck, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select } from '@/components/ui/input'
@@ -85,7 +85,7 @@ export function TokensPanel() {
   const create = useMutation({ mutationFn: () => api.createToken({ name, expires_days: days ? +days : null }), onSuccess: () => { setName(''); qc.invalidateQueries({ queryKey: ['tokens'] }) } })
   const del = useMutation({ mutationFn: api.deleteToken, onSuccess: () => qc.invalidateQueries({ queryKey: ['tokens'] }) })
   return (
-    <Panel title="API tokens" action={<KeyRound className="size-3.5 text-faint" />}>
+    <Panel title="Your tokens">
       <p className="px-4 pt-3 text-xs text-dim">A token lets a script use the REST API as you, with your access. Send it as <code className="font-mono">Authorization: Bearer kq_…</code>. API docs are at <a className="text-accent hover:underline" href="/api/docs">/api/docs</a>.</p>
       {create.data?.token && (
         <div className="space-y-1 px-4 pt-3">
@@ -145,7 +145,7 @@ export function AuditPanel() {
   })
   const rows = q.data?.pages.flat() ?? []
   return (
-    <Panel title="Audit log" action={<span className="text-[11px] text-faint">Changes and sign-ins on this server</span>}>
+    <Panel title="Events">
       <div className="flex flex-wrap gap-2 p-4 pb-2">
         <Input className="w-56" placeholder="Filter by email" value={actor} onChange={(e) => setActor(e.target.value)} aria-label="Filter by email" />
         <Input className="w-56" placeholder="Filter by action, e.g. login" value={action} onChange={(e) => setAction(e.target.value)} aria-label="Filter by action" />
