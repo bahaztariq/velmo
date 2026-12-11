@@ -1,26 +1,31 @@
-"""Background imports of Hugging Face and Kaggle datasets into a project.
+"""Background imports into a project: Hugging Face, Kaggle, any file URL, SQL databases and S3.
 
-Phase 1 runs imports as asyncio tasks inside the API process (they're network-
-and disk-bound). They move to the job queue with the training workers in Phase 2.
+Hugging Face, Kaggle and URL downloads are network- and disk-bound, so they run as asyncio tasks in the
+API. SQL queries and S3 reads run on the classic worker (see fetchers), which has the drivers.
+An import can repeat on a schedule; each run adds a new version of the same dataset.
 """
 
 import asyncio
+import ipaddress
 import logging
 import os
 import re
 import shutil
+import socket
 import tempfile
 import uuid
 import zipfile
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 import httpx
 import pyarrow.parquet as pq
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import update
+from sqlalchemy import func, select, update
 
 from kerniq_api import db as dbmod
-from kerniq_api import hub, profiling, storage
+from kerniq_api import hub, jobs, profiling, secretbox, storage
 from kerniq_api.config import get_settings
 from kerniq_api.models import (
     Dataset,
@@ -45,7 +50,20 @@ class ImportError_(ValueError):
 
 def normalize_ref(source: ImportSource, ref: str) -> str:
     """Accept a repo id/handle or a full URL."""
-    ref = ref.strip().rstrip("/")
+    ref = ref.strip()
+    if source == ImportSource.url:
+        u = urlparse(ref)
+        if u.scheme not in ("http", "https") or not u.hostname:
+            raise ImportError_("Give a full http:// or https:// link to a file")
+        return ref
+    if source == ImportSource.s3:
+        u = urlparse(ref)
+        if u.scheme != "s3" or not u.netloc or not u.path.strip("/"):
+            raise ImportError_("Give the file as s3://bucket/path/to/file.csv")
+        return ref
+    if source == ImportSource.sql:
+        return ref
+    ref = ref.rstrip("/")
     pattern = HF_URL if source == ImportSource.huggingface else KAGGLE_URL
     if m := pattern.search(ref):
         ref = m.group(1)
@@ -85,22 +103,33 @@ async def _run(job_id: uuid.UUID) -> None:
         job = await db.get(DatasetImport, job_id)
         if job is None:
             return
-        source, ref, options = job.source, job.ref, dict(job.options or {})
+        source, ref, options, secret, hours = job.source, job.ref, dict(job.options or {}), job.secret, job.refresh_hours
     await _set(job_id, status=JobStatus.running, message="Downloading")
     work = Path(tempfile.mkdtemp(prefix="import-", dir=_cache_dir()))
     try:
         if source == ImportSource.huggingface:
             path, fmt, name = await _fetch_hf(job_id, ref, options, work)
-        else:
+        elif source == ImportSource.kaggle:
             path, fmt, name = await _fetch_kaggle(ref, options, work)
+        elif source == ImportSource.url:
+            path, fmt, name = await _fetch_url(job_id, ref, work)
+        else:
+            path, fmt, name = await _fetch_on_worker(job_id, source, ref, options, secret, work)
         await _set(job_id, message="Profiling")
-        dataset_id = await _save(job_id, path, fmt, name, ref, source)
-        await _set(job_id, status=JobStatus.completed, message="Imported", dataset_id=dataset_id)
+        dataset_id, version = await _save(job_id, path, fmt, name, ref, source)
+        values = {"status": JobStatus.completed, "dataset_id": dataset_id, "last_refresh_at": datetime.now(UTC),
+                  "message": f"Imported as version {version}" if version > 1 else "Imported"}
+        if hours:
+            values["next_refresh_at"] = datetime.now(UTC) + timedelta(hours=hours)
+        await _set(job_id, **values)
     except Exception as exc:
         log.exception("import %s failed", job_id)
         msg = str(exc) if isinstance(exc, (ImportError_, PermissionError, profiling.UnsupportedFormat)) \
             else f"{type(exc).__name__}: {exc}"
-        await _set(job_id, status=JobStatus.failed, message=msg[:1000])
+        values = {"status": JobStatus.failed, "message": msg[:1000]}
+        if hours:  # try again at the next slot rather than giving up on the schedule
+            values["next_refresh_at"] = datetime.now(UTC) + timedelta(hours=hours)
+        await _set(job_id, **values)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -221,25 +250,32 @@ async def _fetch_kaggle(ref: str, options: dict, work: Path) -> tuple[Path, Data
 # ------------------------------------------------------------------ save
 
 async def _save(job_id, path: Path, fmt: DatasetFormat, name: str, ref: str,
-                source: ImportSource) -> uuid.UUID:
+                source: ImportSource) -> tuple[uuid.UUID, int]:
     rows, prof = await run_in_threadpool(profiling.profile, path, fmt)
     prof["source"] = {"type": source.value, "ref": ref}
     async with session_maker()() as db:
         job = await db.get(DatasetImport, job_id)
-        ds = Dataset(project_id=job.project_id, name=name[:200], format=fmt, created_by=job.created_by,
-                     description=f"Imported from {source.value}: {ref}")
-        db.add(ds)
-        await db.flush()
-        dest = storage.version_path(job.project_id, ds.id, 1, path.name)
+        ds = await db.get(Dataset, job.dataset_id) if job.dataset_id else None
+        if ds is not None and ds.format != fmt:
+            raise ImportError_(f"The source now gives {fmt.value} instead of {ds.format.value}; import it as a new dataset")
+        if ds is None:
+            ds = Dataset(project_id=job.project_id, name=name[:200], format=fmt, created_by=job.created_by,
+                         description=f"Imported from {source.value}: {ref}")
+            db.add(ds)
+            await db.flush()
+            version = 1
+        else:
+            version = 1 + (await db.scalar(select(func.max(DatasetVersion.version)).where(DatasetVersion.dataset_id == ds.id)) or 0)
+        dest = storage.version_path(job.project_id, ds.id, version, path.name)
         dest.parent.mkdir(parents=True, exist_ok=True)
         await run_in_threadpool(shutil.move, str(path), dest)
         size = dest.stat().st_size
         sha = await run_in_threadpool(_sha256, dest)
-        db.add(DatasetVersion(dataset_id=ds.id, version=1, original_filename=dest.name,
+        db.add(DatasetVersion(dataset_id=ds.id, version=version, original_filename=dest.name,
                               storage_path=str(dest), size_bytes=size, sha256=sha, row_count=rows,
                               profile=prof, created_by=job.created_by))
         await db.commit()
-        return ds.id
+        return ds.id, version
 
 
 def _sha256(p: Path) -> str:
@@ -250,3 +286,131 @@ def _sha256(p: Path) -> str:
         while chunk := f.read(1024 * 1024):
             h.update(chunk)
     return h.hexdigest()
+
+
+# ------------------------------------------------------------------ any URL
+
+def _check_host(host: str) -> None:
+    """Private network addresses are allowed (Kerniq is self-hosted), but not this machine itself or
+    cloud metadata endpoints, which could hand out the server's own credentials."""
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except socket.gaierror:
+        raise ImportError_(f"Can't find the server {host!r}") from None
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast:
+            raise ImportError_("That address points at this server or a metadata service, which isn't allowed")
+
+
+def _name_from(url: str, content_type: str, disposition: str) -> str:
+    m = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";]+)', disposition or "")
+    name = unquote(m.group(1)) if m else unquote(Path(urlparse(url).path).name)
+    if "." not in name:
+        ext = {"text/csv": ".csv", "application/json": ".json", "application/x-ndjson": ".jsonl", "text/tab-separated-values": ".tsv",
+               "application/vnd.apache.parquet": ".parquet", "application/zip": ".zip", "text/plain": ".txt",
+               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx"}.get(content_type.split(";")[0].strip())
+        name = (name or "download") + (ext or ".csv")
+    return re.sub(r"[^\w.-]", "_", name)[:120]
+
+
+async def _fetch_url(job_id, url: str, work: Path) -> tuple[Path, DatasetFormat, str]:
+    limit = int(get_settings().max_upload_gb * 1024**3)
+    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0), follow_redirects=False) as c:
+        for _ in range(6):  # follow redirects by hand so every hop is checked
+            u = urlparse(url)
+            if u.scheme not in ("http", "https") or not u.hostname:
+                raise ImportError_("Redirected to something that isn't an http(s) link")
+            await run_in_threadpool(_check_host, u.hostname)
+            async with c.stream("GET", url) as r:
+                if r.is_redirect:
+                    url = str(r.url.join(r.headers.get("location", "")))
+                    continue
+                if r.status_code in (401, 403):
+                    raise PermissionError("The server refused the download (it may need a login)")
+                if r.status_code == 404:
+                    raise ImportError_("Nothing found at that link (404)")
+                r.raise_for_status()
+                total = int(r.headers.get("content-length") or 0) or None
+                if total and total > limit:
+                    raise ImportError_("The file exceeds the size limit (KERNIQ_MAX_UPLOAD_GB)")
+                await _set(job_id, bytes_total=total)
+                name = _name_from(url, r.headers.get("content-type", ""), r.headers.get("content-disposition", ""))
+                dest, done = work / name, 0
+                with dest.open("wb") as f:
+                    async for chunk in r.aiter_bytes(1024 * 1024):
+                        done += len(chunk)
+                        if done > limit:
+                            raise ImportError_("The file exceeds the size limit (KERNIQ_MAX_UPLOAD_GB)")
+                        f.write(chunk)
+                        await _set(job_id, bytes_done=done)
+                fmt = profiling.detect_format(dest.name)
+                return dest, fmt, Path(name).stem
+        raise ImportError_("Too many redirects")
+
+
+# ------------------------------------------------------------------ SQL and S3 (on the worker)
+
+def redact(url: str) -> str:
+    """postgresql://user:pass@host/db -> postgresql://user@host/db, for showing and storing as the ref."""
+    u = urlparse(url)
+    if u.password is None:
+        return url
+    netloc = (u.username or "") + "@" + (u.hostname or "") + (f":{u.port}" if u.port else "")
+    return u._replace(netloc=netloc).geturl()
+
+
+async def _fetch_on_worker(job_id, source: ImportSource, ref: str, options: dict, secret: str | None,
+                           work: Path) -> tuple[Path, DatasetFormat, str]:
+    import json
+
+    params = dict(options)
+    if secret:
+        params.update(json.loads(secretbox.open_(secret)))
+    if source == ImportSource.sql:
+        dest, fmt = work / "query.parquet", DatasetFormat.parquet
+        name = options.get("name") or "query"
+        await _set(job_id, message="Running the query on a worker")
+    else:
+        u = urlparse(ref)
+        params["bucket"], params["key"] = u.netloc, u.path.lstrip("/")
+        params["max_bytes"] = int(get_settings().max_upload_gb * 1024**3)
+        fname = re.sub(r"[^\w.-]", "_", Path(params["key"]).name)[:120] or "object"
+        dest = work / fname
+        fmt = profiling.detect_format(fname)
+        name = Path(fname).stem
+        await _set(job_id, message="Downloading on a worker")
+    try:
+        res = await run_in_threadpool(jobs.run_sync, "kerniq.fetch", [source.value, params, str(dest)], "classic", 6 * 3600)
+    except TimeoutError:
+        raise ImportError_("No classic worker finished the import in time. Is it running?") from None
+    if source == ImportSource.sql and res.get("truncated"):
+        await _set(job_id, message=f"Stopped at {res['rows']:,} rows (the row limit)")
+    return Path(res["path"]), fmt, name
+
+
+# ------------------------------------------------------------------ schedule
+
+async def refresh_due() -> int:
+    """Start every scheduled import whose time has come. Called once a minute by the API."""
+    now = datetime.now(UTC)
+    async with session_maker()() as db:
+        due = list(await db.scalars(select(DatasetImport.id).where(
+            DatasetImport.refresh_hours.is_not(None), DatasetImport.next_refresh_at <= now,
+            DatasetImport.status.not_in([JobStatus.queued, JobStatus.running]))))
+        if due:
+            await db.execute(update(DatasetImport).where(DatasetImport.id.in_(due))
+                             .values(status=JobStatus.queued, message="Scheduled refresh", bytes_done=0, next_refresh_at=None))
+            await db.commit()
+    for job_id in due:
+        start(job_id)
+    return len(due)
+
+
+async def scheduler(interval: float = 60.0) -> None:
+    while True:
+        try:
+            await refresh_due()
+        except Exception:
+            log.warning("scheduled import check failed", exc_info=True)
+        await asyncio.sleep(interval)

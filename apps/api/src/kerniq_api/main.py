@@ -1,5 +1,6 @@
 """FastAPI application entry point."""
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -36,7 +37,9 @@ async def lifespan(_: FastAPI):
         await imports.mark_interrupted()
     except Exception:
         logging.getLogger("kerniq").warning("Could not check for interrupted imports", exc_info=True)
+    sched = asyncio.create_task(imports.scheduler())
     yield
+    sched.cancel()
 
 
 def create_app() -> FastAPI:
