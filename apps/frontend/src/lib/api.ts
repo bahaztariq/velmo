@@ -41,6 +41,7 @@ export type Profile = {
   source?: { type: string; ref: string }
 }
 export type DatasetVersion = { id: string; version: number; original_filename: string; size_bytes: number; sha256: string; row_count: number | null; profile: Profile; created_at: string }
+export type RowExplanation = { base: number; output: number; contributions: { feature: string; value: unknown; shap: number }[] }
 export type Dataset = { id: string; project_id: string; name: string; description: string; format: string; created_at: string; updated_at: string; versions: DatasetVersion[] }
 export type Preview = { columns: string[]; rows: unknown[][]; offset: number; limit: number; total: number | null }
 export type Member = { user: User; role: Role; created_at: string }
@@ -224,7 +225,14 @@ export const api = {
   checkFit: (d: { model_id: string; technique: string; backend: string; max_length: number; batch_size: number }) => request<FitCheck>('/finetune/check', json('POST', d)),
   chat: (id: string, d: { messages: ChatMessage[]; max_new_tokens?: number; temperature?: number; base_only?: boolean }) =>
     request<{ output: string }>(`/experiments/${id}/chat`, json('POST', d)),
-  predict: (id: string, rows: Record<string, unknown>[]) => request<{ predictions: unknown[]; probabilities?: Record<string, number>[] }>(`/experiments/${id}/predict`, json('POST', { rows })),
+  predict: (id: string, rows: Record<string, unknown>[], explain = false) => request<{ predictions: unknown[]; probabilities?: Record<string, number>[]; explanations?: RowExplanation[] | null }>(`/experiments/${id}/predict`, json('POST', { rows, explain })),
+  predictBatch: (id: string, src: { file?: File; datasetId?: string; name?: string }) => {
+    const fd = new FormData()
+    if (src.file) fd.append('file', src.file)
+    if (src.datasetId) fd.append('dataset_id', src.datasetId)
+    if (src.name) fd.append('name', src.name)
+    return request<Dataset>(`/experiments/${id}/predict-batch`, { method: 'POST', body: fd })
+  },
 
   pipelines: (projectId: string) => request<Pipeline[]>(`/projects/${projectId}/pipelines`),
   createPipeline: (projectId: string, d: Omit<Pipeline, 'id' | 'project_id' | 'updated_at'>) => request<Pipeline>(`/projects/${projectId}/pipelines`, json('POST', d)),

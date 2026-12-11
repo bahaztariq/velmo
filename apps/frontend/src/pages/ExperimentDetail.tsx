@@ -12,9 +12,9 @@ import { ChatTest, FineTuneCharts, Samples } from '@/components/FineTuneRun'
 import { duration, StatusPill } from '@/components/RunStatus'
 import { ScriptOutput } from '@/components/ScriptOutput'
 import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/input'
+import { Select, Textarea } from '@/components/ui/input'
 import { Badge, Empty, ErrorText, Meter, Panel } from '@/components/ui/misc'
-import { ACTIVE, api, type Experiment, type ExportFormat } from '@/lib/api'
+import { ACTIVE, api, type Experiment, type ExportFormat, type RowExplanation } from '@/lib/api'
 import { useLiveEvents } from '@/lib/live'
 import { formatBytes, timeAgo } from '@/lib/utils'
 
@@ -68,17 +68,22 @@ function PredictImage({ exp }: { exp: Experiment }) {
   )
 }
 
-function Predict({ exp }: { exp: Experiment }) {
+function Predict({ exp, classic }: { exp: Experiment; classic: boolean }) {
   const features: string[] = (exp.results?.features_in as string[]) ?? []
   const [text, setText] = useState(() => JSON.stringify([Object.fromEntries(features.map((f) => [f, null]))], null, 2))
-  const run = useMutation({ mutationFn: () => api.predict(exp.id, JSON.parse(text)) })
+  const [explain, setExplain] = useState(false)
+  const run = useMutation({ mutationFn: () => api.predict(exp.id, JSON.parse(text), classic && explain) })
   return (
+    <>
     <Panel title="Try the model">
       <div className="grid gap-4 p-4 lg:grid-cols-2">
         <div className="space-y-2">
           <p className="text-xs text-dim">Rows as JSON. Use the original column names; preprocessing runs automatically.</p>
           <Textarea spellCheck={false} className="min-h-40 font-mono text-xs" value={text} onChange={(e) => setText(e.target.value)} />
-          <Button onClick={() => run.mutate()} disabled={run.isPending}>{run.isPending ? 'Predicting…' : 'Predict'}</Button>
+          <div className="flex flex-wrap items-center gap-4">
+            <Button onClick={() => run.mutate()} disabled={run.isPending}>{run.isPending ? 'Predicting…' : 'Predict'}</Button>
+            {classic && <label className="flex items-center gap-2 text-xs text-dim"><input type="checkbox" className="accent-[var(--color-accent)]" checked={explain} onChange={(e) => setExplain(e.target.checked)} />Explain each row (SHAP)</label>}
+          </div>
         </div>
         <div className="space-y-2">
           <ErrorText error={run.error} />
@@ -88,11 +93,73 @@ function Predict({ exp }: { exp: Experiment }) {
                 <li key={i} className="rounded-md border border-line px-3 py-2">
                   <span className="text-faint">Row {i + 1}: </span><span className="font-medium">{Array.isArray(p) ? p.map((v) => Number(v).toFixed(3)).join(', ') : String(p)}</span>
                   {run.data.probabilities?.[i] && <span className="ml-2 text-dim">{Object.entries(run.data.probabilities[i]).map(([k, v]) => `${k} ${(v * 100).toFixed(1)}%`).join(' · ')}</span>}
+                  {run.data.explanations?.[i] && <RowContrib e={run.data.explanations[i]} />}
                 </li>
               ))}
             </ul>
           )}
+          {run.data && explain && classic && run.data.explanations == null && <p className="text-[11px] text-faint">This model has no saved background rows, so rows can't be explained. Retrain it to add them.</p>}
         </div>
+      </div>
+    </Panel>
+    {classic && <BatchPredict exp={exp} />}
+    </>
+  )
+}
+
+/** Top feature contributions for one row, as signed bars around zero. */
+function RowContrib({ e }: { e: RowExplanation }) {
+  const top = Math.max(1e-9, ...e.contributions.map((c) => Math.abs(c.shap)))
+  return (
+    <div className="mt-2 space-y-1 border-t border-line pt-2">
+      <p className="text-[11px] text-faint">Starts from the average output {e.base.toFixed(3)}; each feature pushes it up or down.</p>
+      {e.contributions.map((c) => (
+        <div key={c.feature} className="grid grid-cols-[minmax(0,10rem)_1fr_4rem] items-center gap-2">
+          <span className="truncate text-dim" title={`${c.feature} = ${String(c.value)}`}>{c.feature} = {String(c.value)}</span>
+          <div className="relative h-2">
+            <div className="absolute inset-y-0 left-1/2 w-px bg-line" />
+            <div className={c.shap >= 0 ? 'absolute inset-y-0 left-1/2 rounded-r bg-chart-1' : 'absolute inset-y-0 right-1/2 rounded-l bg-chart-2'} style={{ width: `${(Math.abs(c.shap) / top) * 50}%` }} />
+          </div>
+          <span className="tabular text-right">{c.shap >= 0 ? '+' : ''}{c.shap.toFixed(3)}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Score a whole file or dataset; the result is saved as a new dataset in the project. */
+function BatchPredict({ exp }: { exp: Experiment }) {
+  const qc = useQueryClient()
+  const datasets = useQuery({ queryKey: ['datasets', exp.project_id], queryFn: () => api.datasets(exp.project_id) })
+  const tables = (datasets.data ?? []).filter((d) => !['images', 'text'].includes(d.format))
+  const [dsId, setDsId] = useState('')
+  const run = useMutation({
+    mutationFn: (src: { file?: File; datasetId?: string }) => api.predictBatch(exp.id, src),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['datasets', exp.project_id] }),
+  })
+  return (
+    <Panel title="Predict a whole table">
+      <div className="space-y-3 p-4">
+        <p className="text-xs text-dim">Adds a prediction column{exp.task === 'classification' ? ' and one probability column per class' : ''} to every row. The result is saved as a new dataset in this project.</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Select className="w-64" value={dsId} onChange={(e) => setDsId(e.target.value)} aria-label="Dataset to score">
+            <option value="">Choose a dataset…</option>
+            {tables.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </Select>
+          <Button onClick={() => run.mutate({ datasetId: dsId })} disabled={!dsId || run.isPending}><Play />Predict dataset</Button>
+          <span className="text-xs text-faint">or</span>
+          <label className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-3 text-xs ring-1 ring-inset ring-line hover:bg-hover">
+            <Upload className="size-3.5" />Upload a file
+            <input type="file" accept=".csv,.parquet,.json,.jsonl,.xlsx,.xls,.tsv" className="sr-only" disabled={run.isPending}
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) run.mutate({ file: f }); e.target.value = '' }} />
+          </label>
+        </div>
+        {run.isPending && <p className="text-xs text-dim">Predicting on the classic worker…</p>}
+        <ErrorText error={run.error} />
+        {run.data && (
+          <p className="text-[13px]">Saved <Link className="font-medium text-accent hover:underline" to={`/datasets/${run.data.id}`}>{run.data.name}</Link>
+            {run.data.versions?.[0]?.row_count != null && <span className="text-dim"> with {run.data.versions[0].row_count.toLocaleString()} rows</span>}.</p>
+        )}
       </div>
     </Panel>
   )
@@ -186,7 +253,7 @@ export function ExperimentDetailPage() {
             {script && <Panel title="Script"><pre className="max-h-[480px] overflow-auto p-4 font-mono text-[12px]">{cfg.code}</pre></Panel>}
             {!ft && !script && exp.status === 'completed' && <EvaluationView exp={exp} series={series.data} />}
             {!ft && !script && (active || exp.status === 'paused') && series.data && Object.keys(series.data).length > 0 && <EvaluationView exp={{ ...exp, results: {}, metrics: {} }} series={series.data} />}
-            {!ft && !script && exp.status === 'completed' && exp.task !== 'dimensionality_reduction' && exp.task !== 'clustering' && (exp.results?.input_shape?.length === 3 ? <PredictImage exp={exp} /> : <Predict exp={exp} />)}
+            {!ft && !script && exp.status === 'completed' && exp.task !== 'dimensionality_reduction' && exp.task !== 'clustering' && (exp.results?.input_shape?.length === 3 ? <PredictImage exp={exp} /> : <Predict exp={exp} classic={model?.format === 'joblib'} />)}
             {!script && exp.status === 'completed' && artifacts.data?.some((a) => a.kind === 'model') && <DeployPanel exp={exp} />}
           </div>
           <div className="space-y-4">
