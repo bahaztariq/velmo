@@ -338,6 +338,8 @@ def train(run: Run) -> None:
     run.progress(0.02, "Loading data")
     df = load_frame(path, fmt)
     df = apply_row_steps(df, steps, load_tables(steps))
+    if task == "forecasting":
+        return _train_forecast(run, cfg, df, algorithm, seed)
     supervised = task in SUPERVISED
     target = cfg.get("target")
     if supervised:
@@ -567,6 +569,20 @@ def train(run: Run) -> None:
     joblib.dump(bundle, path_joblib, compress=3)
     run.artifact(path_joblib, ArtifactKind.model, "joblib",
                  {"features": features, "target": target, "task": task, "classes": tenc.classes})
+    run.complete(metrics, results)
+
+
+def _train_forecast(run: Run, cfg: dict, df: pd.DataFrame, algorithm: str, seed: int) -> None:
+    from kerniq_classic import forecast
+
+    metrics, results, bundle = forecast.run_forecast(df, cfg, algorithm, cfg.get("params") or {}, seed, run.progress)
+    run.progress(0.95, "Saving model")
+    out = experiment_dir(run.exp)
+    path_joblib = out / "model.joblib"
+    joblib.dump(bundle, path_joblib, compress=3)
+    run.artifact(path_joblib, ArtifactKind.model, "joblib",
+                 {"features": [], "target": bundle.target, "task": "forecasting", "date_column": bundle.date_col,
+                  "frequency": bundle.freq, "horizon": bundle.horizon})
     run.complete(metrics, results)
 
 

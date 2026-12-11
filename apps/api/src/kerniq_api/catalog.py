@@ -208,7 +208,23 @@ ALGORITHMS.update({
                                       P("cv", "int", 5, min=2, max=10), P("passthrough", "bool", False)]},
 })
 
-TASKS = ["classification", "regression", "clustering", "dimensionality_reduction", "anomaly_detection"]
+# Forecasting models live in the classic engine (kerniq_classic.forecast); "forecast" marks them for the form and the API.
+ALGORITHMS.update({
+    "seasonal_naive": {"task": "forecasting", "label": "Seasonal naive (baseline)", "cls": "kerniq_classic.forecast:SeasonalNaive", "forecast": True,
+                       "params": []},
+    "ets": {"task": "forecasting", "label": "Exponential smoothing (ETS)", "cls": "kerniq_classic.forecast:ETS", "forecast": True,
+            "params": [P("trend", "choice", "add", choices=["none", "add", "mul"]), P("damped", "bool", True),
+                       P("seasonal", "choice", "add", choices=["none", "add", "mul"])]},
+    "arima": {"task": "forecasting", "label": "ARIMA (seasonal)", "cls": "kerniq_classic.forecast:ARIMA", "forecast": True,
+              "params": [P("p", "int", 1, min=0, max=5), P("d", "int", 1, min=0, max=2), P("q", "int", 1, min=0, max=5),
+                         P("P", "int", 0, min=0, max=2), P("D", "int", 0, min=0, max=1), P("Q", "int", 0, min=0, max=2)]},
+    "lag_gbm": {"task": "forecasting", "label": "Gradient boosting on lags", "cls": "kerniq_classic.forecast:LagGBM", "forecast": True,
+                "params": [P("lags", "int", 12, min=1, max=120), P("max_iter", "int", 300, min=10, max=2000),
+                           P("learning_rate", "float", 0.05, min=0.001, max=1.0, log=True)]},
+})
+FORECAST_FREQS = ["h", "D", "W", "MS", "QS", "YS"]
+
+TASKS = ["classification", "regression", "forecasting", "clustering", "dimensionality_reduction", "anomaly_detection"]
 SUPERVISED = {"classification", "regression"}
 
 PREPROCESSING_STEPS: dict[str, dict] = {

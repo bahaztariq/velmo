@@ -30,6 +30,8 @@ async def predict_batch(experiment_id: uuid.UUID, db: DB, user: CurrentUser,
     art = await _model_artifact(db, exp)
     if art.format != "joblib":
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Batch prediction works with classic ML models")
+    if exp.task == "forecasting":
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "A forecasting model predicts the next periods, not rows of a table")
     if (file is None) == (dataset_id is None):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Send either a file or a dataset")
     work = get_settings().data_dir / "data" / "cache" / "batch" / uuid.uuid4().hex

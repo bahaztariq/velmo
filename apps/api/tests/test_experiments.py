@@ -230,3 +230,21 @@ async def test_join_step_paths_come_from_the_server(client, project, dataset, qu
     step["params"]["dataset"] = far["id"]
     r = await client.post(f"/api/projects/{project['id']}/experiments", json=body(dataset, preprocessing=[step]))
     assert r.status_code == 422 and "isn't in this project" in r.text
+
+
+async def test_forecasting_needs_a_date_column_and_a_sane_horizon(client, project, queued):
+    csv = b"day,sales\n" + b"".join(f"2024-01-{d:02d},{d * 3}\n".encode() for d in range(1, 31))
+    ds = (await client.post(f"/api/projects/{project['id']}/datasets", files={"file": ("sales.csv", csv)})).json()
+
+    def fc(**f):
+        return {"name": "f", "task": "forecasting", "algorithm": "ets", "dataset_id": ds["id"],
+                "config": {"target": "sales", "forecast": {"date_column": "day", "horizon": 7, **f}}}
+
+    url = f"/api/projects/{project['id']}/experiments"
+    assert (await client.post(url, json=fc())).status_code == 201
+    for bad, msg in (({"date_column": None}, "date column"), ({"date_column": "nope"}, "isn't in the dataset"),
+                     ({"horizon": 0}, "Horizon"), ({"interval": 1.2}, "Interval"), ({"frequency": "fortnightly"}, "Frequency")):
+        r = await client.post(url, json=fc(**bad))
+        assert r.status_code == 422 and msg in r.text, (bad, r.text)
+    r = await client.post(url, json={**fc(), "algorithm": "random_forest"})
+    assert r.status_code == 422

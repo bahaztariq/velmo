@@ -16,6 +16,7 @@ from kerniq_api import jobs, netspec, steptables
 from kerniq_api.catalog import (
     ALGORITHMS,
     CV_STRATEGIES,
+    FORECAST_FREQS,
     PREPROCESSING_STEPS,
     SCORING,
     SPLIT_METHODS,
@@ -144,6 +145,9 @@ def _validate_classic(body: ExperimentIn, columns: list[str]) -> None:
     # Steps that add or reshape columns make new names valid; the worker checks those after running them.
     if any(isinstance(st, dict) and st.get("type") in COLUMN_MAKING_STEPS for st in cfg.get("preprocessing") or []):
         columns = []
+    if body.task == "forecasting":
+        _validate_forecast(cfg, columns, bad)
+        return
     if body.task in SUPERVISED:
         target = cfg.get("target")
         if not target:
@@ -198,6 +202,38 @@ def _validate_classic(body: ExperimentIn, columns: list[str]) -> None:
     for metric in (cv.get("metric"), search.get("metric")):
         if metric and metric not in SCORING.get(body.task, []):
             bad(f"'{metric}' isn't a {body.task} metric")
+
+
+def _validate_forecast(cfg: dict, columns: list[str], bad) -> None:
+    fc = cfg.get("forecast") or {}
+    target, date_col = cfg.get("target"), fc.get("date_column")
+    if not target:
+        bad("Choose the column to forecast")
+    if not date_col:
+        bad("Choose the date column")
+    for col in (target, date_col):
+        if columns and col not in columns:
+            bad(f"Column '{col}' isn't in the dataset")
+    if target == date_col:
+        bad("The date column and the forecast column must differ")
+    try:
+        h, level = int(fc.get("horizon", 12)), float(fc.get("interval", 0.9))
+    except (TypeError, ValueError):
+        bad("Horizon and interval must be numbers")
+    if not 1 <= h <= 1000:
+        bad("Horizon must be between 1 and 1000 periods")
+    if not 0.5 <= level < 1:
+        bad("Interval level must be between 0.5 and 0.99")
+    if fc.get("frequency") and fc["frequency"] not in FORECAST_FREQS:
+        bad(f"Frequency must be one of {', '.join(FORECAST_FREQS)}")
+    if fc.get("aggregate", "sum") not in ("sum", "mean", "last"):
+        bad("Aggregation must be sum, mean or last")
+    if fc.get("season_length") is not None and not 1 <= int(fc["season_length"]) <= 366:
+        bad("Season length must be between 1 and 366")
+    if (cfg.get("search") or {}).get("method", "none") != "none":
+        bad("Hyperparameter search isn't available for forecasting yet")
+    if cfg.get("preprocessing"):
+        bad("Forecasting uses the date and value columns as they are; remove the preprocessing steps")
 
 
 def _validate_deep(body: ExperimentIn, version: DatasetVersion, fmt: DatasetFormat) -> None:
