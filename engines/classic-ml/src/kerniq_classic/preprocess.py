@@ -44,7 +44,7 @@ from sklearn.preprocessing import (
     TargetEncoder as SkTargetEncoder,
 )
 
-from kerniq_api.catalog import PREPROCESSING_STEPS
+from kerniq_api.catalog import AGGREGATIONS, PREPROCESSING_STEPS
 
 
 def _cols(df: pd.DataFrame, step: dict, numeric_only: bool = False, categorical_only: bool = False) -> list[str]:
@@ -61,7 +61,130 @@ def _cols(df: pd.DataFrame, step: dict, numeric_only: bool = False, categorical_
 
 # ------------------------------------------------------------------ stage: rows
 
-def apply_row_steps(df: pd.DataFrame, steps: list[dict]) -> pd.DataFrame:
+def _ints(text, what: str) -> list[int]:
+    out = []
+    for bit in str(text or "").replace(";", ",").split(","):
+        bit = bit.strip()
+        if not bit:
+            continue
+        if not bit.isdigit() or int(bit) < 1:
+            raise ValueError(f"{what} must be whole numbers above 0, separated by commas (got {bit!r})")
+        out.append(int(bit))
+    return out
+
+
+def parse_aggregations(text: str, columns) -> dict[str, list[str]]:
+    """'amount:sum, amount:mean, id:count' -> {'amount': ['sum', 'mean'], 'id': ['count']}."""
+    out: dict[str, list[str]] = {}
+    for bit in str(text or "").split(","):
+        bit = bit.strip()
+        if not bit:
+            continue
+        col, _, fn = bit.rpartition(":")
+        col, fn = col.strip(), fn.strip().lower()
+        if not col or fn not in AGGREGATIONS:
+            raise ValueError(f"Write each aggregation as column:function, with a function from {', '.join(AGGREGATIONS)} (got {bit!r})")
+        if col not in columns:
+            raise ValueError(f"Column {col!r} isn't in the data")
+        out.setdefault(col, []).append(fn)
+    if not out:
+        raise ValueError("Add at least one aggregation, e.g. amount:sum")
+    return out
+
+
+def join_table(df: pd.DataFrame, other: pd.DataFrame, p: dict) -> pd.DataFrame:
+    left = (p.get("left_on") or "").strip()
+    right = (p.get("right_on") or "").strip() or left
+    if left not in df.columns:
+        raise ValueError(f"Key column {left!r} isn't in this dataset")
+    if right not in other.columns:
+        raise ValueError(f"Key column {right!r} isn't in the other dataset")
+    if other[right].duplicated().any() and p.get("how", "left") == "left":
+        # A left join on a key that repeats on the right would add rows; keep the first match so row counts stay put.
+        other = other.drop_duplicates(subset=[right], keep="first")
+    out = df.merge(other, how=p.get("how", "left"), left_on=left, right_on=right, suffixes=("", p.get("suffix") or "_right"))
+    if right != left and right in out.columns:
+        out = out.drop(columns=[right])
+    return out.reset_index(drop=True)
+
+
+def lag_features(df: pd.DataFrame, p: dict) -> pd.DataFrame:
+    """Past values only: lag k is the value k rows earlier, and rolling windows end at the previous row,
+    so no feature ever sees the row it describes (no leakage from the current target)."""
+    cols = [c for c in (p.get("columns") or []) if c in df.columns] or df.select_dtypes(include="number").columns.tolist()
+    order = (p.get("order_by") or "").strip()
+    group = (p.get("group_by") or "").strip()
+    if order:
+        if order not in df.columns:
+            raise ValueError(f"Time column {order!r} isn't in the data")
+        key = pd.to_datetime(df[order], errors="coerce") if not pd.api.types.is_numeric_dtype(df[order]) else df[order]
+        df = df.assign(_kq_order=key).sort_values("_kq_order", kind="stable").drop(columns="_kq_order").reset_index(drop=True)
+    if group and group not in df.columns:
+        raise ValueError(f"Series column {group!r} isn't in the data")
+    lags, windows = _ints(p.get("lags"), "Lags"), _ints(p.get("windows"), "Windows")
+    if not lags and not windows:
+        raise ValueError("Give at least one lag or window")
+    stats = {"mean": ["mean"], "mean+std": ["mean", "std"], "mean+std+min+max": ["mean", "std", "min", "max"]}[p.get("stats", "mean")]
+    new = {}
+    for c in cols:
+        if not pd.api.types.is_numeric_dtype(df[c]):
+            continue
+        s = df.groupby(group, sort=False)[c] if group else df[c]
+        for k in lags:
+            new[f"{c}_lag{k}"] = s.shift(k)
+        prev = s.shift(1)
+        for w in windows:
+            r = (prev.groupby(df[group], sort=False) if group else prev).rolling(w, min_periods=1)
+            for st in stats:
+                v = getattr(r, st)()
+                new[f"{c}_roll{w}_{st}"] = v.reset_index(level=0, drop=True) if group else v
+    return pd.concat([df, pd.DataFrame(new, index=df.index)], axis=1)
+
+
+def clean_text(df: pd.DataFrame, p: dict) -> pd.DataFrame:
+    import re
+
+    cols = [c for c in (p.get("columns") or []) if c in df.columns] or df.select_dtypes(include=["object", "string"]).columns.tolist()
+    pattern = p.get("pattern") or ""
+    if pattern:
+        try:
+            re.compile(pattern)
+        except re.error as e:
+            raise ValueError(f"The pattern isn't a valid regular expression: {e}") from None
+    for c in cols:
+        s = df[c].astype("string")
+        if pattern:
+            s = s.str.replace(pattern, p.get("replacement") or "", regex=True)
+        if p.get("lowercase", True):
+            s = s.str.lower()
+        if p.get("remove_punctuation"):
+            s = s.str.replace(r"[^\w\s]", " ", regex=True)
+        if p.get("remove_digits"):
+            s = s.str.replace(r"\d+", " ", regex=True)
+        if p.get("collapse_spaces", True):
+            s = s.str.replace(r"\s+", " ", regex=True)
+        if p.get("strip", True):
+            s = s.str.strip()
+        df[c] = s
+    return df
+
+
+def load_tables(steps: list[dict]) -> dict:
+    """Read the datasets that join steps name (paths were filled in and checked by the API)."""
+    from pathlib import Path
+
+    from kerniq_classic.data import load_frame
+
+    out = {}
+    for st in steps or []:
+        p = st.get("params") or {}
+        if st.get("type") == "join" and p.get("_path") and str(p.get("dataset")) not in out:
+            out[str(p["dataset"])] = load_frame(Path(p["_path"]), p.get("_format", "csv"))
+    return out
+
+
+def apply_row_steps(df: pd.DataFrame, steps: list[dict], tables: dict | None = None) -> pd.DataFrame:
+    """tables: other datasets used by join steps, keyed by dataset id (loaded by the caller)."""
     for step in steps:
         kind, p = step["type"], step.get("params", {})
         if PREPROCESSING_STEPS[kind]["stage"] != "rows":
@@ -106,6 +229,43 @@ def apply_row_steps(df: pd.DataFrame, steps: list[dict]) -> pd.DataFrame:
                     df = df.drop(columns=[c])
         elif kind == "create_feature" and p.get("name") and p.get("expression"):
             df[p["name"]] = df.eval(p["expression"], engine="python")
+        elif kind == "join":
+            key = str(p.get("dataset") or "")
+            other = (tables or {}).get(key)
+            if other is None and p.get("_path"):
+                other = load_tables([step]).get(key)
+            if other is None:
+                raise ValueError("Choose the dataset to join")
+            df = join_table(df, other, p)
+        elif kind == "group_aggregate":
+            groups = [c for c in (p.get("group_by") or []) if c in df.columns]
+            if not groups:
+                raise ValueError("Choose the columns to group by")
+            aggs = parse_aggregations(p.get("aggregations", ""), df.columns)
+            out = df.groupby(groups, dropna=False, sort=True).agg(aggs)
+            out.columns = [f"{c}_{fn}" for c, fn in out.columns]
+            df = out.reset_index()
+        elif kind == "pivot":
+            index = [c for c in (p.get("index") or []) if c in df.columns]
+            col, val = (p.get("columns_from") or "").strip(), (p.get("values") or "").strip()
+            for name, c in (("columns from", col), ("values", val)):
+                if c not in df.columns:
+                    raise ValueError(f"The {name} column {c!r} isn't in the data")
+            if not index:
+                raise ValueError("Choose the index columns that identify each row")
+            if df[col].nunique() > 500:
+                raise ValueError(f"{col!r} has {df[col].nunique()} distinct values; pivoting would make too many columns (limit 500)")
+            out = df.pivot_table(index=index, columns=col, values=val, aggfunc=p.get("aggfunc", "mean"), dropna=False)
+            out.columns = [f"{val}_{c}" for c in out.columns]
+            df = out.reset_index()
+        elif kind == "unpivot":
+            ids = [c for c in (p.get("id_columns") or []) if c in df.columns]
+            vals = [c for c in (p.get("value_columns") or []) if c in df.columns and c not in ids] or None
+            df = df.melt(id_vars=ids, value_vars=vals, var_name=p.get("var_name") or "variable", value_name=p.get("value_name") or "value")
+        elif kind == "text_clean":
+            df = clean_text(df, p)
+        elif kind == "lag_features":
+            df = lag_features(df, p)
         elif kind == "custom_python" and p.get("code"):
             scope: dict = {"pd": pd, "np": np}
             exec(compile(p["code"], "<custom step>", "exec"), scope)  # noqa: S102 - runs inside the isolated worker

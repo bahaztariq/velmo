@@ -240,9 +240,35 @@ PREPROCESSING_STEPS: dict[str, dict] = {
     "smote": {"label": "Balance classes", "group": "Sampling", "stage": "train_rows",
               "params": [P("method", "choice", "smote", choices=["smote", "borderline_smote", "adasyn", "smote_tomek", "random_over", "random_under", "near_miss"]),
                          P("k_neighbors", "int", 5, min=1, max=50)]},
+    "join": {"label": "Join another dataset", "group": "Combine and reshape", "stage": "rows",
+             "params": [P("dataset", "dataset", ""), P("left_on", "text", "", placeholder="Key column in this dataset, e.g. customer_id"),
+                        P("right_on", "text", "", placeholder="Key column in the other dataset (blank: same name)"),
+                        P("how", "choice", "left", choices=["left", "inner", "outer"]), P("suffix", "text", "_right")]},
+    "group_aggregate": {"label": "Group and aggregate", "group": "Combine and reshape", "stage": "rows",
+                        "params": [P("group_by", "columns", []),
+                                   P("aggregations", "text", "", placeholder="amount:sum, amount:mean, order_id:count")]},
+    "pivot": {"label": "Pivot (long to wide)", "group": "Combine and reshape", "stage": "rows",
+              "params": [P("index", "columns", []), P("columns_from", "text", "", placeholder="Column whose values become new columns"),
+                         P("values", "text", "", placeholder="Column with the values to fill in"),
+                         P("aggfunc", "choice", "mean", choices=["mean", "sum", "count", "min", "max", "first"])]},
+    "unpivot": {"label": "Unpivot (wide to long)", "group": "Combine and reshape", "stage": "rows",
+                "params": [P("id_columns", "columns", []), P("value_columns", "columns", []), P("var_name", "text", "variable"),
+                           P("value_name", "text", "value")]},
+    "text_clean": {"label": "Clean text", "group": "Cleaning", "stage": "rows",
+                   "params": [P("columns", "columns", []), P("lowercase", "bool", True), P("strip", "bool", True),
+                              P("remove_punctuation", "bool", False), P("remove_digits", "bool", False), P("collapse_spaces", "bool", True),
+                              P("pattern", "text", "", placeholder="Optional regex to replace, e.g. https?://\\S+"),
+                              P("replacement", "text", "")]},
+    "lag_features": {"label": "Lag and rolling features (time series)", "group": "Feature engineering", "stage": "rows",
+                     "params": [P("columns", "columns", []), P("order_by", "text", "", placeholder="Time column to sort by"),
+                                P("group_by", "text", "", placeholder="Optional series id, e.g. store_id"),
+                                P("lags", "text", "1", placeholder="1, 7"), P("windows", "text", "", placeholder="3, 7"),
+                                P("stats", "choice", "mean", choices=["mean", "mean+std", "mean+std+min+max"])]},
     "custom_python": {"label": "Custom Python", "group": "Custom", "stage": "rows",
                       "params": [P("code", "code", "def transform(df):\n    # df is a pandas DataFrame\n    return df\n")]},
 }
+
+AGGREGATIONS = ["sum", "mean", "median", "min", "max", "count", "nunique", "std", "first", "last"]
 
 # Scoring names (scikit-learn scorer strings) offered for cross-validation and search.
 SCORING: dict[str, list[str]] = {
