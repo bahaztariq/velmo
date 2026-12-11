@@ -154,6 +154,13 @@ def _validate_classic(body: ExperimentIn, columns: list[str]) -> None:
     unknown = [f for f in features if columns and f not in columns]
     if unknown:
         bad(f"Unknown feature columns: {', '.join(unknown[:5])}")
+    if (cfg.get("calibration") or {}).get("method", "none") not in ("none", "sigmoid", "isotonic"):
+        bad("Calibration must be none, sigmoid or isotonic")
+    thr = (cfg.get("threshold") or {}).get("metric", "none")
+    if thr not in ("none", "f1", "balanced_accuracy", "youden", "mcc", "accuracy"):
+        bad("Threshold metric must be none, f1, balanced_accuracy, youden, mcc or accuracy")
+    if (thr != "none" or (cfg.get("calibration") or {}).get("method", "none") != "none") and body.task != "classification":
+        bad("Calibration and threshold tuning are for classification")
     split = cfg.get("split") or {}
     test, val = float(split.get("test_size", 0.2)), float(split.get("val_size", 0.1))
     if not (0 <= test < 0.9 and 0 <= val < 0.9 and test + val < 0.9):
@@ -643,7 +650,8 @@ async def predict(experiment_id: uuid.UUID, body: PredictIn, db: DB, user: Curre
     art = await _model_artifact(db, exp)
     queue, prefix, _ = MODEL_FORMATS[art.format]
     try:
-        return await run_in_threadpool(jobs.run_sync, f"{prefix}.predict", [art.path, body.rows], queue, 60)
+        args = [art.path, body.rows, True] if body.explain and art.format == "joblib" else [art.path, body.rows]
+        return await run_in_threadpool(jobs.run_sync, f"{prefix}.predict", args, queue, 90 if body.explain else 60)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Prediction failed: {exc}"[:500]) from None
 

@@ -103,3 +103,23 @@ def test_ensemble_needs_two_members(project, churn):
     exp = run(make_experiment(project, ds, "classification", "voting_classifier", target="churn", preprocessing=STEPS,
                               params={"estimators": ["random_forest"]}))
     assert exp.status == RunStatus.failed and "at least two" in exp.error
+
+
+def test_batch_prediction_file_and_row_explanations(project, churn, tmp_path):
+    import pandas as pd
+
+    from kerniq_classic import worker
+
+    ds = make_dataset(project, churn)
+    exp = run(make_experiment(project, ds, "classification", "random_forest", target="churn", preprocessing=STEPS))
+    with session() as s:
+        path = s.scalar(select(Artifact).where(Artifact.experiment_id == exp.id)).path
+    src = tmp_path / "new.csv"
+    churn.drop(columns=["churn"]).head(130).to_csv(src, index=False)
+    out = tmp_path / "pred.parquet"
+    assert worker.predict_file(path, str(src), "csv", str(out), chunk=50) == {"rows": 130}
+    got = pd.read_parquet(out)
+    assert len(got) == 130 and set(got.prediction) <= {"yes", "no"}
+    assert np.allclose(got["probability_yes"] + got["probability_no"], 1)
+    res = worker.predict(path, churn.head(2).to_dict("records"), True)
+    assert len(res["explanations"]) == 2 and res["explanations"][0]["contributions"][0]["feature"]

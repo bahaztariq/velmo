@@ -211,6 +211,7 @@ class ExportIn(BaseModel):
 
 class PredictIn(BaseModel):
     rows: list[dict] = Field(min_length=1, max_length=1000)
+    explain: bool = Field(default=False, description="Classic models: add each row's top feature contributions (SHAP)")
 
 
 # ---- preprocessing pipelines

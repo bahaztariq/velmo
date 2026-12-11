@@ -54,7 +54,7 @@ def preview(dataset_path: str, fmt: str, steps: list[dict], task: str | None = N
 
 
 @celery_app.task(name="kerniq.classic.predict")
-def predict(model_path: str, rows: list[dict]) -> dict:
+def predict(model_path: str, rows: list[dict], explain: bool = False) -> dict:
     import joblib
 
     bundle = joblib.load(model_path)
@@ -63,7 +63,47 @@ def predict(model_path: str, rows: list[dict]) -> dict:
     proba = bundle.predict_proba(df)
     if proba is not None:
         out["probabilities"] = proba
+    if explain:
+        from kerniq_classic.insights import explain_rows
+
+        out["explanations"] = explain_rows(bundle, df)
     return out
+
+
+@celery_app.task(name="kerniq.classic.predict_file")
+def predict_file(model_path: str, in_path: str, fmt: str, out_path: str, chunk: int = 50_000) -> dict:
+    """Predict every row of a table and write it back with prediction (and probability) columns."""
+    import joblib
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    bundle = joblib.load(model_path)
+    df = load_frame(Path(in_path), fmt)
+    taken = {"prediction", *[c for c in df.columns if str(c).startswith("probability_")]} & set(map(str, df.columns))
+    if taken:
+        raise ValueError(f"The input already has column(s) {', '.join(sorted(taken))}; rename them first")
+    writer, rows = None, 0
+    try:
+        for start in range(0, len(df), chunk):
+            part = df.iloc[start:start + chunk].reset_index(drop=True)
+            res = part.copy()
+            pred = bundle.predict(part)
+            res["prediction"] = [p if not isinstance(p, list) else str(p) for p in pred]
+            proba = bundle.predict_proba(part)
+            if proba:
+                for cls in proba[0]:
+                    res[f"probability_{cls}"] = [p[cls] for p in proba]
+            table = pa.Table.from_pandas(res, preserve_index=False)
+            if writer is None:
+                writer = pq.ParquetWriter(out_path, table.schema)
+            writer.write_table(table.cast(writer.schema, safe=False))
+            rows += len(part)
+    finally:
+        if writer:
+            writer.close()
+    if writer is None:
+        df.assign(prediction=pd.Series(dtype=object)).to_parquet(out_path, index=False)
+    return {"rows": rows}
 
 
 @celery_app.task(name="kerniq.classic.export")
