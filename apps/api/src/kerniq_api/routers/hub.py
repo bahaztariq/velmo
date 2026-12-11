@@ -36,7 +36,7 @@ async def search_models(_: CurrentUser, q: str = "", source: Source = "all",
 @router.get("/hub/huggingface/splits")
 async def hf_splits(_: CurrentUser, dataset: str) -> list[dict]:
     """Configs and splits of a Hugging Face dataset, to choose what to import."""
-    async with httpx.AsyncClient(timeout=hub.TIMEOUT) as c:
+    async with httpx.AsyncClient(timeout=hub.TIMEOUT, follow_redirects=True) as c:  # renamed repos redirect
         try:
             return await hub.hf_splits(imports.normalize_ref(ImportSource.huggingface, dataset), c)
         except PermissionError as exc:
@@ -44,8 +44,13 @@ async def hf_splits(_: CurrentUser, dataset: str) -> list[dict]:
         except imports.ImportError_ as exc:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from None
         except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 501:  # the dataset viewer doesn't support this repo (e.g. a loading script)
+                raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Hugging Face can't list this dataset's splits. "
+                                    "The default (train) split will be imported.") from None
             raise HTTPException(status.HTTP_502_BAD_GATEWAY,
                                 f"Hugging Face returned {exc.response.status_code}") from None
+        except httpx.HTTPError:
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Hugging Face didn't respond. Check the server's internet access.") from None
 
 
 class ImportIn(BaseModel):
