@@ -18,21 +18,31 @@ dependencies = [
     "pyarrow>=20",
     "safetensors>=0.5",
     "sentencepiece>=0.2",
-    "torch>=2.15.0",
     "transformers>=4.50",
     "trl>=0.20",
 ]
 
 [project.optional-dependencies]
-# 4-bit and 8-bit loading (QLoRA) and Unsloth need an NVIDIA GPU; the GPU image installs them.
-gpu = ["bitsandbytes>=0.45"]
+# Pick one: cpu installs the small CPU build of torch; gpu installs the CUDA build plus
+# bitsandbytes for 4-bit and 8-bit loading (QLoRA). Unsloth also needs gpu.
+cpu = ["torch>=2.15.0"]
+gpu = ["torch>=2.15.0", "bitsandbytes>=0.45"]
 
 [build-system]
 requires = ["uv_build>=0.11.32,<0.12.0"]
 build-backend = "uv_build"
 
+[tool.uv]
+conflicts = [[{ extra = "cpu" }, { extra = "gpu" }]]
+
 [tool.uv.sources]
 kerniq-api = { path = "../../apps/api", editable = true }
+torch = [{ index = "pytorch-cpu", extra = "cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
