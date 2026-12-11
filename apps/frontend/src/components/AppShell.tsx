@@ -1,7 +1,7 @@
 import * as DM from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  Boxes, Check, ChevronsUpDown, Code2, Cpu, Database, FlaskConical, FolderKanban, LayoutGrid, LogOut, Moon, Plus, Settings, Sun, Timer,
+  Boxes, Check, ChevronDown, ChevronsUpDown, Code2, Cpu, Database, FlaskConical, FolderKanban, LayoutGrid, LogOut, Moon, Plus, Settings, Sun, Timer,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { NavLink, Outlet } from 'react-router'
@@ -11,38 +11,34 @@ import { useTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { LogoMark } from './Logo'
 import { NotificationBell } from './Notifications'
+import { QuickSearch } from './QuickSearch'
 import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
 import { Field, Input } from './ui/input'
 import { ErrorText } from './ui/misc'
 
-const NAV: { to: string; label: string; icon: ReactNode; soon?: string }[] = [
+const NAV: { to: string; label: string; icon: ReactNode }[] = [
   { to: '/', label: 'Overview', icon: <LayoutGrid /> },
   { to: '/projects', label: 'Projects', icon: <FolderKanban /> },
   { to: '/datasets', label: 'Datasets', icon: <Database /> },
   { to: '/models', label: 'Models', icon: <Boxes /> },
   { to: '/experiments', label: 'Experiments', icon: <FlaskConical /> },
-  { to: '/jobs', label: 'Training jobs', icon: <Timer /> },
+  { to: '/jobs', label: 'Jobs', icon: <Timer /> },
   { to: '/compute', label: 'Compute', icon: <Cpu /> },
   { to: '/code', label: 'Code Studio', icon: <Code2 /> },
 ]
 
-function NavItem({ to, label, icon, soon }: (typeof NAV)[number]) {
+function NavItem({ to, label }: (typeof NAV)[number]) {
   return (
     <NavLink
       to={to}
       end={to === '/'}
       className={({ isActive }) =>
-        cn(
-          'group flex h-7 items-center gap-2.5 rounded-md px-2 text-[13px] transition-colors [&_svg]:size-4',
-          isActive ? 'bg-hover text-fg' : 'text-dim hover:bg-hover/60 hover:text-fg',
-          soon && 'text-faint',
-        )
+        cn('relative flex h-14 shrink-0 items-center px-2.5 text-[13px] transition-colors',
+          isActive ? 'font-semibold text-fg after:absolute after:inset-x-2.5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent' : 'text-dim hover:text-fg')
       }
     >
-      {icon}
-      <span className="flex-1">{label}</span>
-      {soon && <span className="text-[10px] text-faint">{soon}</span>}
+      {label}
     </NavLink>
   )
 }
@@ -64,11 +60,11 @@ function WorkspaceSwitcher() {
   return (
     <>
       <DM.Root>
-        <DM.Trigger className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover">
-          <LogoMark size={22} />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-semibold">{workspace.name}</span>
-            <span className="block text-[11px] capitalize text-faint">{workspace.role}</span>
+        <DM.Trigger className="flex items-center gap-2 rounded-lg px-1.5 py-1 text-left hover:bg-hover" aria-label="Switch workspace">
+          <LogoMark size={26} />
+          <span className="min-w-0 max-w-40 max-lg:hidden">
+            <span className="block truncate text-[13px] font-semibold leading-4">{workspace.name}</span>
+            <span className="block text-[11px] capitalize leading-4 text-faint">{workspace.role}</span>
           </span>
           <ChevronsUpDown className="size-3.5 text-faint" />
         </DM.Trigger>
@@ -104,33 +100,51 @@ function WorkspaceSwitcher() {
   )
 }
 
-export function AppShell() {
+function UserMenu() {
   const { user } = useSession()
   const signOut = useSignOut()
+  return (
+    <DM.Root>
+      <DM.Trigger className="flex items-center gap-2 rounded-lg py-1 pl-1 pr-1.5 hover:bg-hover" aria-label="Account">
+        <span className="grid size-8 place-items-center rounded-full bg-accent/15 text-[12px] font-semibold text-accent">{user.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>
+        <span className="min-w-0 text-left max-xl:hidden">
+          <span className="block max-w-36 truncate text-[13px] font-medium leading-4">{user.name}</span>
+          <span className="block max-w-36 truncate text-[11px] leading-4 text-faint">{user.email}</span>
+        </span>
+        <ChevronDown className="size-3.5 text-faint" />
+      </DM.Trigger>
+      <DM.Portal>
+        <DM.Content align="end" sideOffset={6} className="z-50 w-52 rounded-lg border border-line bg-raised p-1 shadow-xl shadow-black/20">
+          <DM.Item asChild><NavLink to="/settings" className="flex items-center gap-2 rounded px-2 py-1.5 text-[13px] outline-none data-highlighted:bg-hover"><Settings className="size-3.5" />Settings</NavLink></DM.Item>
+          <DM.Separator className="my-1 h-px bg-line" />
+          <DM.Item onSelect={signOut} className="flex cursor-default items-center gap-2 rounded px-2 py-1.5 text-[13px] text-dim outline-none data-highlighted:bg-hover data-highlighted:text-fg"><LogOut className="size-3.5" />Sign out</DM.Item>
+        </DM.Content>
+      </DM.Portal>
+    </DM.Root>
+  )
+}
+
+export function AppShell() {
   const [theme, toggleTheme] = useTheme()
   return (
-    <div className="flex min-h-screen">
-      <aside className="sticky top-0 flex h-screen w-[228px] shrink-0 flex-col border-r border-line bg-panel px-2.5 py-3 max-md:hidden">
-        <WorkspaceSwitcher />
-        <nav className="mt-4 flex flex-1 flex-col gap-0.5" aria-label="Main">
-          {NAV.map((n) => <NavItem key={n.to} {...n} />)}
-        </nav>
-        <div className="space-y-0.5 border-t border-line pt-2">
-          <NavItem to="/settings" label="Settings" icon={<Settings />} />
-          <div className="flex items-center gap-2 px-2 py-1.5">
-            <span className="grid size-6 place-items-center rounded-full bg-hover text-[11px] font-semibold">{user.name.slice(0, 1).toUpperCase()}</span>
-            <span className="min-w-0 flex-1 truncate text-xs text-dim">{user.email}</span>
+    <div className="min-h-screen">
+      <header className="sticky top-0 z-40 border-b border-line bg-panel/95 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-3 px-4 lg:px-8">
+          <WorkspaceSwitcher />
+          <nav className="flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none]" aria-label="Main">
+            {NAV.map((n) => <NavItem key={n.to} {...n} />)}
+          </nav>
+          <QuickSearch />
+          <div className="flex items-center gap-1">
+            <button onClick={toggleTheme} className="grid size-8 place-items-center rounded-lg text-dim hover:bg-hover hover:text-fg" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
+              {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
+            </button>
             <NotificationBell />
-            <button onClick={toggleTheme} className="rounded p-1 text-faint hover:bg-hover hover:text-fg" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
-              {theme === 'dark' ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
-            </button>
-            <button onClick={signOut} className="rounded p-1 text-faint hover:bg-hover hover:text-fg" aria-label="Sign out" title="Sign out">
-              <LogOut className="size-3.5" />
-            </button>
           </div>
+          <UserMenu />
         </div>
-      </aside>
-      <main className="min-w-0 flex-1">
+      </header>
+      <main className="mx-auto min-w-0 max-w-[1600px]">
         <Outlet />
       </main>
     </div>
