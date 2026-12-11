@@ -193,7 +193,8 @@ export function ExperimentDetailPage() {
 
   if (q.isError) return <div className="p-8"><Empty title="Run not found">It may have been deleted, or you don't have access.</Empty></div>
   if (!exp) return null
-  const model = artifacts.data?.find((a) => a.format in EXPORTS)
+  // Forecasters are saved as joblib too, but they have no feature table to export to ONNX.
+  const model = exp?.task === 'forecasting' ? undefined : artifacts.data?.find((a) => a.format in EXPORTS)
   const deep = exp.framework === 'pytorch' || exp.framework === 'keras'
   const ft = exp.framework === 'finetune'
   const pausable = deep || ft

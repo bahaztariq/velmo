@@ -304,6 +304,6 @@ def run_forecast(df: pd.DataFrame, cfg: dict, algorithm: str, params: dict, seed
             "future": future,
             "model": getattr(final, "used", None),
         },
-        "split_sizes": {"train": len(train), "test": h},
+        "split_sizes": {"train": len(train), "val": 0, "test": h},
     }
     return metrics, results, bundle

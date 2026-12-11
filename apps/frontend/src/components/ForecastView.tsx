@@ -17,8 +17,9 @@ export function ForecastCharts({ exp }: { exp: Experiment }) {
   if (!f) return null
   const pts = new Map<string, Point>()
   const at = (d: string) => pts.get(d) ?? (pts.set(d, { date: d }), pts.get(d)!)
-  f.history.dates.forEach((d: string, i: number) => { at(d).history = f.history.values[i] })
   const ho = f.holdout
+  const held = new Set<string>(ho.dates.slice(1))  // the first held-out point stays on the history line so the two join
+  f.history.dates.forEach((d: string, i: number) => { if (!held.has(d)) at(d).history = f.history.values[i] })
   ho.dates.forEach((d: string, i: number) => {
     const p = at(d)
     p.actual = ho.actual[i]; p.predicted = ho.predicted[i]; p.baseline = ho.baseline[i]
