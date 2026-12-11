@@ -1,10 +1,10 @@
 import * as DM from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  Boxes, Check, ChevronDown, ChevronsUpDown, Code2, Cpu, Database, FlaskConical, FolderKanban, LayoutGrid, LogOut, Moon, Plus, Settings, Sun, Timer,
+  Boxes, Check, ChevronsUpDown, Code2, Cpu, Database, FlaskConical, FolderKanban, LayoutGrid, LogOut, Menu, Moon, Plus, Settings, Sun, Timer,
 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
-import { NavLink, Outlet } from 'react-router'
+import { useEffect, useState, type ReactNode } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router'
 import { api } from '@/lib/api'
 import { useSession, useSignOut } from '@/lib/session'
 import { useTheme } from '@/lib/theme'
@@ -33,18 +33,13 @@ function NavItem({ to, label, icon }: (typeof NAV)[number]) {
     <NavLink
       to={to}
       end={to === '/'}
-      title={label}
       className={({ isActive }) =>
-        cn('relative flex h-14 shrink-0 items-center gap-1.5 px-2.5 text-[13px] transition-colors [&_svg]:size-4',
-          isActive ? 'font-semibold text-fg after:absolute after:inset-x-2.5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent' : 'text-dim hover:text-fg')
+        cn('flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors [&_svg]:size-4 [&_svg]:shrink-0',
+          isActive ? 'bg-hover font-semibold text-fg [&_svg]:text-accent' : 'text-dim hover:bg-hover/60 hover:text-fg')
       }
     >
-      {({ isActive }) => (
-        <>
-          <span className={isActive ? 'text-accent' : ''}>{icon}</span>
-          <span className="max-xl:sr-only">{label}</span>
-        </>
-      )}
+      {icon}
+      <span className="truncate">{label}</span>
     </NavLink>
   )
 }
@@ -66,9 +61,9 @@ function WorkspaceSwitcher() {
   return (
     <>
       <DM.Root>
-        <DM.Trigger className="flex items-center gap-2 rounded-lg px-1.5 py-1 text-left hover:bg-hover" aria-label="Switch workspace">
+        <DM.Trigger className="flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-hover" aria-label="Switch workspace">
           <LogoMark size={26} />
-          <span className="min-w-0 max-w-40 max-lg:hidden">
+          <span className="min-w-0 flex-1">
             <span className="block truncate text-[13px] font-semibold leading-4">{workspace.name}</span>
             <span className="block text-[11px] capitalize leading-4 text-faint">{workspace.role}</span>
           </span>
@@ -111,16 +106,16 @@ function UserMenu() {
   const signOut = useSignOut()
   return (
     <DM.Root>
-      <DM.Trigger className="flex items-center gap-2 rounded-lg py-1 pl-1 pr-1.5 hover:bg-hover" aria-label="Account">
-        <span className="grid size-8 place-items-center rounded-full bg-accent/15 text-[12px] font-semibold text-accent">{user.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>
-        <span className="min-w-0 text-left max-2xl:hidden">
-          <span className="block max-w-36 truncate text-[13px] font-medium leading-4">{user.name}</span>
-          <span className="block max-w-36 truncate text-[11px] leading-4 text-faint">{user.email}</span>
+      <DM.Trigger className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1 pl-1 pr-1.5 text-left hover:bg-hover" aria-label="Account">
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent/15 text-[12px] font-semibold text-accent">{user.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] font-medium leading-4">{user.name}</span>
+          <span className="block truncate text-[11px] leading-4 text-faint">{user.email}</span>
         </span>
-        <ChevronDown className="size-3.5 text-faint" />
+        <ChevronsUpDown className="size-3.5 shrink-0 text-faint" />
       </DM.Trigger>
       <DM.Portal>
-        <DM.Content align="end" sideOffset={6} className="z-50 w-52 rounded-lg border border-line bg-raised p-1 shadow-xl shadow-black/20">
+        <DM.Content side="top" align="start" sideOffset={6} className="z-50 w-52 rounded-lg border border-line bg-raised p-1 shadow-xl shadow-black/20">
           <DM.Item asChild><NavLink to="/settings" className="flex items-center gap-2 rounded px-2 py-1.5 text-[13px] outline-none data-highlighted:bg-hover"><Settings className="size-3.5" />Settings</NavLink></DM.Item>
           <DM.Separator className="my-1 h-px bg-line" />
           <DM.Item onSelect={signOut} className="flex cursor-default items-center gap-2 rounded px-2 py-1.5 text-[13px] text-dim outline-none data-highlighted:bg-hover data-highlighted:text-fg"><LogOut className="size-3.5" />Sign out</DM.Item>
@@ -130,28 +125,66 @@ function UserMenu() {
   )
 }
 
-export function AppShell() {
+function ThemeToggle() {
   const [theme, toggleTheme] = useTheme()
   return (
+    <button onClick={toggleTheme} className="grid size-8 place-items-center rounded-lg text-dim hover:bg-hover hover:text-fg" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
+      {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
+    </button>
+  )
+}
+
+function Sidebar() {
+  return (
+    <div className="flex h-full flex-col gap-3 p-3">
+      <WorkspaceSwitcher />
+      <QuickSearch wide />
+      <nav className="-mx-1 flex-1 space-y-0.5 overflow-y-auto px-1" aria-label="Main">
+        {NAV.map((n) => <NavItem key={n.to} {...n} />)}
+      </nav>
+      <NavItem to="/settings" label="Settings" icon={<Settings />} />
+      <div className="-mt-1 flex items-center gap-1 border-t border-line pt-3">
+        <UserMenu />
+        <NotificationBell side="right" />
+        <ThemeToggle />
+      </div>
+    </div>
+  )
+}
+
+export function AppShell() {
+  const [open, setOpen] = useState(false)
+  const { pathname } = useLocation()
+  useEffect(() => setOpen(false), [pathname])
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+  return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-40 border-b border-line bg-panel/95 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-3 px-4 lg:px-8">
-          <WorkspaceSwitcher />
-          <nav className="flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none]" aria-label="Main">
-            {NAV.map((n) => <NavItem key={n.to} {...n} />)}
-          </nav>
-          <QuickSearch />
-          <div className="flex items-center gap-1">
-            <button onClick={toggleTheme} className="grid size-8 place-items-center rounded-lg text-dim hover:bg-hover hover:text-fg" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
-              {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
-            </button>
-            <NotificationBell />
-          </div>
-          <UserMenu />
-        </div>
+      {/* Desktop: a fixed sidebar. Phones and small tablets: a top bar whose menu slides the same sidebar in. */}
+      <aside className="fixed inset-y-0 left-0 z-40 w-60 border-r border-line bg-panel max-lg:hidden">
+        <Sidebar />
+      </aside>
+      <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-line bg-panel/95 px-3 backdrop-blur lg:hidden">
+        <button onClick={() => setOpen(true)} className="grid size-9 place-items-center rounded-lg text-dim hover:bg-hover hover:text-fg" aria-label="Open menu"><Menu className="size-5" /></button>
+        <LogoMark size={22} />
+        <span className="flex-1 font-display text-[15px] font-bold tracking-[-0.02em]">kerniq</span>
+        <QuickSearch />
+        <NotificationBell />
       </header>
-      <main className="mx-auto min-w-0 max-w-[1600px]">
-        <Outlet />
+      {open && (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+          <button className="absolute inset-0 bg-black/40" aria-label="Close menu" onClick={() => setOpen(false)} />
+          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r border-line bg-panel shadow-2xl">
+            <Sidebar />
+          </aside>
+        </div>
+      )}
+      <main className="min-w-0 lg:pl-60">
+        <div className="mx-auto max-w-[1600px]"><Outlet /></div>
       </main>
     </div>
   )
