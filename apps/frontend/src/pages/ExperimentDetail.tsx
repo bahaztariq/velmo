@@ -7,6 +7,7 @@ import { ChartFrame, fmt, LineSeries } from '@/components/charts'
 import { CodeDialog } from '@/components/CodeDialog'
 import { DeployPanel } from '@/components/Deploy'
 import { EvaluationView } from '@/components/Evaluation'
+import { ForecastPredict } from '@/components/ForecastView'
 import { Notes } from '@/components/Notes'
 import { ChatTest, FineTuneCharts, Samples } from '@/components/FineTuneRun'
 import { duration, StatusPill } from '@/components/RunStatus'
@@ -253,7 +254,7 @@ export function ExperimentDetailPage() {
             {script && <Panel title="Script"><pre className="max-h-[480px] overflow-auto p-4 font-mono text-[12px]">{cfg.code}</pre></Panel>}
             {!ft && !script && exp.status === 'completed' && <EvaluationView exp={exp} series={series.data} />}
             {!ft && !script && (active || exp.status === 'paused') && series.data && Object.keys(series.data).length > 0 && <EvaluationView exp={{ ...exp, results: {}, metrics: {} }} series={series.data} />}
-            {!ft && !script && exp.status === 'completed' && exp.task !== 'dimensionality_reduction' && exp.task !== 'clustering' && (exp.results?.input_shape?.length === 3 ? <PredictImage exp={exp} /> : <Predict exp={exp} classic={model?.format === 'joblib'} />)}
+            {!ft && !script && exp.status === 'completed' && exp.task !== 'dimensionality_reduction' && exp.task !== 'clustering' && (exp.task === 'forecasting' ? <ForecastPredict exp={exp} /> : exp.results?.input_shape?.length === 3 ? <PredictImage exp={exp} /> : <Predict exp={exp} classic={model?.format === 'joblib'} />)}
             {!script && exp.status === 'completed' && artifacts.data?.some((a) => a.kind === 'model') && <DeployPanel exp={exp} />}
           </div>
           <div className="space-y-4">

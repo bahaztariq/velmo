@@ -38,8 +38,8 @@ export function ChartFrame({ title, note, children, height = 220, legend }: { ti
   )
 }
 
-export function Legend({ items }: { items: string[] }) {
-  return <>{items.map((n, i) => <span key={n} className="flex items-center gap-1.5"><i className="inline-block h-0.5 w-3 rounded" style={{ background: seriesColor(i) }} />{n}</span>)}</>
+export function Legend({ items, colors }: { items: string[]; colors?: string[] }) {
+  return <>{items.map((n, i) => <span key={n} className="flex items-center gap-1.5"><i className="inline-block h-0.5 w-3 rounded" style={{ background: colors?.[i] ?? seriesColor(i) }} />{n}</span>)}</>
 }
 
 /** Several named series against step. Identity by legend (2+ series) and by color. */

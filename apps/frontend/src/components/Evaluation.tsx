@@ -1,4 +1,5 @@
 import { Bars, ChartFrame, fmt, Heatmap, Histogram, Legend, LineSeries, Points } from '@/components/charts'
+import { ForecastCharts } from '@/components/ForecastView'
 import { InsightCharts } from '@/components/Insights'
 import type { Experiment } from '@/lib/api'
 
@@ -7,11 +8,11 @@ const pretty = (k: string) => k.replace(/_/g, ' ')
 export function MetricGrid({ metrics }: { metrics: Record<string, number> }) {
   const groups: Record<string, [string, number][]> = {}
   Object.entries(metrics).forEach(([k, v]) => {
-    const m = k.match(/^(train|val|test|cv)_(.+)$/)
-    const g = m ? { train: 'Training', val: 'Validation', test: 'Test', cv: 'Cross-validation' }[m[1]]! : 'Run'
+    const m = k.match(/^(train|val|test|cv|baseline)_(.+)$/)
+    const g = m ? { train: 'Training', val: 'Validation', test: 'Test', cv: 'Cross-validation', baseline: 'Seasonal naive baseline' }[m[1]]! : 'Run'
     ;(groups[g] ??= []).push([m ? m[2] : k, v])
   })
-  const order = ['Test', 'Validation', 'Training', 'Cross-validation', 'Run']
+  const order = ['Test', 'Seasonal naive baseline', 'Validation', 'Training', 'Cross-validation', 'Run']
   return (
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       {order.filter((g) => groups[g]).map((g) => (
@@ -38,6 +39,7 @@ export function EvaluationView({ exp, series }: { exp: Experiment; series?: Reco
   return (
     <div className="space-y-4">
       <MetricGrid metrics={exp.metrics} />
+      <ForecastCharts exp={exp} />
       {r.automl && <AutoMLBoard a={r.automl} />}
       <div className="grid gap-4 lg:grid-cols-2">
         {Object.keys(curves).length > 0 && (
