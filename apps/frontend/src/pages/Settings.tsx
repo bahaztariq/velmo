@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { useState } from 'react'
+import { AccountActions, AuditPanel, SecurityPanel, TokensPanel } from '@/components/AccountSettings'
 import { PageHeader } from '@/components/AppShell'
 import { Button } from '@/components/ui/button'
 import { Field, Input } from '@/components/ui/input'
@@ -28,6 +29,8 @@ export function SettingsPage() {
     <>
       <PageHeader title="Settings" crumbs={workspace.name} />
       <div className="max-w-3xl space-y-6 px-8 py-6">
+        <SecurityPanel user={user} />
+        <TokensPanel />
         <Panel title="Workspace">
           <form className="flex items-end gap-3 p-4" onSubmit={(e) => { e.preventDefault(); rename.mutate() }}>
             <div className="flex-1"><Field label="Name"><Input value={wsName} onChange={(e) => setWsName(e.target.value)} disabled={!canManage} required /></Field></div>
@@ -72,7 +75,7 @@ export function SettingsPage() {
               {users.data?.map((u) => (
                 <li key={u.id} className="flex items-center justify-between px-4 py-2">
                   <span>{u.name} <span className="text-xs text-faint">{u.email}</span></span>
-                  {u.is_admin && <Badge>admin</Badge>}
+                  <span className="flex items-center gap-2">{u.is_admin && <Badge>admin</Badge>}{u.id !== user.id && <AccountActions u={u} />}</span>
                 </li>
               ))}
             </ul>
@@ -85,6 +88,7 @@ export function SettingsPage() {
             <div className="px-4 pb-3"><ErrorText error={create.error} /></div>
           </Panel>
         )}
+        {user.is_admin && <AuditPanel />}
       </div>
     </>
   )
