@@ -244,9 +244,9 @@ def launch_studio(
     _print_urls(values)
     if building:
         ui.console.print()
-        ui.hint("The deep learning workers are being built in the background, one at a time, and start")
-        ui.hint("on their own. PyTorch, Keras and fine-tuning jobs wait in the queue until then.")
-        ui.hint(f"Follow it with: tail -f {_build_log()}")
+        ui.hint("Deep learning workers are building in the background and start on their own.")
+        ui.hint("Their jobs wait in the queue until then. Follow it with:")
+        ui.hint(f"  tail -f {_build_log()}")
     ui.console.print()
     _print_gpu(hw)
     if values["KERNIQ_BIND"] not in ("127.0.0.1", "localhost"):
