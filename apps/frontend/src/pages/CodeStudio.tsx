@@ -2,7 +2,7 @@ import { python } from '@codemirror/lang-python'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import CodeMirror from '@uiw/react-codemirror'
 import { FileCode2, Play, Plus, Save, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { PageHeader } from '@/components/AppShell'
 import { StatusPill } from '@/components/RunStatus'
@@ -67,6 +67,11 @@ function Editor({ script, projectId }: { script: Script; projectId: string }) {
               {d.name}
             </label>
           )) : <span className="text-faint">None in this project</span>}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 text-[12px]">
+          <label htmlFor={`pk-${script.id}`} className="text-dim">Extra packages</label>
+          <PackagesInput id={`pk-${script.id}`} value={draft.packages ?? []} onChange={(v) => set('packages', v)} />
+          <span className="text-faint">Separate with spaces. Prebuilt wheels from PyPI, installed before the run and cached for the next one.</span>
         </div>
         <CodeMirror value={draft.code} onChange={(v) => set('code', v)} extensions={[python()]} theme={useDark() ? 'dark' : 'light'}
           minHeight="380px" maxHeight="560px" basicSetup={{ tabSize: 4 }} className="text-[13px]" />
@@ -151,5 +156,15 @@ export function CodeStudioPage() {
           : <Panel><Empty icon={<FileCode2 />} title={projectId ? 'No scripts in this project yet' : 'Create a project first'}>Pick a template on the left and choose New script.</Empty></Panel>}
       </div>
     </>
+  )
+}
+
+/** Requirements separated by spaces or new lines; keeps what is typed while it is being typed. */
+function PackagesInput({ id, value, onChange }: { id: string; value: string[]; onChange: (v: string[]) => void }) {
+  const [text, setText] = useState(value.join(' '))
+  useEffect(() => { if (text.split(/\s+/).filter(Boolean).join(' ') !== value.join(' ')) setText(value.join(' ')) }, [value.join(' ')]) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Input id={id} className="h-7 min-w-64 flex-1 font-mono text-[12px]" placeholder="tabulate==0.9.0 scikit-image>=0.24,<0.26" value={text}
+      onChange={(e) => { setText(e.target.value); onChange(e.target.value.split(/\s+/).filter(Boolean)) }} />
   )
 }
