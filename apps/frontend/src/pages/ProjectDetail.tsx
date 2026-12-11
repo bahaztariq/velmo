@@ -175,13 +175,15 @@ function OverviewTab({ project }: { project: Project }) {
         <Panel title="About">
           <p className={cn('px-4 py-3', project.description ? '' : 'text-faint')}>{project.description || 'No description yet. Add one in Settings.'}</p>
         </Panel>
-        <Panel title="Base model" action={<span className="text-[11px] text-faint">Downloads arrive with fine-tuning</span>}>
-          <div className="space-y-2 px-4 py-4">
-            <HubPicker kind="models" value={saved} onChange={(m) => save.mutate(m)} placeholder="Choose a model from Hugging Face or Kaggle" />
-            {saved?.gated && <p className="text-xs text-sun">This model is gated. Downloading it will need a Hugging Face token or accepted terms on Kaggle.</p>}
-            <ErrorText error={save.error} />
-          </div>
-        </Panel>
+        {project.category !== 'classic_ml' && (
+          <Panel title="Base model" action={<span className="text-[11px] text-faint">Downloads arrive with fine-tuning</span>}>
+            <div className="space-y-2 px-4 py-4">
+              <HubPicker kind="models" value={saved} onChange={(m) => save.mutate(m)} placeholder="Choose a model from Hugging Face or Kaggle" />
+              {saved?.gated && <p className="text-xs text-sun">This model is gated. Downloading it will need a Hugging Face token or accepted terms on Kaggle.</p>}
+              <ErrorText error={save.error} />
+            </div>
+          </Panel>
+        )}
       </div>
       <Panel title="At a glance">
         <dl className="divide-y divide-line text-[13px]">

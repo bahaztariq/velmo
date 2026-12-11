@@ -32,7 +32,10 @@ export function EdaTab({ project }: { project: Project }) {
   const [method, setMethod] = useState<'pearson' | 'spearman'>('pearson')
   useEffect(() => {
     if (!cols.length) return
-    setCol(cols[0].name)
+    // Start on a column worth charting: skip id-like text columns where nearly every value is unique.
+    const rows = summary.data?.rows_used ?? 0
+    const idLike = (c: ColumnSummary) => c.kind === 'categorical' && rows > 0 && c.unique >= rows * 0.95
+    setCol((cols.find((c) => !idLike(c)) ?? cols[0]).name)
     setX(numeric[0]?.name ?? '')
     setY(numeric[1]?.name ?? numeric[0]?.name ?? '')
     setColor('')
