@@ -69,6 +69,7 @@ def create_app() -> FastAPI:
     for r in (health, auth, users, architectures, workspaces, projects, datasets, eda, pipelines, experiments, notifications, live,
               hub, system, finetune, code, deployments, notes):
         app.include_router(r.router, prefix="/api")
+    app.include_router(eda.images, prefix="/api")
     return app
 
 

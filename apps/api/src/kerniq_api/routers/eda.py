@@ -146,3 +146,63 @@ async def cluster_correlation(dataset_id: uuid.UUID, db: DB, user: CurrentUser, 
                               method: Annotated[str, Query(pattern="^(pearson|spearman)$")] = "pearson") -> dict:
     table, meta = await _sample(db, dataset_id, version, user)
     return {**meta, **await _run(eda.cluster_correlation, table, method)}
+
+
+@router.get("/timeseries")
+async def timeseries(dataset_id: uuid.UUID, time: str, db: DB, user: CurrentUser, version: Version = None,
+                     value: str | None = None, freq: Annotated[str, Query(pattern="^(auto|hour|day|week|month)$")] = "auto") -> dict:
+    table, meta = await _sample(db, dataset_id, version, user)
+    return {**meta, **await _run(eda.timeseries, table, time, value, freq)}
+
+
+@router.get("/text")
+async def text(dataset_id: uuid.UUID, column: str, db: DB, user: CurrentUser, version: Version = None) -> dict:
+    table, meta = await _sample(db, dataset_id, version, user)
+    return {**meta, **await _run(eda.text_stats, table, column)}
+
+
+@router.get("/quality")
+async def quality(dataset_id: uuid.UUID, db: DB, user: CurrentUser, version: Version = None, target: str | None = None) -> dict:
+    table, meta = await _sample(db, dataset_id, version, user)
+    if target and target not in table.column_names:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Column '{target}' not found")
+    return {**meta, **await _run(eda.quality, table, target)}
+
+
+@router.get("/drift")
+async def drift(dataset_id: uuid.UUID, base: int, db: DB, user: CurrentUser, version: Version = None) -> dict:
+    """Compare one version with an earlier one, column by column."""
+    before, mb = await _sample(db, dataset_id, base, user)
+    after, ma = await _sample(db, dataset_id, version, user)
+    return {"base": mb, "compare": ma, **await _run(eda.drift, before, after)}
+
+
+images = APIRouter(prefix="/datasets/{dataset_id}/images", tags=["eda"])
+
+
+async def _image_zip(db, dataset_id, version, user) -> Path:
+    from kerniq_api.models import DatasetFormat
+
+    ds = await _get_dataset(db, dataset_id, user)
+    if ds.format != DatasetFormat.images:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "This works on image datasets")
+    return Path(_version(ds, version).storage_path)
+
+
+@images.get("/overview")
+async def image_overview(dataset_id: uuid.UUID, db: DB, user: CurrentUser, version: Version = None,
+                         per_class: Annotated[int, Query(ge=1, le=24)] = 8) -> dict:
+    from kerniq_api import imageeda
+
+    return await _run(imageeda.overview, await _image_zip(db, dataset_id, version, user), per_class)
+
+
+@images.get("/file")
+async def image_file(dataset_id: uuid.UUID, name: str, db: DB, user: CurrentUser, version: Version = None):
+    from fastapi import Response
+
+    from kerniq_api import imageeda
+
+    data, ctype = await _run(imageeda.read_image, await _image_zip(db, dataset_id, version, user), name)
+    return Response(data, media_type=ctype, headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff",
+                                                     "Content-Security-Policy": "default-src 'none'"})
