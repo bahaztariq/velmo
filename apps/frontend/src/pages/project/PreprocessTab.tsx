@@ -59,7 +59,7 @@ function relevant(step: Step, name: string): boolean {
 
 function summarize(step: Step): string {
   const p = step.params ?? {}
-  const bits = Object.entries(p).filter(([k, v]) => k !== 'code' && relevant(step, k) && v !== '' && v != null && !(Array.isArray(v) && !v.length))
+  const bits = Object.entries(p).filter(([k, v]) => k !== 'code' && !k.startsWith('_') && k !== 'dataset' && relevant(step, k) && v !== '' && v != null && !(Array.isArray(v) && !v.length))
     .map(([k, v]) => (Array.isArray(v) ? `${v.length} col${v.length > 1 ? 's' : ''}` : k === 'query' || k === 'expression' ? String(v) : `${k} ${v}`))
   return bits.join(' · ')
 }

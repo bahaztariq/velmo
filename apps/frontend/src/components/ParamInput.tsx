@@ -1,7 +1,22 @@
-import type { ParamSpec } from '@/lib/api'
+import { useQuery } from '@tanstack/react-query'
+import { useParams } from 'react-router'
+import { api, type ParamSpec } from '@/lib/api'
 import { Input, Select, Textarea } from './ui/input'
 
 const label = (s: string) => s.replace(/_/g, ' ')
+
+/** Other tables in this project, for join steps. */
+function DatasetSelect({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
+  const { id: projectId = '' } = useParams()
+  const ds = useQuery({ queryKey: ['datasets', projectId], queryFn: () => api.datasets(projectId), enabled: !!projectId })
+  const tables = (ds.data ?? []).filter((d) => !['images', 'text'].includes(d.format))
+  return (
+    <Select id={id} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
+      <option value="">Choose a dataset…</option>
+      {tables.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+    </Select>
+  )
+}
 
 /** One form control for a catalog parameter spec. */
 export function ParamInput({ spec, value, onChange, columns = [] }: { spec: ParamSpec; value: any; onChange: (v: any) => void; columns?: string[] }) {
@@ -26,6 +41,8 @@ export function ParamInput({ spec, value, onChange, columns = [] }: { spec: Para
         })}
       </div>
     )
+  } else if (spec.type === 'dataset') {
+    control = <DatasetSelect id={id} value={v} onChange={onChange} />
   } else if (spec.type === 'code') {
     control = <Textarea id={id} spellCheck={false} className="min-h-32 font-mono text-xs" value={v ?? ''} onChange={(e) => onChange(e.target.value)} />
   } else if (spec.type === 'text') {
