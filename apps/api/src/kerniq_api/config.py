@@ -25,6 +25,11 @@ class Settings(BaseSettings):
     hf_token: str = ""
     kaggle_username: str = ""
     kaggle_key: str = ""
+    # Optional. With an SMTP server, "Forgot password" emails a reset link; without one, an admin
+    # makes the link in Settings (or with "kerniq reset-password") and passes it on.
+    smtp_url: str = ""  # smtp://user:password@host:587 (STARTTLS) or smtps://...:465
+    mail_from: str = ""
+    public_url: str = ""  # how people reach KERNIQ, for links in emails, e.g. https://kerniq.example.com
 
 
 @lru_cache
