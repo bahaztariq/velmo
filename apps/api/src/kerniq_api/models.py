@@ -391,6 +391,21 @@ class Deployment(Timestamped, Base):
     requests: Mapped[int] = mapped_column(Integer, default=0)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    # Requests per minute allowed for this deployment's key; None means no limit.
+    rate_limit: Mapped[int | None] = mapped_column(Integer, nullable=True, default=60)
+
+
+class DeploymentRequest(Base):
+    """One call to a deployment: timing and outcome, plus a few input rows for drift checks."""
+    __tablename__ = "deployment_requests"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    deployment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("deployments.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    status: Mapped[int] = mapped_column(Integer, default=200)
+    latency_ms: Mapped[float] = mapped_column(Float, default=0.0)
+    rows: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str] = mapped_column(String(300), default="")
+    sample: Mapped[list] = mapped_column(JSON, default=list)  # up to 20 input rows (tabular models only)
 
 
 class ExperimentNote(Base):
