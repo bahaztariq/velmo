@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router'
 import { api } from '@/lib/api'
 import { cn, timeAgo } from '@/lib/utils'
 
-export function NotificationBell() {
+export function NotificationBell({ side = 'bottom', align = 'end' }: { side?: 'bottom' | 'right' | 'top'; align?: 'start' | 'end' }) {
   const qc = useQueryClient()
   const nav = useNavigate()
   const q = useQuery({ queryKey: ['notifications'], queryFn: api.notifications, refetchInterval: 20000 })
@@ -19,7 +19,7 @@ export function NotificationBell() {
         {unread > 0 && <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-tangerine" />}
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content side="bottom" align="end" sideOffset={8} className="z-50 w-80 rounded-lg border border-line-strong bg-raised shadow-xl">
+        <Popover.Content side={side} align={align} sideOffset={8} className="z-50 w-80 rounded-lg border border-line-strong bg-raised shadow-xl">
           <header className="flex items-center justify-between border-b border-line px-3 py-2 text-[12px]">
             <span className="font-medium">Notifications</span>
             {unread > 0 && <button className="text-dim hover:text-fg" onClick={() => readAll.mutate()}>Mark all read</button>}
