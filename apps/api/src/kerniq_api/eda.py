@@ -6,6 +6,7 @@ never imply they cover the full dataset when they don't.
 
 from __future__ import annotations
 
+import itertools
 from collections import OrderedDict
 from pathlib import Path
 from threading import Lock
@@ -425,3 +426,328 @@ def cluster_correlation(table: pa.Table, method: str = "pearson") -> dict:
     order = next(iter(clusters.values()))
     return {**base, "columns": [names[i] for i in order], "matrix": [[_f(r[i, j]) for j in order] for i in order],
             "order": order, "original": names, "merges": merges}
+
+
+# ------------------------------------------------------------------ time series
+
+FREQS = {"hour": 3600, "day": 86400, "week": 7 * 86400, "month": None}
+SEASON = {"hour": 24, "day": 7, "week": 52, "month": 12}
+
+
+def timestamps(col: pa.ChunkedArray) -> np.ndarray:
+    """Seconds since 1970 as floats (NaN where a value isn't a date)."""
+    t = col.type
+    if pa.types.is_timestamp(t) or pa.types.is_date(t):
+        arr = pc.cast(col, pa.timestamp("s")) if not pa.types.is_timestamp(t) else col
+        return pc.cast(pc.cast(arr, pa.timestamp("s")), pa.int64()).to_numpy(zero_copy_only=False).astype(float)
+    if is_numeric(col):
+        raise ValueError("Pick a date or time column for the time axis")
+    s = pc.cast(col, pa.string())
+    for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y", "%Y/%m/%d", "%Y-%m"):
+        parsed = pc.strptime(s, format=fmt, unit="s", error_is_null=True)
+        if parsed.null_count <= col.null_count + 0.3 * len(col):  # a few odd values become gaps
+            return pc.cast(parsed, pa.int64()).to_numpy(zero_copy_only=False).astype(float)
+    raise ValueError("The time column has values that don't read as dates (expected e.g. 2026-01-31 or 2026-01-31 14:00:00)")
+
+
+def _period_keys(ts: np.ndarray, freq: str) -> np.ndarray:
+    if freq == "month":
+        d = ts.astype("datetime64[s]").astype("datetime64[M]")
+        return d.astype(np.int64).astype(float)
+    return np.floor(ts / FREQS[freq])
+
+
+def _key_to_iso(k: float, freq: str) -> str:
+    if freq == "month":
+        return str(np.datetime64(int(k), "M"))
+    return str(np.datetime64(int(k * FREQS[freq]), "s"))
+
+
+def acf(y: np.ndarray, max_lag: int) -> list[float]:
+    y = y - y.mean()
+    denom = (y * y).sum()
+    if denom == 0:
+        return [1.0] + [0.0] * max_lag
+    return [1.0] + [float((y[:-k] * y[k:]).sum() / denom) for k in range(1, max_lag + 1)]
+
+
+def timeseries(table: pa.Table, time: str, value: str | None = None, freq: str = "auto") -> dict:
+    """Aggregate per period, then trend (moving average over one season), seasonal pattern,
+    remainder and autocorrelation, all on the per-period series. Without a value column it counts rows."""
+    ts = timestamps(column(table, time))
+    y = numeric(column(table, value)) if value else np.ones(len(ts))
+    ok = np.isfinite(ts) & np.isfinite(y)
+    ts, y = ts[ok], y[ok]
+    if len(ts) < 3:
+        raise ValueError("Not enough rows with a date and a value")
+    if freq == "auto":
+        span = ts.max() - ts.min()
+        freq = "hour" if span <= 14 * 86400 else "day" if span <= 2 * 365 * 86400 else "week" if span <= 10 * 365 * 86400 else "month"
+    if freq not in FREQS:
+        raise ValueError("Period must be hour, day, week, month or auto")
+    keys = _period_keys(ts, freq)
+    uniq, inv = np.unique(keys, return_inverse=True)
+    # Fill the gaps so lags and seasons line up with calendar time.
+    full = np.arange(uniq.min(), uniq.max() + 1)
+    if len(full) > 5000:
+        raise ValueError(f"That's {len(full):,} {freq}s; choose a longer period")
+    sums = np.bincount(inv, weights=y, minlength=len(uniq))
+    counts = np.bincount(inv, minlength=len(uniq))
+    series = np.full(len(full), np.nan)
+    cnt = np.zeros(len(full), dtype=int)
+    pos = (uniq - full[0]).astype(int)
+    series[pos] = sums / counts if value else counts
+    cnt[pos] = counts
+    filled = series.copy()
+    nans = np.isnan(filled)
+    if nans.any():
+        filled[nans] = np.interp(np.flatnonzero(nans), np.flatnonzero(~nans), filled[~nans])
+    m = SEASON[freq]
+    trend = np.full(len(filled), np.nan)
+    if len(filled) >= m:
+        kernel = np.ones(m) / m
+        if m % 2 == 0:  # centred 2xm moving average, as in classical decomposition
+            kernel = np.convolve(kernel, [0.5, 0.5])
+        half = len(kernel) // 2
+        trend[half:len(filled) - half] = np.convolve(filled, kernel, mode="valid")
+    seasonal = np.full(len(filled), np.nan)
+    if len(filled) >= 2 * m:
+        detr = filled - trend
+        idx = np.arange(len(filled)) % m
+        means = np.array([np.nanmean(detr[idx == i]) for i in range(m)])
+        means -= means.mean()
+        seasonal = means[idx]
+    resid = filled - trend - np.nan_to_num(seasonal)
+    max_lag = int(min(40, len(filled) // 2))
+    points = [{"t": _key_to_iso(k, freq), "y": _f(series[i]) if not np.isnan(series[i]) else None, "n": int(cnt[i]),
+               "trend": _f(trend[i]) if np.isfinite(trend[i]) else None,
+               "seasonal": _f(seasonal[i]) if np.isfinite(seasonal[i]) else None,
+               "resid": _f(resid[i]) if np.isfinite(resid[i]) else None} for i, k in enumerate(full)]
+    # Calendar profiles from the raw rows.
+    dt = ts.astype("datetime64[s]")
+    dow = ((dt.astype("datetime64[D]").astype(np.int64) + 3) % 7).astype(int)  # 1970-01-01 was a Thursday
+    month = (dt.astype("datetime64[M]").astype(np.int64) % 12).astype(int)
+    hour = ((ts % 86400) // 3600).astype(int)
+
+    def profile(k: np.ndarray, labels: list[str]) -> list[dict]:
+        out = []
+        for i, lab in enumerate(labels):
+            sel = y[k == i]
+            out.append({"label": lab, "mean": _f(sel.mean()) if value and len(sel) else (float(len(sel)) if not value else None), "n": len(sel)})
+        return out
+
+    return {
+        "freq": freq, "season_length": m, "value": value, "periods": len(full), "missing_periods": int(nans.sum()),
+        "points": points,
+        "acf": acf(filled, max_lag) if max_lag >= 1 else [1.0],
+        "acf_band": _f(1.96 / np.sqrt(len(filled))),
+        "by_weekday": profile(dow, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]),
+        "by_month": profile(month, ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]),
+        "by_hour": profile(hour, [f"{h:02d}" for h in range(24)]) if np.any(ts % 86400) else [],
+    }
+
+
+# ------------------------------------------------------------------ text
+
+STOPWORDS = frozenset(["a", "an", "and", "are", "as", "at", "be", "but", "by", "for", "from", "has", "have", "he", "her", "his", "i", "if", "in", "into", "is", "it", "its", "me", "my", "no", "not", "of", "on", "or", "our", "she", "so", "that", "the", "their", "them", "then", "there", "these", "they", "this", "to", "too", "us", "was", "we", "were", "what", "when", "which", "who", "will", "with", "you", "your"])
+
+
+def text_stats(table: pa.Table, name: str, top: int = 25) -> dict:
+    import re
+    from collections import Counter
+
+    col = column(table, name)
+    if is_numeric(col):
+        raise ValueError("Pick a text column")
+    values = [v for v in pc.cast(col, pa.string()).to_pylist()]
+    texts = [v for v in values if v is not None]
+    word_re = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)?", re.UNICODE)
+    chars, words, words_c, bigrams = [], [], Counter(), Counter()
+    empty = 0
+    for t in texts:
+        toks = [w.lower() for w in word_re.findall(t)]
+        chars.append(len(t))
+        words.append(len(toks))
+        if not t.strip():
+            empty += 1
+        kept = [w for w in toks if w not in STOPWORDS and len(w) > 1]
+        words_c.update(kept)
+        bigrams.update(f"{a} {b}" for a, b in itertools.pairwise(kept))
+    if not texts:
+        raise ValueError("The column has no text")
+    ch, wd = np.array(chars, float), np.array(words, float)
+
+    def hist(x):
+        c, e = np.histogram(x, bins=30)
+        return {"counts": c.tolist(), "edges": e.tolist()}
+
+    return {"rows": len(values), "missing": len(values) - len(texts), "empty": empty,
+            "distinct": len(set(texts)), "vocabulary": len(words_c),
+            "chars": {"mean": _f(ch.mean()), "median": _f(np.median(ch)), "max": int(ch.max()), **hist(ch)},
+            "words": {"mean": _f(wd.mean()), "median": _f(np.median(wd)), "max": int(wd.max()), **hist(wd)},
+            "top_words": [{"value": w, "count": c} for w, c in words_c.most_common(top)],
+            "top_bigrams": [{"value": w, "count": c} for w, c in bigrams.most_common(top)]}
+
+
+# ------------------------------------------------------------------ data quality
+
+def quality(table: pa.Table, target: str | None = None) -> dict:
+    """Plain warnings about columns that usually hurt a model, each with the reason and a suggested step."""
+    n = table.num_rows
+    warnings: list[dict] = []
+
+    def warn(col, kind, severity, message, fix=None):
+        warnings.append({"column": col, "kind": kind, "severity": severity, "message": message, "fix": fix})
+
+    if n == 0:
+        return {"warnings": [], "duplicate_rows": 0}
+    nums: dict[str, np.ndarray] = {}
+    for name in table.column_names:
+        col = table.column(name)
+        miss = col.null_count / n
+        if miss >= 0.4:
+            warn(name, "missing", "high" if miss > 0.7 else "medium", f"{miss:.0%} of values are missing",
+                 "Drop the column, or fill it and add a missing flag")
+        vc = pc.value_counts(col.drop_null() if hasattr(col, "drop_null") else pc.drop_null(col))
+        counts = np.array(vc.field("counts").to_pylist() or [0])
+        distinct = len(vc)
+        present = n - col.null_count
+        if distinct <= 1:
+            warn(name, "constant", "high", "Every row has the same value, so it can't help a model", "Drop the column")
+            continue
+        if present and counts.max() / present >= 0.99:
+            warn(name, "near_constant", "low", f"{counts.max() / present:.1%} of rows share one value", "Consider dropping it")
+        if is_numeric(col):
+            x = numeric(col)
+            nums[name] = x
+            if pa.types.is_integer(col.type) and distinct == present and present > 50:
+                d = np.diff(x[np.isfinite(x)])
+                if len(d) and (np.all(d > 0) or np.all(d < 0)):
+                    warn(name, "id_like", "medium", "Every value is unique and they only go up: looks like a row id",
+                         "Drop it from the features")
+        else:
+            if present > 50 and distinct / present > 0.95:
+                warn(name, "id_like", "medium", "Almost every value is unique: looks like an id or free text",
+                     "Drop it, or use the text-to-TF-IDF step if it's text")
+            elif distinct > 100:
+                warn(name, "high_cardinality", "low", f"{distinct:,} distinct categories; one-hot would make many columns",
+                     "Use target or frequency encoding, or cap the categories")
+    dup = _duplicate_rows(table)
+    if dup:
+        warnings.append({"column": None, "kind": "duplicates", "severity": "medium" if dup / n > 0.01 else "low",
+                         "message": f"{dup:,} rows are exact duplicates of another row", "fix": "Add the Remove duplicates step"})
+    names = list(nums)
+    if 2 <= len(names) <= 60:
+        M = np.vstack([nums[c] for c in names])
+        ok = np.all(np.isfinite(M), axis=0)
+        if ok.sum() > 10:
+            with np.errstate(invalid="ignore", divide="ignore"):
+                C = np.corrcoef(M[:, ok])
+            for i in range(len(names)):
+                for j in range(i + 1, len(names)):
+                    if target in (names[i], names[j]):
+                        continue
+                    if np.isfinite(C[i, j]) and abs(C[i, j]) >= 0.95:
+                        warn(f"{names[i]}, {names[j]}", "correlated", "low",
+                             f"These two move together (r = {C[i, j]:.2f}); one of them adds little", "Drop one of them")
+    if target:
+        warnings += _leakage(table, target, nums)
+    order = {"high": 0, "medium": 1, "low": 2}
+    warnings.sort(key=lambda w: order[w["severity"]])
+    return {"warnings": warnings, "duplicate_rows": dup, "target": target}
+
+
+def _duplicate_rows(table: pa.Table) -> int:
+    if table.num_columns == 0:
+        return 0
+    try:
+        grouped = table.group_by(table.column_names, use_threads=False).aggregate([])
+        return table.num_rows - grouped.num_rows
+    except (pa.ArrowNotImplementedError, pa.ArrowInvalid, pa.ArrowTypeError):
+        return 0
+
+
+def _leakage(table: pa.Table, target: str, nums: dict) -> list[dict]:
+    """Features that predict the target almost perfectly are usually computed from it, or recorded after it."""
+    out = []
+    y = column(table, target)
+    y_num = numeric(y) if is_numeric(y) else None
+    y_lab = np.array(pc.cast(y, pa.string()).to_pylist(), dtype=object)
+    for name in table.column_names:
+        if name == target:
+            continue
+        col = table.column(name)
+        if y_num is not None and name in nums:
+            x = nums[name]
+            ok = np.isfinite(x) & np.isfinite(y_num)
+            if ok.sum() > 10 and x[ok].std() > 0 and y_num[ok].std() > 0:
+                r = float(np.corrcoef(x[ok], y_num[ok])[0, 1])
+                if abs(r) >= 0.98:
+                    out.append({"column": name, "kind": "leakage", "severity": "high",
+                                "message": f"Almost equal to the target (r = {r:.3f}); it may be computed from it",
+                                "fix": "Check how it's made; drop it if it isn't known before the target"})
+                    continue
+        # A column whose every value maps to a single target value, with many distinct values, gives the answer away.
+        labels = np.array(pc.cast(col, pa.string()).to_pylist(), dtype=object)
+        ok = np.array([a is not None and b is not None for a, b in zip(labels, y_lab, strict=False)])
+        if ok.sum() < 20:
+            continue
+        pairs = {}
+        pure = True
+        for a, b in zip(labels[ok], y_lab[ok], strict=False):
+            if pairs.setdefault(a, b) != b:
+                pure = False
+                break
+        if pure and 2 <= len(pairs) < ok.sum() * 0.5 and len(set(pairs.values())) > 1:
+            out.append({"column": name, "kind": "leakage", "severity": "high",
+                        "message": "Each value of this column always comes with the same target value",
+                        "fix": "Check it isn't recorded after the outcome; drop it if so"})
+    return out
+
+
+# ------------------------------------------------------------------ drift between versions
+
+def _psi(a: np.ndarray, b: np.ndarray) -> float:
+    a = np.clip(a / max(a.sum(), 1), 1e-4, None)
+    b = np.clip(b / max(b.sum(), 1), 1e-4, None)
+    return float(((b - a) * np.log(b / a)).sum())
+
+
+def drift(base: pa.Table, other: pa.Table) -> dict:
+    """Population stability index per shared column: under 0.1 stable, 0.1 to 0.25 moderate, above 0.25 a real shift."""
+    rows = []
+    for name in base.column_names:
+        if name not in other.column_names:
+            rows.append({"column": name, "psi": None, "status": "removed"})
+            continue
+        a, b = base.column(name), other.column(name)
+        if is_numeric(a) and is_numeric(b):
+            x, y = _finite(numeric(a)), _finite(numeric(b))
+            if not len(x) or not len(y):
+                continue
+            edges = np.unique(np.percentile(x, np.linspace(0, 100, 11)))
+            if len(edges) < 2:
+                edges = np.array([x.min() - 0.5, x.min() + 0.5])
+            edges[0], edges[-1] = -np.inf, np.inf
+            psi = _psi(np.histogram(x, edges)[0].astype(float), np.histogram(y, edges)[0].astype(float))
+            detail = {"mean_before": _f(x.mean()), "mean_after": _f(y.mean())}
+        else:
+            va = _counts(a)
+            vb = _counts(b)
+            keys = sorted(set(va) | set(vb), key=lambda k: -va.get(k, 0))[:50]
+            psi = _psi(np.array([va.get(k, 0) for k in keys], float), np.array([vb.get(k, 0) for k in keys], float))
+            new = [k for k in vb if k not in va][:5]
+            detail = {"new_values": new}
+        status = "stable" if psi < 0.1 else "moderate" if psi < 0.25 else "shifted"
+        rows.append({"column": name, "psi": round(psi, 4), "status": status,
+                     "missing_before": a.null_count / max(len(a), 1), "missing_after": b.null_count / max(len(b), 1), **detail})
+    for name in other.column_names:
+        if name not in base.column_names:
+            rows.append({"column": name, "psi": None, "status": "added"})
+    rows.sort(key=lambda r: -(r["psi"] or 0))
+    return {"columns": rows, "rows_before": base.num_rows, "rows_after": other.num_rows}
+
+
+def _counts(col: pa.ChunkedArray) -> dict:
+    vc = pc.value_counts(pc.cast(col, pa.string()))
+    return {("(missing)" if v is None else v): int(c) for v, c in zip(vc.field("values").to_pylist(), vc.field("counts").to_pylist(), strict=False)}
