@@ -28,17 +28,23 @@ const NAV: { to: string; label: string; icon: ReactNode }[] = [
   { to: '/code', label: 'Code Studio', icon: <Code2 /> },
 ]
 
-function NavItem({ to, label }: (typeof NAV)[number]) {
+function NavItem({ to, label, icon }: (typeof NAV)[number]) {
   return (
     <NavLink
       to={to}
       end={to === '/'}
+      title={label}
       className={({ isActive }) =>
-        cn('relative flex h-14 shrink-0 items-center px-2.5 text-[13px] transition-colors',
+        cn('relative flex h-14 shrink-0 items-center gap-1.5 px-2.5 text-[13px] transition-colors [&_svg]:size-4',
           isActive ? 'font-semibold text-fg after:absolute after:inset-x-2.5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent' : 'text-dim hover:text-fg')
       }
     >
-      {label}
+      {({ isActive }) => (
+        <>
+          <span className={isActive ? 'text-accent' : ''}>{icon}</span>
+          <span className="max-xl:sr-only">{label}</span>
+        </>
+      )}
     </NavLink>
   )
 }
@@ -107,7 +113,7 @@ function UserMenu() {
     <DM.Root>
       <DM.Trigger className="flex items-center gap-2 rounded-lg py-1 pl-1 pr-1.5 hover:bg-hover" aria-label="Account">
         <span className="grid size-8 place-items-center rounded-full bg-accent/15 text-[12px] font-semibold text-accent">{user.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>
-        <span className="min-w-0 text-left max-xl:hidden">
+        <span className="min-w-0 text-left max-2xl:hidden">
           <span className="block max-w-36 truncate text-[13px] font-medium leading-4">{user.name}</span>
           <span className="block max-w-36 truncate text-[11px] leading-4 text-faint">{user.email}</span>
         </span>
