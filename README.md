@@ -7,14 +7,15 @@
 <p align="center">Your self-hosted workspace for Machine Learning and Deep Learning.</p>
 
 <p align="center">
-  <img src="docs/screenshots/overview.png" alt="Kerniq dashboard: live CPU, memory, GPU and storage, with recent projects and datasets" width="100%">
+  <img src="docs/screenshots/overview.png" alt="Kerniq overview: training runs over time, run outcomes, runs by engine, stored data, recent runs and live hardware" width="100%">
 </p>
 
 Kerniq runs on your own Linux server or GPU box. The browser is the management
 interface; all datasets, models and computation stay on your infrastructure.
 
-> **Status:** Phases 1 to 3 (foundation, CLI, classic ML, deep learning) are done. Only what is
-> listed under "Implemented" below actually works today.
+> **Status:** All five phases are built: foundation and CLI, classic ML, deep learning, LLM
+> fine-tuning, and AutoML, Code Studio, deployment, GPU scheduling and team roles. What is
+> partial or still missing is listed item by item in [docs/COVERAGE.md](docs/COVERAGE.md).
 
 ## Implemented
 
@@ -109,12 +110,42 @@ JSON that you can edit and load back into the form.
 
 ![Model setup as a scikit-learn script](docs/screenshots/code.png)
 
-The full checklist of what is built, partial or planned is in [docs/COVERAGE.md](docs/COVERAGE.md).
+The full checklist of what is built, partial or missing is in [docs/COVERAGE.md](docs/COVERAGE.md).
 
-## Planned
+### LLM fine-tuning (Phase 4)
 
-- Phase 4: LLM fine-tuning, including model downloads from Hugging Face and Kaggle
-- Phase 5: AutoML, Code Studio, deployment
+- **Base models:** add a Hugging Face model by name (downloaded in the background into a
+  shared cache) or use a model folder on the server.
+- **Data:** chat, ShareGPT, Alpaca, prompt and completion, plain text and preference formats,
+  detected from the columns, with column mapping, a system prompt and a live preview.
+- **Training:** SFT or DPO; LoRA (rsLoRA, DoRA), QLoRA or full fine-tuning; Transformers + TRL
+  or Unsloth. Every training setting is in the form, and a "Will it fit?" check compares the
+  memory estimate with the real GPU before launch.
+- **Results:** loss, eval loss and perplexity charts, sample answers, and a chat to test the
+  model next to its base model. Export the adapter, a merged model or GGUF.
+
+| | |
+|---|---|
+| ![Fine-tuning setup](docs/screenshots/finetune-setup.png) | ![Fine-tuning run](docs/screenshots/finetune-run.png) |
+
+QLoRA, Unsloth and GGUF need an NVIDIA GPU or llama.cpp and were not run on the build machine.
+
+### AutoML, Code Studio, deployment and teams (Phase 5)
+
+- **AutoML:** suggests preprocessing with a reason for each step, cross-validates candidate
+  models on the training rows only within a time budget, and shows a leaderboard.
+- **Code Studio:** write Python scripts and run them on the classic, PyTorch, TensorFlow or
+  fine-tuning worker, with time and memory limits, live output, logged metrics and saved files.
+- **Deployment:** serve a model behind `POST /serve/{id}/predict` with its own API key, see
+  request counts, copy curl, Python or JavaScript snippets, or download a Docker bundle.
+- **GPU scheduling:** pick a GPU or let Kerniq choose one with enough free memory; jobs wait
+  for a free card instead of crashing.
+- **Teams:** owner, admin, member and viewer roles, and notes on runs.
+
+| | |
+|---|---|
+| ![Code Studio](docs/screenshots/code-studio.png) | ![Deploy a model](docs/screenshots/deploy.png) |
+
 
 ## Install
 
