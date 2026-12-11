@@ -135,7 +135,8 @@ async def _run(job_id: uuid.UUID) -> None:
 
 
 def _cache_dir() -> Path:
-    d = get_settings().data_dir / "cache" / "imports"
+    # Under data/ because that folder is shared with the workers, which write SQL and S3 results here.
+    d = get_settings().data_dir / "data" / "cache" / "imports"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
