@@ -8,9 +8,9 @@ import {
 export const SERIES = [1, 2, 3, 4, 5].map((i) => `var(--color-chart-${i})`)
 export const seriesColor = (i: number) => SERIES[i % SERIES.length]
 
-const axis = { stroke: 'var(--color-chart-track)', tick: { fill: 'var(--color-text-tertiary)', fontSize: 11 }, tickLine: false }
-const grid = <CartesianGrid stroke="var(--color-chart-track)" strokeDasharray="0" vertical={false} />
-const tip = {
+export const axis = { stroke: 'var(--color-chart-track)', tick: { fill: 'var(--color-text-tertiary)', fontSize: 11 }, tickLine: false }
+export const grid = <CartesianGrid stroke="var(--color-chart-track)" strokeDasharray="0" vertical={false} />
+export const tip = {
   contentStyle: { background: 'var(--color-background-secondary-default)', border: '1px solid var(--color-chart-cursor)', borderRadius: 10, fontSize: 12, boxShadow: '0 8px 24px rgb(0 0 0 / .35)' },
   labelStyle: { color: 'var(--color-text-tertiary)' },
   itemStyle: { color: 'var(--color-text-primary)' },

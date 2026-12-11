@@ -7,6 +7,7 @@ import { Select } from '@/components/ui/input'
 import { Empty, ErrorText, Panel } from '@/components/ui/misc'
 import { api, type ColumnSummary, type Project } from '@/lib/api'
 import { cn, formatCount } from '@/lib/utils'
+import { DataQuality, TextColumn, TimeSeries, VersionDrift } from './EdaExtras'
 import { PlotGallery } from './PlotGallery'
 
 function SampleNote({ meta }: { meta?: { rows_used: number; sampled: boolean; total_rows: number | null } }) {
@@ -20,6 +21,7 @@ export function EdaTab({ project }: { project: Project }) {
   const datasets = useTabularDatasets(project.id)
   const [dsId, setDsId] = useState('')
   useEffect(() => { if (!dsId && datasets.data?.length) setDsId(datasets.data[0].id) }, [datasets.data, dsId])
+  const current = datasets.data?.find((d) => d.id === dsId)
   const summary = useQuery({ queryKey: ['eda', dsId, 'summary'], queryFn: () => api.eda<{ columns: ColumnSummary[] }>(dsId, 'summary'), enabled: !!dsId })
   const cols = summary.data?.columns ?? []
   const numeric = cols.filter((c) => c.kind === 'numeric')
@@ -74,6 +76,8 @@ export function EdaTab({ project }: { project: Project }) {
         </Panel>
       )}
 
+      {cols.length > 0 && <DataQuality key={dsId} dsId={dsId} cols={cols} />}
+
       {selected && (
         <div className="grid gap-4 lg:grid-cols-2">
           <ChartFrame title={selected.kind === 'numeric' ? `Distribution of ${col}` : `Most common values of ${col}`} note={<SampleNote meta={hist.data} />}>
@@ -113,6 +117,10 @@ export function EdaTab({ project }: { project: Project }) {
       )}
 
       {cols.length > 0 && <PlotGallery dsId={dsId} cols={cols} rowsNote={<SampleNote meta={summary.data} />} />}
+
+      {cols.length > 0 && <TimeSeries key={`ts-${dsId}`} dsId={dsId} cols={cols} />}
+      {cols.length > 0 && <TextColumn key={`tx-${dsId}`} dsId={dsId} cols={cols} />}
+      {current && <VersionDrift key={`dr-${dsId}`} dataset={current} />}
 
       {outl.data && outl.data.columns.some((c) => c.outliers > 0) && (
         <ChartFrame title="Values outside 1.5 × IQR, per column" note={<SampleNote meta={outl.data} />} height={Math.min(320, 40 + outl.data.columns.length * 26)}>
