@@ -610,7 +610,10 @@ def _train_multi(run: Run, cfg: dict, df: pd.DataFrame, steps: list, algorithm: 
     Y = df[targets].apply(pd.to_numeric, errors="raise").astype(float)
     split = cfg.get("split") or {}
     test_size, val_size = float(split.get("test_size", 0.2)), float(split.get("val_size", 0.1))
-    X_tmp, X_test, y_tmp, y_test = train_test_split(df[features], Y, test_size=test_size, random_state=seed) if test_size > 0 else (df[features], None, Y, None)
+    if test_size > 0:
+        X_tmp, X_test, y_tmp, y_test = train_test_split(df[features], Y, test_size=test_size, random_state=seed)
+    else:
+        X_tmp, X_test, y_tmp, y_test = df[features], None, Y, None
     X_val = y_val = None
     if val_size > 0:
         X_tmp, X_val, y_tmp, y_val = train_test_split(X_tmp, y_tmp, test_size=val_size / (1 - test_size), random_state=seed)
