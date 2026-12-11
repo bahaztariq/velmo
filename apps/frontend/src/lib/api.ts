@@ -156,6 +156,7 @@ export const api = {
   hubModels: (q: string, source: string) => request<HubSearch>(`/hub/models?q=${encodeURIComponent(q)}&source=${source}`),
   hfSplits: (dataset: string) => request<{ config: string; split: string }[]>(`/hub/huggingface/splits?dataset=${encodeURIComponent(dataset)}`),
   startImport: (projectId: string, d: ImportIn) => request<ImportJob>(`/projects/${projectId}/imports`, json('POST', d)),
+  imageOverview: <T,>(id: string, version: number) => request<T>(`/datasets/${id}/images/overview?version=${version}&per_class=8`),
   runImport: (id: string) => request<ImportJob>(`/imports/${id}/run`, json('POST', {})),
   scheduleImport: (id: string, refresh_hours: number | null) => request<ImportJob>(`/imports/${id}`, json('PATCH', { refresh_hours })),
   imports: (projectId: string) => request<ImportJob[]>(`/projects/${projectId}/imports`),

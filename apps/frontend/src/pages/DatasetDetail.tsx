@@ -8,6 +8,7 @@ import { TYPE_COLOR, TYPE_GLYPH } from '@/components/TypeBar'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Empty, ErrorText, Panel } from '@/components/ui/misc'
+import { ImageOverview } from '@/components/ImageOverview'
 import { api, type Dataset, type DatasetVersion } from '@/lib/api'
 import { cn, formatBytes, formatCount } from '@/lib/utils'
 
@@ -155,14 +156,16 @@ export function DatasetDetailPage() {
           {v.profile.missing_cells != null && <span>{formatCount(v.profile.missing_cells)} empty cells</span>}
           <span>{formatBytes(v.size_bytes)}</span>
           <span title={v.sha256}>v{v.version} · {v.original_filename}</span>
-          {v.profile.source && <a className="hover:text-fg" href={v.profile.source.type === 'kaggle' ? `https://www.kaggle.com/datasets/${v.profile.source.ref}` : `https://huggingface.co/datasets/${v.profile.source.ref}`} target="_blank" rel="noreferrer">{v.profile.source.ref}</a>}
+          {v.profile.source && (['kaggle', 'huggingface', 'url'].includes(v.profile.source.type)
+            ? <a className="hover:text-fg" href={v.profile.source.type === 'kaggle' ? `https://www.kaggle.com/datasets/${v.profile.source.ref}` : v.profile.source.type === 'url' ? v.profile.source.ref : `https://huggingface.co/datasets/${v.profile.source.ref}`} target="_blank" rel="noreferrer">{v.profile.source.ref}</a>
+            : <span>{v.profile.source.ref}</span>)}
         </div>
       </PageHeader>
       <div className="grid gap-6 px-8 py-6 lg:grid-cols-[280px_1fr]">
         <Panel title={v.profile.columns ? 'Fields' : v.profile.classes ? 'Classes' : 'Text stats'} className="self-start">
           <Fields version={v} />
         </Panel>
-        <Grid key={v.version} dataset={d} version={v} />
+        {d.format === 'images' ? <ImageOverview key={v.version} datasetId={d.id} version={v.version} /> : <Grid key={v.version} dataset={d} version={v} />}
       </div>
       <Dialog open={confirm} onOpenChange={setConfirm} title={`Delete ${d.name}?`} description="All versions and their files are removed from this server. This can't be undone.">
         <ErrorText error={remove.error} />
