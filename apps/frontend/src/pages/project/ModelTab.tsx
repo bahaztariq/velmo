@@ -68,6 +68,9 @@ function ClassicModel({ project }: { project: Project }) {
   const [trials, setTrials] = useState(20)
   const [space, setSpace] = useState<Record<string, Range>>({})
   const [name, setName] = useState('')
+  const [calibration, setCalibration] = useState('none')
+  const [thrMetric, setThrMetric] = useState('none')
+  const [explain, setExplain] = useState(true)
 
   useEffect(() => { if (!dsId && datasets.data?.length) setDsId(datasets.data[0].id) }, [datasets.data, dsId])
   const ds = datasets.data?.find((d) => d.id === dsId)
@@ -91,6 +94,8 @@ function ClassicModel({ project }: { project: Project }) {
       order_by: splitMethod === 'time' ? orderBy || columns[0] : undefined, group_by: splitMethod === 'group' ? groupBy || columns[0] : undefined },
     cv: { folds, strategy: cvStrategy, repeats, metric: metric || undefined },
     search: method === 'none' ? { method } : { method, n_trials: trials, space, metric: metric || undefined },
+    ...(task === 'classification' ? { calibration: { method: calibration }, threshold: { metric: thrMetric } } : {}),
+    explain: supervised ? { enabled: explain } : undefined,
   })
   const body = () => ({ name: name || `${spec?.label ?? algorithm} on ${ds?.name ?? 'data'}`, task, algorithm, dataset_id: dsId, config: config() })
   // Loads an edited setup back into the form. Unknown keys are ignored; missing ones keep their current value.
@@ -122,6 +127,9 @@ function ClassicModel({ project }: { project: Project }) {
     if (cv.metric !== undefined) setMetric(cv.metric ?? '')
     if (se.method) setMethod(se.method)
     if (se.n_trials) setTrials(+se.n_trials)
+    if (c.calibration?.method) setCalibration(c.calibration.method)
+    if (c.threshold?.metric) setThrMetric(c.threshold.metric)
+    if (c.explain?.enabled !== undefined) setExplain(!!c.explain.enabled)
   }
 
   const launch = useMutation({
@@ -168,9 +176,41 @@ function ClassicModel({ project }: { project: Project }) {
 
         <Panel title={`${spec.label} settings`}>
           <div className="grid gap-4 p-4 md:grid-cols-3">
-            {spec.params.map((p) => <ParamInput key={p.name} spec={p} value={params[p.name]} onChange={(v) => setParams({ ...params, [p.name]: v })} />)}
+            {spec.params.map((p) => <div key={p.name} className={p.type === 'multi' ? 'md:col-span-3' : undefined}><ParamInput spec={p} value={params[p.name]} onChange={(v) => setParams({ ...params, [p.name]: v })} /></div>)}
           </div>
         </Panel>
+
+        {supervised && (
+          <Panel title="Probabilities and explanations">
+            <div className="grid gap-4 p-4 md:grid-cols-3">
+              {task === 'classification' && (
+                <>
+                  <Field label="Calibrate probabilities" hint="Fitted by cross-validation on the training rows">
+                    <Select value={calibration} onChange={(e) => setCalibration(e.target.value)}>
+                      <option value="none">Off</option>
+                      <option value="sigmoid">Sigmoid (Platt), good for small data</option>
+                      <option value="isotonic">Isotonic, needs more rows</option>
+                    </Select>
+                  </Field>
+                  <Field label="Tune the decision threshold" hint="Two classes only. Picked on validation rows, never the test split.">
+                    <Select value={thrMetric} onChange={(e) => setThrMetric(e.target.value)}>
+                      <option value="none">Off (cut at 0.5)</option>
+                      <option value="f1">Best F1</option>
+                      <option value="balanced_accuracy">Best balanced accuracy</option>
+                      <option value="youden">Best Youden J (recall + specificity)</option>
+                      <option value="mcc">Best Matthews correlation</option>
+                      <option value="accuracy">Best accuracy</option>
+                    </Select>
+                  </Field>
+                </>
+              )}
+              <label className="flex items-start justify-between gap-3 text-xs text-dim md:col-span-1">
+                <span>Explain the model<span className="mt-0.5 block text-[11px] text-faint">SHAP values and partial dependence on the evaluation rows. Adds up to a minute.</span></span>
+                <input type="checkbox" className="mt-0.5 accent-[var(--color-accent)]" checked={explain} onChange={(e) => setExplain(e.target.checked)} />
+              </label>
+            </div>
+          </Panel>
+        )}
 
         {supervised && (
           <Panel title="Hyperparameter search" action={<Search className="size-3.5 text-faint" />}>
