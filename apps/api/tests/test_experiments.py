@@ -213,3 +213,20 @@ async def test_automl_is_accepted_and_checked(client, project, dataset, queued):
     bad = {**ok, "config": {**ok["config"], "automl": {"algorithms": ["ridge"]}}}
     assert "isn't a classification algorithm" in (await client.post(url, json=bad)).text
     assert "automl_candidates" in (await client.get("/api/catalog/classic")).json()
+
+
+async def test_join_step_paths_come_from_the_server(client, project, dataset, queued, workspace):
+    other = (await client.post(f"/api/projects/{project['id']}/datasets",
+                               files={"file": ("plans.csv", b"plan,price\nbasic,1\npro,2\nteam,3\n")})).json()
+    step = {"type": "join", "params": {"dataset": other["id"], "left_on": "plan", "_path": "/etc/passwd", "_format": "csv"}}
+    r = await client.post(f"/api/projects/{project['id']}/experiments", json=body(dataset, preprocessing=[step], features=["age", "price"]))
+    assert r.status_code == 201, r.text
+    p = r.json()["config"]["preprocessing"][0]["params"]
+    assert p["_path"] != "/etc/passwd" and p["_path"].endswith("plans.csv") and p["_name"] == "plans"
+
+    # A dataset from another project can't be joined.
+    p2 = (await client.post(f"/api/workspaces/{workspace['id']}/projects", json={"name": "Other", "category": "classic_ml"})).json()
+    far = (await client.post(f"/api/projects/{p2['id']}/datasets", files={"file": ("x.csv", b"plan,y\nbasic,1\n")})).json()
+    step["params"]["dataset"] = far["id"]
+    r = await client.post(f"/api/projects/{project['id']}/experiments", json=body(dataset, preprocessing=[step]))
+    assert r.status_code == 422 and "isn't in this project" in r.text
