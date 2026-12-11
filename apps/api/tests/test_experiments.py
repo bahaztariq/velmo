@@ -248,3 +248,20 @@ async def test_forecasting_needs_a_date_column_and_a_sane_horizon(client, projec
         assert r.status_code == 422 and msg in r.text, (bad, r.text)
     r = await client.post(url, json={**fc(), "algorithm": "random_forest"})
     assert r.status_code == 422
+
+
+async def test_several_targets_are_checked(client, project, queued):
+    csv = b"a,b,y1,y2\n" + b"".join(f"{i},{i % 7},{i * 2},{i % 5}\n".encode() for i in range(40))
+    ds = (await client.post(f"/api/projects/{project['id']}/datasets", files={"file": ("multi.csv", csv)})).json()
+    url = f"/api/projects/{project['id']}/experiments"
+
+    def mt(algorithm="random_forest_regressor", task="regression", **cfg):
+        return {"name": "m", "task": task, "algorithm": algorithm, "dataset_id": ds["id"], "config": {"targets": ["y1", "y2"], **cfg}}
+
+    assert (await client.post(url, json=mt())).status_code == 201
+    for b, msg in ((mt(targets=["y1"]), "at least two"), (mt(task="classification", algorithm="random_forest"), "regression"),
+                   (mt(algorithm="voting_regressor"), "ensembles"), (mt(targets=["y1", "nope"]), "not in the dataset"),
+                   (mt(features=["a", "y1"]), "is a target"), (mt(search={"method": "random", "space": {"max_depth": {"min": 1, "max": 3}}}), "Search"),
+                   (mt(preprocessing=[{"type": "encode", "params": {"method": "target"}}]), "don't learn from the target")):
+        r = await client.post(url, json=b)
+        assert r.status_code == 422 and msg in r.text, (msg, r.text)

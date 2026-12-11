@@ -380,6 +380,11 @@ def _cv_code(cv: dict, task: str, split_method: str) -> str:
     }[strategy]
 
 
+# Regressors that fit several targets natively (the engine keeps the same list).
+NATIVE_MULTI = {"linear_regression", "ridge", "lasso", "elastic_net", "random_forest_regressor", "extra_trees_regressor",
+                "decision_tree_regressor", "knn_regressor", "mlp_regressor"}
+
+
 def classic_script(cfg: dict, dataset_file: str = "data.csv", model: bool = True) -> str:
     """A runnable scikit-learn script for an experiment config (task, algorithm, params, preprocessing, split, cv, search).
 
@@ -394,7 +399,9 @@ def classic_script(cfg: dict, dataset_file: str = "data.csv", model: bool = True
     split, cv, search = cfg.get("split") or {}, cfg.get("cv") or {}, cfg.get("search") or {}
     seed = int(cfg.get("seed", 42))
     supervised = task in SUPERVISED
-    target = cfg.get("target")
+    targets = cfg.get("targets") or []
+    multi = task == "regression" and len(targets) >= 2
+    target = targets if multi else cfg.get("target")
     kwargs = estimator_kwargs(algorithm, cfg.get("params") or {})
     method = split.get("method", "random")
     test_size = float(split.get("test_size", 0.2))
@@ -424,14 +431,19 @@ def classic_script(cfg: dict, dataset_file: str = "data.csv", model: bool = True
         if stages[s["type"]] == "rows":
             out.append("\n" + _row_step(s))
     feats = cfg.get("features") or []
-    feat_expr = f"[c for c in {_py(feats)} if c != TARGET and c in df.columns]" if feats else "[c for c in df.columns if c != TARGET]"
-    if supervised:
+    op = "not in" if multi else "!="
+    feat_expr = f"[c for c in {_py(feats)} if c {op} TARGET and c in df.columns]" if feats else f"[c for c in df.columns if c {op} TARGET]"
+    if multi:
+        out.append("\ndf = df.dropna(subset=TARGET).reset_index(drop=True)  # rows need every target\n")
+    elif supervised:
         out.append("\ndf = df[df[TARGET].notna()].reset_index(drop=True)\n")
     out.append(f"features = {feat_expr}\nX_all = df[features]\n")
     if task == "classification":
         out.append("label_encoder = None\ny_all = df[TARGET]\nif y_all.dtype.kind not in \"biu\":\n"
                    "    label_encoder = LabelEncoder().fit(y_all.astype(str))\n"
                    "    y_all = pd.Series(label_encoder.transform(y_all.astype(str)), name=TARGET)\n")
+    elif multi:
+        out.append("y_all = df[TARGET].apply(pd.to_numeric, errors=\"raise\").astype(float)\n")
     elif task == "regression":
         out.append("y_all = pd.to_numeric(df[TARGET], errors=\"raise\")\n")
     else:
@@ -505,7 +517,8 @@ def classic_script(cfg: dict, dataset_file: str = "data.csv", model: bool = True
         out.append("\n# ---------------------------------------------------------------- save the prepared data\n"
                    "for name, X in ((\"train\", X_train), (\"val\", X_val), (\"test\", X_test)):\n    if X is None:\n        continue\n"
                    "    y = {\"train\": y_train, \"val\": y_val, \"test\": y_test}[name]\n"
-                   "    out = X.assign(**{TARGET: np.asarray(y)}) if y is not None and TARGET else X\n"
+                   + ("    out = pd.concat([X.reset_index(drop=True), y.reset_index(drop=True)], axis=1)\n" if multi else
+                      "    out = X.assign(**{TARGET: np.asarray(y)}) if y is not None and TARGET else X\n") +
                    "    out.to_csv(f\"prepared_{name}.csv\", index=False)\n    print(name, out.shape)\n")
         return "".join(out)
     out.append("\n# ---------------------------------------------------------------- model\n")
@@ -556,6 +569,8 @@ def classic_script(cfg: dict, dataset_file: str = "data.csv", model: bool = True
         out.append(f"\nscores = cross_val_score(make({cls}, SEED, **params), X_train, y_train, cv=cv, scoring=scoring, groups=groups)\n"
                    "print(f\"cv {scoring}: {scores.mean():.4f} ± {scores.std():.4f}\")\n")
     out.append(f"\nmodel = make({cls}, SEED, **params)\n")
+    if multi and algorithm not in NATIVE_MULTI:
+        out.append("from sklearn.multioutput import MultiOutputRegressor\n\nmodel = MultiOutputRegressor(model)  # one model per target\n")
     if task in SUPERVISED:
         out.append("model.fit(X_train, y_train)\n")
     elif task == "clustering":

@@ -148,6 +148,9 @@ def _validate_classic(body: ExperimentIn, columns: list[str]) -> None:
     if body.task == "forecasting":
         _validate_forecast(cfg, columns, bad)
         return
+    if cfg.get("targets"):
+        _validate_multi(body, cfg, columns, bad)
+        return
     if body.task in SUPERVISED:
         target = cfg.get("target")
         if not target:
@@ -202,6 +205,39 @@ def _validate_classic(body: ExperimentIn, columns: list[str]) -> None:
     for metric in (cv.get("metric"), search.get("metric")):
         if metric and metric not in SCORING.get(body.task, []):
             bad(f"'{metric}' isn't a {body.task} metric")
+
+
+def _validate_multi(body: ExperimentIn, cfg: dict, columns: list[str], bad) -> None:
+    targets = cfg.get("targets")
+    if body.task != "regression":
+        bad("Several targets at once work for regression")
+    if not isinstance(targets, list) or len(targets) < 2 or len(set(targets)) != len(targets):
+        bad("Choose at least two different target columns")
+    if body.algorithm == "automl" or ALGORITHMS.get(body.algorithm, {}).get("ensemble"):
+        bad("AutoML and ensembles take one target; pick a single model for several targets")
+    unknown = [t for t in targets if columns and t not in columns]
+    if unknown:
+        bad(f"Target columns not in the dataset: {', '.join(unknown[:5])}")
+    for f in cfg.get("features") or []:
+        if f in targets:
+            bad(f"'{f}' is a target, so it can't also be a feature")
+        if columns and f not in columns:
+            bad(f"Unknown feature column: {f}")
+    for st in cfg.get("preprocessing") or []:
+        p = st.get("params") or {}
+        if (st.get("type") == "encode" and p.get("method") == "target") or (
+                st.get("type") == "select_features" and p.get("method", "f_test") not in ("variance", "correlation")):
+            bad("With several targets, use encodings and feature selection that don't learn from the target")
+        if st.get("type") == "smote":
+            bad("Class balancing is for classification")
+    if (cfg.get("search") or {}).get("method", "none") != "none" or int((cfg.get("cv") or {}).get("folds") or 0):
+        bad("Search and cross-validation take one target; turn them off for several targets")
+    if (cfg.get("split") or {}).get("method", "random") != "random":
+        bad("Several targets use a random split")
+    split = cfg.get("split") or {}
+    test, val = float(split.get("test_size", 0.2)), float(split.get("val_size", 0.1))
+    if not (0 <= test < 0.9 and 0 <= val < 0.9 and test + val < 0.9):
+        bad("Test and validation shares must leave at least 10% of rows for training")
 
 
 def _validate_forecast(cfg: dict, columns: list[str], bad) -> None:
