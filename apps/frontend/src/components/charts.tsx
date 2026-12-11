@@ -52,7 +52,7 @@ export function LineSeries({ series, xLabel = 'step' }: { series: Record<string,
     <ResponsiveContainer>
       <LineChart data={data} margin={{ top: 4, right: 16, bottom: 0, left: 0 }}>
         {grid}
-        <XAxis dataKey="step" {...axis} type="number" domain={['dataMin', 'dataMax']} name={xLabel} />
+        <XAxis dataKey="step" {...axis} type="number" domain={['dataMin', 'dataMax']} name={xLabel} tickFormatter={fmt} />
         <YAxis {...axis} width={52} tickFormatter={fmt} domain={['auto', 'auto']} />
         <Tooltip {...tip} formatter={(v) => fmt(v)} labelFormatter={(l) => `${xLabel} ${l}`} />
         {names.map((n, i) => <Line key={n} dataKey={n} stroke={seriesColor(i)} strokeWidth={2} dot={data.length < 25 ? { r: 3, strokeWidth: 0, fill: seriesColor(i) } : false} isAnimationActive={false} connectNulls />)}

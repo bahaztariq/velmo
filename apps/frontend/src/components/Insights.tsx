@@ -27,7 +27,7 @@ export function InsightCharts({ r }: { r: Record<string, any> }) {
         )}
         {e && e.beeswarm.length > 0 && <Beeswarm e={e} />}
         {pdp.map((p) => (
-          <ChartFrame key={p.feature} title={`Partial dependence on ${p.feature}`} note="Average prediction as this feature changes, others held as they are"
+          <ChartFrame key={p.feature} title={`Partial dependence on ${p.feature}`} note="Average prediction as this feature changes. The axis shows the value after preprocessing."
             legend={Object.keys(p.lines).length > 1 ? <Legend items={Object.keys(p.lines)} /> : undefined}>
             <LineSeries series={Object.fromEntries(Object.entries(p.lines).map(([k, ys]) => [k, p.x.map((x, i) => [x, ys[i]] as [number, number])]))} xLabel={p.feature} />
           </ChartFrame>

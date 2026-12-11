@@ -3,7 +3,7 @@ import { Code2, Copy, Download, FileDown, Pause, Play, RotateCcw, Square, Trash2
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { PageHeader } from '@/components/AppShell'
-import { ChartFrame, LineSeries } from '@/components/charts'
+import { ChartFrame, fmt, LineSeries } from '@/components/charts'
 import { CodeDialog } from '@/components/CodeDialog'
 import { DeployPanel } from '@/components/Deploy'
 import { EvaluationView } from '@/components/Evaluation'
@@ -112,10 +112,10 @@ function RowContrib({ e }: { e: RowExplanation }) {
   const top = Math.max(1e-9, ...e.contributions.map((c) => Math.abs(c.shap)))
   return (
     <div className="mt-2 space-y-1 border-t border-line pt-2">
-      <p className="text-[11px] text-faint">Starts from the average output {e.base.toFixed(3)}; each feature pushes it up or down.</p>
+      <p className="text-[11px] text-faint">Starts from the average output {e.base.toFixed(3)}; each feature pushes it up or down. Feature values are shown after preprocessing (scaled, one-hot encoded).</p>
       {e.contributions.map((c) => (
         <div key={c.feature} className="grid grid-cols-[minmax(0,10rem)_1fr_4rem] items-center gap-2">
-          <span className="truncate text-dim" title={`${c.feature} = ${String(c.value)}`}>{c.feature} = {String(c.value)}</span>
+          <span className="truncate text-dim" title={`${c.feature} = ${String(c.value)}`}>{c.feature} = {typeof c.value === 'number' ? fmt(c.value) : String(c.value)}</span>
           <div className="relative h-2">
             <div className="absolute inset-y-0 left-1/2 w-px bg-line" />
             <div className={c.shap >= 0 ? 'absolute inset-y-0 left-1/2 rounded-r bg-chart-1' : 'absolute inset-y-0 right-1/2 rounded-l bg-chart-2'} style={{ width: `${(Math.abs(c.shap) / top) * 50}%` }} />
