@@ -1,8 +1,7 @@
-import * as Popover from '@radix-ui/react-popover'
 import { useQuery } from '@tanstack/react-query'
 import { Command } from 'cmdk'
 import { ChevronsUpDown, Download, Heart, Link2, Lock } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, type HubItem } from '@/lib/api'
 import { cn, formatBytes, formatCount } from '@/lib/utils'
 
@@ -56,6 +55,15 @@ export function HubPicker({ kind, value, onChange, placeholder }: {
   kind: 'datasets' | 'models'; value: HubItem | null; onChange: (item: HubItem) => void; placeholder: string
 }) {
   const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  // A plain dropdown, not a portaled popover: inside a dialog, a popover that takes focus fights the
+  // dialog's focus trap and closes the moment it opens.
+  useEffect(() => {
+    if (!open) return
+    const away = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('pointerdown', away, true)
+    return () => document.removeEventListener('pointerdown', away, true)
+  }, [open])
   const [q, setQ] = useState('')
   const [source, setSource] = useState<Source>('all')
   const dq = useDebounced(q)
@@ -74,8 +82,8 @@ export function HubPicker({ kind, value, onChange, placeholder }: {
   }
 
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger className="flex h-9 w-full items-center gap-2 rounded-md border border-line bg-canvas px-2.5 text-left text-[13px] hover:border-line-strong data-[state=open]:border-accent">
+    <div ref={box} className="relative" onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false) } }}>
+      <button type="button" aria-haspopup="listbox" aria-expanded={open} data-state={open ? 'open' : 'closed'} onClick={() => setOpen((o) => !o)} className="flex h-9 w-full items-center gap-2 rounded-md border border-line bg-canvas px-2.5 text-left text-[13px] hover:border-line-strong data-[state=open]:border-accent">
         {value ? (
           <>
             <SourceTag source={value.source} />
@@ -85,14 +93,17 @@ export function HubPicker({ kind, value, onChange, placeholder }: {
           <span className="flex-1 text-faint">{placeholder}</span>
         )}
         <ChevronsUpDown className="size-3.5 text-faint" />
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content align="start" sideOffset={4} className="z-50 w-[var(--radix-popover-trigger-width)] min-w-[420px] overflow-hidden rounded-lg border border-line bg-raised shadow-2xl shadow-black/50">
+      </button>
+        {open && (
+        // preventDefault: the picker usually sits in a <label>, which would re-click the trigger, and its
+        // tab buttons sit in a <form>, which they would submit.
+        <div onClick={(e) => e.preventDefault()} className="mt-1 w-full overflow-hidden rounded-lg border border-line bg-raised shadow-2xl shadow-black/50">
           <Command shouldFilter={false} loop>
             <div className="flex items-center gap-1 border-b border-line px-2 pt-2" role="tablist">
               {SOURCES.map((s) => (
                 <button
                   key={s.id}
+                  type="button"
                   role="tab"
                   aria-selected={source === s.id}
                   onClick={() => setSource(s.id)}
@@ -103,6 +114,7 @@ export function HubPicker({ kind, value, onChange, placeholder }: {
               ))}
             </div>
             <Command.Input
+              autoFocus
               value={q}
               onValueChange={setQ}
               placeholder={kind === 'datasets' ? 'Search datasets or paste a link' : 'Search models or paste a link'}
@@ -151,8 +163,8 @@ export function HubPicker({ kind, value, onChange, placeholder }: {
               </div>
             )}
           </Command>
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+        </div>
+        )}
+    </div>
   )
 }
