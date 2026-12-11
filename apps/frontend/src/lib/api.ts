@@ -24,7 +24,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 const json = (method: string, data?: unknown): RequestInit => ({ method, body: data === undefined ? undefined : JSON.stringify(data) })
 
-export type User = { id: string; email: string; name: string; is_admin: boolean; created_at: string }
+export type User = { id: string; email: string; name: string; is_admin: boolean; created_at: string; totp_enabled?: boolean }
+export type ApiTokenT = { id: string; name: string; prefix: string; created_at: string; expires_at: string | null; last_used_at: string | null; token?: string }
+export type AuditEventT = { id: string; created_at: string; actor: string; action: string; method: string; path: string; status: number; ip: string; via: string; detail: Record<string, any> }
 export type Role = 'owner' | 'admin' | 'member' | 'viewer'
 export type Workspace = { id: string; name: string; description: string; created_at: string; role: Role | null }
 export type Overview = { projects: number; active_projects: number; archived_projects: number; datasets: number; dataset_bytes: number; members: number }
@@ -112,7 +114,21 @@ export const api = {
   setup: () => request<{ needs_setup: boolean; allow_signup: boolean }>('/auth/setup'),
   me: () => request<User>('/auth/me'),
   register: (d: { email: string; name: string; password: string }) => request<User>('/auth/register', json('POST', d)),
-  login: (d: { email: string; password: string }) => request<User>('/auth/login', json('POST', d)),
+  login: (d: { email: string; password: string; code?: string }) => request<User>('/auth/login', json('POST', d)),
+  changePassword: (d: { current_password: string; new_password: string }) => request<void>('/auth/password', json('POST', d)),
+  resetAvailable: () => request<{ email: boolean }>('/auth/password-reset/available'),
+  requestReset: (email: string) => request<{ sent: boolean }>('/auth/password-reset/request', json('POST', { email })),
+  confirmReset: (d: { token: string; new_password: string }) => request<void>('/auth/password-reset/confirm', json('POST', d)),
+  resetLink: (userId: string) => request<{ link: string; expires_hours: number }>(`/users/${userId}/reset-link`, { method: 'POST' }),
+  resetTwoFactor: (userId: string) => request<void>(`/users/${userId}/2fa/reset`, { method: 'POST' }),
+  setupTwoFactor: () => request<{ secret: string; uri: string }>('/auth/2fa/setup', { method: 'POST' }),
+  enableTwoFactor: (code: string) => request<{ recovery_codes: string[] }>('/auth/2fa/enable', json('POST', { code })),
+  disableTwoFactor: (password: string) => request<void>('/auth/2fa/disable', json('POST', { password })),
+  tokens: () => request<ApiTokenT[]>('/auth/tokens'),
+  createToken: (d: { name: string; expires_days: number | null }) => request<ApiTokenT>('/auth/tokens', json('POST', d)),
+  deleteToken: (id: string) => request<void>(`/auth/tokens/${id}`, { method: 'DELETE' }),
+  audit: (q: { before?: string; actor?: string; action?: string } = {}) =>
+    request<AuditEventT[]>(`/audit?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][])}`),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
 
   users: () => request<User[]>('/users'),

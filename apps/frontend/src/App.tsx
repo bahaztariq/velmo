@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { AppShell } from '@/components/AppShell'
 import { api, ApiError } from '@/lib/api'
 import { SessionProvider } from '@/lib/session'
-import { AuthPage } from '@/pages/Auth'
+import { AuthPage, ForgotPasswordPage, ResetPasswordPage } from '@/pages/Auth'
 import { CodeStudioPage } from '@/pages/CodeStudio'
 import { ComputePage } from '@/pages/Compute'
 import { DatasetDetailPage } from '@/pages/DatasetDetail'
@@ -31,6 +31,8 @@ function Gate() {
     return (
       <Routes>
         <Route path="/login" element={<AuthPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     )
@@ -52,6 +54,7 @@ function Gate() {
           <Route path="experiments/:id" element={<ExperimentDetailPage />} />
           <Route path="jobs" element={<JobsPage />} />
           <Route path="code" element={<CodeStudioPage />} />
+          <Route path="reset-password" element={<ResetPasswordPage />} />
           <Route path="login" element={<Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
