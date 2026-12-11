@@ -7,21 +7,34 @@ worker that trained the model, the same way the "Try the model" box does. The AP
 
 import hashlib
 import io
+import json
 import secrets
+import time
 import uuid
 import zipfile
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from fastapi import APIRouter, Header, HTTPException, status
+import numpy as np
+import pyarrow as pa
+from fastapi import APIRouter, Header, HTTPException, Query, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 
-from kerniq_api import jobs
+from kerniq_api import eda, jobs
 from kerniq_api.deps import DB, CurrentUser, require_project
-from kerniq_api.models import Artifact, Deployment, Experiment, Framework, RunStatus
+from kerniq_api.models import (
+    Artifact,
+    Dataset,
+    Deployment,
+    DeploymentRequest,
+    Experiment,
+    Framework,
+    RunStatus,
+)
+from kerniq_api.profiling import TABULAR
 from kerniq_api.routers.experiments import MODEL_FORMATS, get_experiment
 
 router = APIRouter(tags=["deployments"])
@@ -45,6 +58,7 @@ class DeploymentOut(BaseModel):
     requests: int
     last_used_at: datetime | None
     created_at: datetime
+    rate_limit: int | None = None
 
 
 class DeploymentCreated(DeploymentOut):
@@ -135,8 +149,20 @@ async def delete_deployment(deployment_id: uuid.UUID, db: DB, user: CurrentUser)
 
 # ------------------------------------------------------------------ the public endpoint (API key, no login)
 
+async def _log(db, d: Deployment, started: float, code: int, rows: list | None, error: str = "") -> None:
+    sample = []
+    if rows:
+        try:  # keep a few input rows for drift checks, if they are small
+            sample = rows[:20] if len(json.dumps(rows[:20], default=str)) < 20_000 else []
+        except (TypeError, ValueError):
+            sample = []
+    db.add(DeploymentRequest(deployment_id=d.id, status=code, latency_ms=(time.perf_counter() - started) * 1000,
+                             rows=len(rows or []), error=error[:300], sample=sample))
+    await db.commit()
+
+
 @router.post("/serve/{deployment_id}/predict")
-async def serve(deployment_id: uuid.UUID, body: ServeIn, db: DB, authorization: str = Header(default=""),
+async def serve(deployment_id: uuid.UUID, body: ServeIn, db: DB, response: Response, authorization: str = Header(default=""),
                 x_api_key: str = Header(default="")) -> dict:
     key = x_api_key or (authorization[7:] if authorization.lower().startswith("bearer ") else "")
     d = await db.get(Deployment, deployment_id)
@@ -145,6 +171,15 @@ async def serve(deployment_id: uuid.UUID, body: ServeIn, db: DB, authorization: 
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid deployment or API key")
     if d.status != "active":
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "This deployment is stopped")
+    started = time.perf_counter()
+    if d.rate_limit:
+        since = datetime.now(UTC) - timedelta(seconds=60)
+        recent = await db.scalar(select(func.count()).select_from(DeploymentRequest).where(
+            DeploymentRequest.deployment_id == d.id, DeploymentRequest.created_at >= since, DeploymentRequest.status != 429))
+        if (recent or 0) >= d.rate_limit:
+            await _log(db, d, started, 429, None, "rate limited")
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, f"Over {d.rate_limit} requests a minute for this key; try again shortly",
+                                headers={"Retry-After": "60"})
     exp = await db.get(Experiment, d.experiment_id)
     art = await _model_of(db, exp)
     queue, prefix = SERVABLE[art.format]
@@ -163,14 +198,92 @@ async def serve(deployment_id: uuid.UUID, body: ServeIn, db: DB, authorization: 
         if not body.rows:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, 'Send {"rows": [{"column": value, ...}]}')
         name, args, timeout = f"{prefix}.predict", [art.path, body.rows], 60
+    rows = body.rows if name.endswith(".predict") else None
     try:
         out = await run_in_threadpool(jobs.run_sync, name, args, queue, timeout)
     except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Prediction failed: {exc}"[:500]) from None
+        msg = f"Prediction failed: {exc}"[:500]
+        await _log(db, d, started, 422, rows, msg)
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, msg) from None
     d.requests += 1
     d.last_used_at = datetime.now(UTC)
-    await db.commit()
+    await _log(db, d, started, 200, rows)
+    if d.rate_limit:
+        response.headers["X-RateLimit-Limit"] = str(d.rate_limit)
     return out
+
+
+class LimitIn(BaseModel):
+    rate_limit: int | None = Field(default=None, ge=1, le=100_000)
+
+
+@router.put("/deployments/{deployment_id}/rate-limit", response_model=DeploymentOut)
+async def set_rate_limit(deployment_id: uuid.UUID, body: LimitIn, db: DB, user: CurrentUser) -> Deployment:
+    """Requests per minute for this deployment's key; null turns the limit off."""
+    d = await _deployment(db, deployment_id, user)
+    d.rate_limit = body.rate_limit
+    await db.commit()
+    await db.refresh(d)
+    return d
+
+
+def _pct(values: list[float], q: float) -> float | None:
+    return float(np.percentile(values, q)) if values else None
+
+
+@router.get("/deployments/{deployment_id}/monitoring")
+async def monitoring(deployment_id: uuid.UUID, db: DB, user: CurrentUser, hours: int = Query(24, ge=1, le=24 * 30)) -> dict:
+    """Traffic, errors and latency over time, and how served inputs compare with the training data."""
+    d = await _deployment(db, deployment_id, user)
+    since = datetime.now(UTC) - timedelta(hours=hours)
+    reqs = list(await db.scalars(select(DeploymentRequest).where(DeploymentRequest.deployment_id == d.id, DeploymentRequest.created_at >= since)
+                                 .order_by(DeploymentRequest.created_at)))
+    step = 3600 if hours <= 48 else 86400
+    buckets: dict[int, dict] = {}
+    for r in reqs:
+        t = r.created_at if r.created_at.tzinfo else r.created_at.replace(tzinfo=UTC)
+        b = buckets.setdefault(int(t.timestamp()) // step * step, {"ok": 0, "errors": 0, "limited": 0, "lat": []})
+        if r.status == 429:
+            b["limited"] += 1
+        elif r.status >= 400:
+            b["errors"] += 1
+        else:
+            b["ok"] += 1
+            b["lat"].append(r.latency_ms)
+    series = [{"time": datetime.fromtimestamp(k, UTC).isoformat(), "ok": v["ok"], "errors": v["errors"], "limited": v["limited"],
+               "p50_ms": _pct(v["lat"], 50), "p95_ms": _pct(v["lat"], 95)} for k, v in sorted(buckets.items())]
+    ok_lat = [r.latency_ms for r in reqs if r.status < 400]
+    errors = [r for r in reqs if 400 <= r.status != 429]
+    totals = {"requests": len(reqs), "errors": len(errors), "limited": sum(r.status == 429 for r in reqs),
+              "p50_ms": _pct(ok_lat, 50), "p95_ms": _pct(ok_lat, 95), "rows": sum(r.rows for r in reqs if r.status < 400)}
+    recent_errors = [{"time": r.created_at.isoformat(), "error": r.error} for r in errors[-5:]][::-1]
+    return {"hours": hours, "bucket_seconds": step, "rate_limit": d.rate_limit, "series": series, "totals": totals,
+            "recent_errors": recent_errors, "drift": await _input_drift(db, d)}
+
+
+async def _input_drift(db, d: Deployment) -> dict:
+    """PSI of served inputs (the last 2,000 sampled rows) against the rows the model was trained on."""
+    exp = await db.get(Experiment, d.experiment_id)
+    feats = (exp.results or {}).get("features_in") or []
+    rows = []
+    for (sample,) in (await db.execute(select(DeploymentRequest.sample).where(
+            DeploymentRequest.deployment_id == d.id, DeploymentRequest.status == 200).order_by(DeploymentRequest.created_at.desc()).limit(400))):
+        rows.extend(sample or [])
+        if len(rows) >= 2000:
+            break
+    if not feats or exp.dataset_id is None:
+        return {"available": False, "reason": "Drift checks work for models trained on a table"}
+    if len(rows) < 30:
+        return {"available": False, "reason": f"{len(rows)} served rows so far; drift needs at least 30"}
+    ds = await db.get(Dataset, exp.dataset_id)
+    v = next((x for x in ds.versions if x.version == exp.dataset_version), None) if ds else None
+    if v is None or ds.format not in TABULAR:
+        return {"available": False, "reason": "The training dataset is gone or isn't a table"}
+    base, _, _ = await run_in_threadpool(eda.load_sample, Path(v.storage_path), ds.format)
+    keep = [c for c in feats if c in base.column_names]
+    served = pa.Table.from_pylist([{c: r.get(c) for c in keep} for r in rows])
+    res = await run_in_threadpool(eda.drift, base.select(keep), served)
+    return {"available": True, "served_rows": len(rows), "training_version": v.version, **res}
 
 
 # ------------------------------------------------------------------ standalone bundle

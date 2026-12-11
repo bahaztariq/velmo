@@ -72,3 +72,37 @@ async def test_stop_rotate_bundle_and_snippets(client, project, dataset, queued,
 async def test_only_completed_runs_deploy(client, project, dataset, queued):  # noqa: F811
     exp = (await client.post(f"/api/projects/{project['id']}/experiments", json=body(dataset))).json()
     assert (await client.post(f"/api/experiments/{exp['id']}/deployments", json={"name": "x"})).status_code == 409
+
+
+async def test_rate_limit_and_monitoring(client, project, dataset, queued, db_session, tmp_path, monkeypatch):  # noqa: F811
+    exp = await _completed_run(client, project, dataset, db_session, tmp_path)
+    dep = (await client.post(f"/api/experiments/{exp['id']}/deployments", json={"name": "Limited"})).json()
+    assert dep["rate_limit"] == 60
+    assert (await client.put(f"/api/deployments/{dep['id']}/rate-limit", json={"rate_limit": 3})).json()["rate_limit"] == 3
+
+    def fake(name, args, queue, timeout=90):
+        if args[1][0].get("age") == -1:
+            raise ValueError("Missing input columns: plan")
+        return {"predictions": ["no"] * len(args[1])}
+
+    monkeypatch.setattr(jobs, "run_sync", fake)
+    url, h = f"/api/serve/{dep['id']}/predict", {"X-API-Key": dep["api_key"]}
+    # Served inputs are far from the training data (age 20..69), so drift should show up.
+    rows = [{"age": 500 + i, "plan": "team", "usage": 0.5} for i in range(15)]
+    codes = [(await client.post(url, json={"rows": rows}, headers=h)).status_code for _ in range(2)]
+    codes.append((await client.post(url, json={"rows": [{"age": -1}]}, headers=h)).status_code)
+    limited = await client.post(url, json={"rows": rows}, headers=h)
+    assert codes == [200, 200, 422] and limited.status_code == 429 and limited.headers["retry-after"] == "60"
+
+    m = (await client.get(f"/api/deployments/{dep['id']}/monitoring")).json()
+    t = m["totals"]
+    assert t["requests"] == 4 and t["errors"] == 1 and t["limited"] == 1 and t["rows"] == 30 and t["p95_ms"] is not None
+    assert sum(b["ok"] for b in m["series"]) == 2 and m["recent_errors"][0]["error"].startswith("Prediction failed")
+    drift = m["drift"]
+    assert drift["available"] and drift["served_rows"] == 30
+    age = next(c for c in drift["columns"] if c["column"] == "age")
+    assert age["psi"] > 0.25
+
+    # Without a limit, the same burst goes through.
+    await client.put(f"/api/deployments/{dep['id']}/rate-limit", json={"rate_limit": None})
+    assert (await client.post(url, json={"rows": rows}, headers=h)).status_code == 200
