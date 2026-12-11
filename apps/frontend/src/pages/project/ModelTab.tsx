@@ -273,7 +273,7 @@ function ClassicModel({ project }: { project: Project }) {
           <div className="space-y-4 p-4">
             {supervised ? (
               <>
-                <Field label="How to split rows">
+                <Field label="How to split rows" hint="Rows are split after the Preprocessing steps that run on every row, and before any step learns from the data, so test rows never leak into training.">
                   <Select value={splitMethod} onChange={(e) => { setSplitMethod(e.target.value); if (e.target.value === 'group') setCvStrategy('group'); else if (cvStrategy === 'group') setCvStrategy('auto') }}>
                     <option value="random">Random{task === 'classification' ? ' (stratified)' : ''}</option>
                     <option value="time">By time: test on the latest rows</option>
