@@ -11,8 +11,8 @@ from kerniq_api import __version__, imports
 from kerniq_api.config import get_settings
 from kerniq_api.routers import (
     architectures,
-    batch,
     auth,
+    batch,
     code,
     datasets,
     deployments,

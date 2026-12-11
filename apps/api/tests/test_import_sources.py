@@ -5,6 +5,7 @@ import threading
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -103,7 +104,7 @@ async def test_s3_import_runs_on_worker(client, project, monkeypatch):
     def fake_run_sync(name, args, queue, timeout):
         kind, params, dest = args
         calls.append((kind, params["bucket"], params["key"], params["access_key"], params.get("endpoint")))
-        open(dest, "w").write("a,b\n1,2\n")
+        Path(dest).write_text("a,b\n1,2\n")
         return {"path": dest, "bytes": 8}
 
     monkeypatch.setattr(jobs, "run_sync", fake_run_sync)
