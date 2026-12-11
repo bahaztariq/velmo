@@ -69,7 +69,8 @@ def test_holdout_values_do_not_reach_the_model(sales):
 
 def test_too_short_a_series_is_refused(sales):
     with pytest.raises(ValueError, match="needs at least"):
-        forecast.run_forecast(sales.head(40), {"target": "amount", "forecast": {"date_column": "order_date", "horizon": 12, "frequency": "MS"}}, "ets", {}, 42)
+        cfg = {"target": "amount", "forecast": {"date_column": "order_date", "horizon": 12, "frequency": "MS"}}
+        forecast.run_forecast(sales.head(40), cfg, "ets", {}, 42)
 
 
 def test_training_run_saves_a_forecaster(project, sales):
