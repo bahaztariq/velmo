@@ -64,7 +64,7 @@ async def test_sql_import_keeps_the_password_secret(client, project, monkeypatch
     seen = {}
 
     def fake_run_sync(name, args, queue, timeout):
-        kind, params, dest = args
+        _kind, params, dest = args
         seen.update(name=name, queue=queue, url=params["url"])
         import pyarrow as pa
         import pyarrow.parquet as pq
