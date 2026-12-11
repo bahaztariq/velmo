@@ -24,6 +24,30 @@ def _cols_expr(p: dict, kind: str = "any") -> str:
     return f"pick(X_train, {_py(cols)}, {_py(kind)})"
 
 
+def _ensemble_code(algorithm: str, kwargs: dict) -> str:
+    """Members are built with their library defaults, the same as the worker does."""
+    names = kwargs.pop("estimators", [])
+    if isinstance(names, str):
+        names = [n.strip() for n in names.split(",") if n.strip()]
+    final = kwargs.pop("final_estimator", None)
+    lines = ["# Ensemble members, each with its library defaults"]
+    for n in dict.fromkeys([*names, *([final] if final else [])]):
+        mod, c = ALGORITHMS[n]["cls"].split(":")
+        lines.append(f"from {mod} import {c}")
+    members = []
+    for n in dict.fromkeys(names):
+        c = ALGORITHMS[n]["cls"].split(":")[1]
+        extra = ", probability=True" if n == "svm" else ", allow_writing_files=False, verbose=0" if c.startswith("CatBoost") else ""
+        members.append(f"    ({_py(n)}, make({c}, SEED{extra})),")
+    s = "\n".join(lines) + "\nparams = {\"estimators\": [\n" + "\n".join(members) + "\n]}\n"
+    if final:
+        s += f"params[\"final_estimator\"] = make({ALGORITHMS[final]['cls'].split(':')[1]}, SEED)\n"
+    if "passthrough" in kwargs:
+        kwargs["passthrough"] = str(kwargs["passthrough"]) in ("True", "true", "1")
+    kwargs["n_jobs"] = 1
+    return s + f"params.update({_py(kwargs)})\n"
+
+
 def estimator_kwargs(algorithm: str, params: dict) -> dict:
     """The keyword arguments the worker passes to the estimator (same rules as build_estimator)."""
     out = {}
@@ -483,7 +507,10 @@ def classic_script(cfg: dict, dataset_file: str = "data.csv", model: bool = True
                    "    out.to_csv(f\"prepared_{name}.csv\", index=False)\n    print(name, out.shape)\n")
         return "".join(out)
     out.append("\n# ---------------------------------------------------------------- model\n")
-    out.append(f"params = {_py(kwargs)}\n")
+    if model and spec.get("ensemble"):
+        out.append(_ensemble_code(algorithm, kwargs))
+    else:
+        out.append(f"params = {_py(kwargs)}\n")
     has_groups = method == "group" and supervised
     groups = "g_train.reset_index(drop=True) if len(g_train) == len(X_train) else None" if has_groups else "None"
     if supervised and (search.get("method", "none") != "none" or int(cv.get("folds") or 0) >= 2):
