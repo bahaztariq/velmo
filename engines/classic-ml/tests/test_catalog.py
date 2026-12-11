@@ -12,9 +12,10 @@ y_cls = (X[:, 0] + X[:, 1] > 1.6).astype(int)
 y_reg = X @ [1.0, 2.0, -1.0, 0.5]
 
 SLOW = {"tsne", "umap"}
+FORECAST = {n for n, a in ALGORITHMS.items() if a["task"] == "forecasting"}  # see test_forecast.py
 
 
-@pytest.mark.parametrize("name", sorted(set(ALGORITHMS) - SLOW))
+@pytest.mark.parametrize("name", sorted(set(ALGORITHMS) - SLOW - FORECAST))
 def test_builds_and_fits_with_defaults(name):
     spec = ALGORITHMS[name]
     est = build_estimator(name, {}, 0)

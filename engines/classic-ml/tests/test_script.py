@@ -106,6 +106,9 @@ def test_extra_packages_install_once_and_are_importable(project, monkeypatch, tm
         return subprocess.CompletedProcess(cmd, 0, "Installed 1 package\n", "")
 
     monkeypatch.setattr(scriptrun.subprocess, "run", fake_uv)
+    from kerniq_api.config import get_settings
+
+    __import__("shutil").rmtree(get_settings().data_dir / "data" / "cache" / "pip", ignore_errors=True)
     code = "import tinypkg\nprint('value', tinypkg.VALUE + 1)\n"
     for _ in range(2):
         exp = run_script(project, code, packages=["tinypkg==1.0"])
