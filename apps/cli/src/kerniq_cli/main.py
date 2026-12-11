@@ -323,6 +323,106 @@ def update() -> None:
     launch_studio(port=None, host=None)
 
 
+@app.command("backup")
+def backup_cmd(
+    output: Annotated[str | None, typer.Option("--output", "-o", help="Archive path (default ~/.kerniq/backups/kerniq-backup-<time>.tar.gz).")] = None,
+    no_files: Annotated[bool, typer.Option("--no-files", help="Only the database and key, without datasets, models and artifacts.")] = False,
+) -> None:
+    """Back up the database, datasets, models and artifacts into one archive. Kerniq keeps running."""
+    import tempfile
+    from pathlib import Path
+
+    from kerniq_cli import backup
+
+    _require_install()
+    values = _load_config()
+    home = Path(values["KERNIQ_HOME"]).expanduser()
+    out = Path(output).expanduser().resolve() if output else backup.default_path(home)
+    compose = _compose(values)
+    try:
+        compose.up_only("postgres")
+        with tempfile.TemporaryDirectory(prefix="kerniq-backup-") as tmp:
+            dump = Path(tmp) / "database.dump"
+            ui.info("Dumping the database…")
+            compose.exec_to_file("postgres", ["pg_dump", "-U", "kerniq", "-d", "kerniq", "-Fc"], dump)
+            ui.info("Packing files…" if not no_files else "Packing…")
+            m = backup.create(home, dump, values.get("KERNIQ_SECRET_KEY", ""), out, __version__, with_files=not no_files)
+    except DockerError as exc:
+        ui.error(f"Backup failed: {exc}")
+        raise typer.Exit(1) from None
+    size = out.stat().st_size / 1e6
+    ui.step("Backup", f"{out} ({size:,.1f} MB)")
+    if m["files"]:
+        ui.hint(", ".join(f"{n:,} {d} files" for d, n in m["counts"].items()))
+    ui.hint("The archive holds the server key and your data. Keep it somewhere private.")
+
+
+@app.command("restore")
+def restore_cmd(
+    archive: Annotated[str, typer.Argument(help="A .tar.gz made by `kerniq backup`.")],
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Don't ask for confirmation.")] = False,
+) -> None:
+    """Replace the current database and files with a backup, then start Kerniq again."""
+    from datetime import datetime
+    from pathlib import Path
+
+    from kerniq_cli import backup
+
+    src = Path(archive).expanduser().resolve()
+    if not src.is_file():
+        ui.error(f"{src} not found")
+        raise typer.Exit(1)
+    try:
+        m = backup.read_manifest(src)
+    except (ValueError, OSError) as exc:
+        ui.error(str(exc))
+        raise typer.Exit(1) from None
+    _require_install()
+    values = _load_config()
+    home = Path(values["KERNIQ_HOME"]).expanduser()
+    what = "the database" + (", datasets, models and artifacts" if m.get("files") else "")
+    if not yes and not typer.confirm(f"Replace {what} with the backup from {m.get('created', '?')[:19]}?", default=False):
+        raise typer.Exit(1)
+    compose = _compose(values)
+    work = home / "backups" / f"restore-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+    try:
+        ui.info("Stopping Kerniq (the database keeps running)…")
+        running = [svc.name for svc in compose.ps() if svc.state == "running" and svc.name not in ("postgres", "redis")]
+        if running:
+            compose.stop_only(*running)
+        compose.up_only("postgres")
+        dump, key, moved = backup.extract(src, home, work)
+        ui.info("Restoring the database…")
+        compose.exec_from_file("postgres", ["pg_restore", "-U", "kerniq", "-d", "kerniq", "--clean", "--if-exists", "--no-owner"], dump)
+    except (DockerError, ValueError, OSError) as exc:
+        ui.error(f"Restore failed: {exc}")
+        ui.hint(f"Files that were in place before are in {work / 'before-restore'} if they were moved.")
+        raise typer.Exit(1) from None
+    if key and key != values.get("KERNIQ_SECRET_KEY"):
+        values["KERNIQ_SECRET_KEY"] = key  # saved connection passwords and two-factor keys were sealed with it
+        config.save(paths.config_file(), values)
+        ui.step("Server key", "Restored from the backup")
+    dump.unlink(missing_ok=True)
+    if moved:
+        ui.hint(f"Your previous files were moved to {moved}. Delete that folder once you're happy with the restore.")
+    launch_studio(port=None, host=None)
+
+
+@app.command("reset-password")
+def reset_password_cmd(email: Annotated[str, typer.Argument(help="The account's email.")]) -> None:
+    """Print a one-time password reset link for an account (for when nobody can sign in)."""
+    _require_install()
+    values = _load_config()
+    compose = _compose(values)
+    try:
+        out = compose.exec_text("api", ["python", "-m", "kerniq_api.manage", "reset-link", email])
+        out = out.replace("<port>", values["KERNIQ_PORT"])
+    except DockerError as exc:
+        ui.error(str(exc).splitlines()[-1] if str(exc) else "The API service isn't running. Start it with `kerniq launch studio`.")
+        raise typer.Exit(1) from None
+    ui.console.print(out.strip())
+
+
 @app.command()
 def uninstall(
     purge: Annotated[bool, typer.Option("--purge",

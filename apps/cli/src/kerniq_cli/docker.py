@@ -88,6 +88,39 @@ class Compose:
             raise DockerError(r.stderr.strip())
         return parse_ps(r.stdout)
 
+    def up_only(self, *services: str, timeout: int = 120) -> None:
+        r = self._run("up", "-d", "--wait", "--wait-timeout", str(timeout), *services)
+        if r.returncode != 0:
+            raise DockerError(r.stderr.strip() or r.stdout.strip())
+
+    def stop_only(self, *services: str) -> None:
+        r = self._run("stop", "--timeout", "30", *services)
+        if r.returncode != 0:
+            raise DockerError(r.stderr.strip())
+
+    def exec_to_file(self, service: str, args: list[str], out: Path) -> None:
+        """Run a command in a service and write its standard output to a file (binary safe)."""
+        with out.open("wb") as f:
+            r = subprocess.run(self._cmd("exec", "-T", service, *args), stdout=f, stderr=subprocess.PIPE,
+                               env={**os.environ, **self.env}, cwd=self.compose_file.parent, check=False)
+        if r.returncode != 0:
+            raise DockerError(r.stderr.decode(errors="replace").strip() or f"{args[0]} failed")
+
+    def exec_from_file(self, service: str, args: list[str], src: Path) -> str:
+        """Run a command in a service with a file as its standard input. Returns stderr (warnings)."""
+        with src.open("rb") as f:
+            r = subprocess.run(self._cmd("exec", "-T", service, *args), stdin=f, capture_output=True,
+                               env={**os.environ, **self.env}, cwd=self.compose_file.parent, check=False)
+        if r.returncode != 0:
+            raise DockerError(r.stderr.decode(errors="replace").strip() or f"{args[0]} failed")
+        return r.stderr.decode(errors="replace")
+
+    def exec_text(self, service: str, args: list[str]) -> str:
+        r = self._run("exec", "-T", service, *args)
+        if r.returncode != 0:
+            raise DockerError(r.stderr.strip() or r.stdout.strip())
+        return r.stdout
+
     def logs(self, service: str | None, follow: bool, tail: int) -> int:
         args = ["logs", "--tail", str(tail)] + (["--follow"] if follow else [])
         if service:
