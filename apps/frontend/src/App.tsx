@@ -49,6 +49,7 @@ function Gate() {
           <Route path="datasets/:id" element={<DatasetDetailPage />} />
           <Route path="compute" element={<ComputePage />} />
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="settings/:section" element={<SettingsPage />} />
           <Route path="models" element={<ModelsPage />} />
           <Route path="experiments" element={<ExperimentsPage />} />
           <Route path="experiments/:id" element={<ExperimentDetailPage />} />
