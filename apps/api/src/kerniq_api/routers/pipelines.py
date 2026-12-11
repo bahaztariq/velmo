@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 
-from kerniq_api import jobs
+from kerniq_api import jobs, steptables
 from kerniq_api.catalog import PREPROCESSING_STEPS
 from kerniq_api.deps import DB, CurrentUser, require_project
 from kerniq_api.models import Dataset, PreprocessingPipeline, User
@@ -18,6 +18,7 @@ router = APIRouter(tags=["pipelines"])
 
 
 def _check_steps(steps: list[dict]) -> None:
+    steps[:] = steptables.clean(steps)
     for s in steps:
         if not isinstance(s, dict) or s.get("type") not in PREPROCESSING_STEPS:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Unknown step {s!r}"[:200])
@@ -85,9 +86,10 @@ async def preview(project_id: uuid.UUID, body: PipelinePreviewIn, db: DB, user: 
     if ds.format not in TABULAR:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Preprocessing works on tabular datasets")
     v = _version(ds, body.version)
+    steps = await steptables.resolve(db, project_id, body.steps)
     try:
         return await run_in_threadpool(jobs.run_sync, "kerniq.classic.preview",
-                                       [v.storage_path, ds.format.value, body.steps, body.task, body.target], "classic", 120)
+                                       [v.storage_path, ds.format.value, steps, body.task, body.target], "classic", 120)
     except TimeoutError:
         raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, "No classic ML worker answered. Is it running?") from None
     except Exception as exc:  # noqa: BLE001 - surface the worker's error to the builder

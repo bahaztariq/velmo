@@ -12,7 +12,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import delete, select
 
-from kerniq_api import jobs, netspec
+from kerniq_api import jobs, netspec, steptables
 from kerniq_api.catalog import (
     ALGORITHMS,
     CV_STRATEGIES,
@@ -112,6 +112,9 @@ async def get_experiment(db, experiment_id: uuid.UUID, user: User, min_role=None
     return exp
 
 
+COLUMN_MAKING_STEPS = {"join", "group_aggregate", "pivot", "unpivot", "lag_features", "create_feature", "datetime_features", "custom_python"}
+
+
 def _validate_classic(body: ExperimentIn, columns: list[str]) -> None:
     def bad(msg: str):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, msg)
@@ -138,6 +141,9 @@ def _validate_classic(body: ExperimentIn, columns: list[str]) -> None:
     for step in cfg.get("preprocessing") or []:
         if not isinstance(step, dict) or step.get("type") not in PREPROCESSING_STEPS:
             bad(f"Unknown preprocessing step: {step.get('type') if isinstance(step, dict) else step}")
+    # Steps that add or reshape columns make new names valid; the worker checks those after running them.
+    if any(isinstance(st, dict) and st.get("type") in COLUMN_MAKING_STEPS for st in cfg.get("preprocessing") or []):
+        columns = []
     if body.task in SUPERVISED:
         target = cfg.get("target")
         if not target:
@@ -358,6 +364,7 @@ async def setup_code(project_id: uuid.UUID, body: ExperimentIn, db: DB, user: Cu
     ds, version, columns = await _dataset_for(db, project, body)
     if body.framework == Framework.sklearn:
         _validate_classic(body, columns)
+        body.config["preprocessing"] = await steptables.resolve(db, project.id, body.config.get("preprocessing") or [])
     elif body.framework in (Framework.pytorch, Framework.keras):
         _validate_deep(body, version, ds.format)
     else:
@@ -398,6 +405,7 @@ async def create_experiment(project_id: uuid.UUID, body: ExperimentIn, db: DB, u
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Free GPU memory to wait for must be between 0 and 4096 GB")
     if body.framework == Framework.sklearn:
         _validate_classic(body, columns)
+        body.config["preprocessing"] = await steptables.resolve(db, project.id, body.config.get("preprocessing") or [])
     elif body.framework == Framework.finetune:
         await _prepare_finetune(db, body, version, ds.format)
     else:
