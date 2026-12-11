@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { UploadCloud } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { api, type HubItem } from '@/lib/api'
+import { api, type HubItem, type Project } from '@/lib/api'
 import { cn, formatBytes } from '@/lib/utils'
 import { HubPicker } from './HubPicker'
 import { RemoteSourceForm } from './RemoteSourceForm'
@@ -18,7 +18,14 @@ const TABS: { id: Tab; label: string }[] = [
 
 const ACCEPT = '.csv,.tsv,.json,.jsonl,.ndjson,.parquet,.xlsx,.xlsm,.txt,.zip'
 
-export function ImportDialog({ projectId, open, onOpenChange }: { projectId: string; open: boolean; onOpenChange: (o: boolean) => void }) {
+/** Inside a project, pass projectId. From the Datasets page, pass projects instead and the dialog asks which one. */
+export function ImportDialog({ projectId: fixedProject, projects, open, onOpenChange, onDone }: {
+  projectId?: string; projects?: Project[]; open: boolean; onOpenChange: (o: boolean) => void
+  /** Called with the project once the import has started or the upload finished. */
+  onDone?: (projectId: string) => void
+}) {
+  const [chosen, setChosen] = useState('')
+  const projectId = fixedProject ?? (chosen || projects?.[0]?.id || '')
   const [tab, setTab] = useState<Tab>('hub')
   const [item, setItem] = useState<HubItem | null>(null)
   const [split, setSplit] = useState('')
@@ -40,6 +47,7 @@ export function ImportDialog({ projectId, open, onOpenChange }: { projectId: str
     qc.invalidateQueries({ queryKey: ['imports', projectId] })
     qc.invalidateQueries({ queryKey: ['workspace-datasets'] })
     onOpenChange(false)
+    onDone?.(projectId)
     setItem(null)
     setUpload(null)
     setSplit('')
@@ -57,6 +65,20 @@ export function ImportDialog({ projectId, open, onOpenChange }: { projectId: str
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title="Add dataset" description="Upload a file, pick one from Hugging Face or Kaggle, or read from a link, a database or S3." className="w-[min(640px,calc(100vw-32px))]">
+      {!fixedProject && (
+        <div className="mb-4">
+        <Field label="Project" hint={projects?.length ? 'Datasets belong to a project; the new dataset is saved there.' : 'Create a project first.'}>
+          <select
+            value={projectId}
+            onChange={(e) => setChosen(e.target.value)}
+            disabled={!projects?.length}
+            className="h-8 w-full rounded-md border border-line bg-canvas px-2 text-[13px] focus:border-accent focus:outline-none"
+          >
+            {(projects ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </Field>
+        </div>
+      )}
       <div className="mb-4 inline-flex rounded-md border border-line p-0.5" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={cn('h-7 rounded px-3 text-xs', tab === t.id ? 'bg-hover text-fg' : 'text-dim hover:text-fg')}>
