@@ -34,6 +34,10 @@ const TABS = [
 ] as const
 type Tab = (typeof TABS)[number]['id']
 
+/** Fine-tuning is for language models: it shows in LLM fine-tuning and custom projects only. */
+const tabsFor = (category: Project['category']) =>
+  TABS.filter((t) => t.id !== 'finetune' || category === 'llm_finetuning' || category === 'custom')
+
 /** Links, databases and S3 files: refresh now, or change how often they refresh. */
 function SourcesPanel({ jobs, projectId }: { jobs: ImportJob[]; projectId: string }) {
   const qc = useQueryClient()
@@ -260,7 +264,8 @@ export function ProjectDetailPage() {
   if (q.isError) return <div className="p-8"><Empty title="Project not found">It may have been deleted, or you don't have access.</Empty></div>
   const p = q.data
   if (!p) return null
-  const current = (TABS.find((t) => t.id === tab)?.id ?? 'overview') as Tab
+  const tabs = tabsFor(p.category)
+  const current = (tabs.find((t) => t.id === tab)?.id ?? 'overview') as Tab
   return (
     <>
       <PageHeader
@@ -275,7 +280,7 @@ export function ProjectDetailPage() {
       >
         <Tabs selectedKey={current} onSelectionChange={(k) => nav(`/projects/${p.id}/${String(k)}`)} className="-mb-px">
           <TabList aria-label="Project" className="overflow-x-auto">
-            {TABS.map((t) => <Tab key={t.id} id={t.id}>{t.label}</Tab>)}
+            {tabs.map((t) => <Tab key={t.id} id={t.id}>{t.label}</Tab>)}
           </TabList>
         </Tabs>
       </PageHeader>
