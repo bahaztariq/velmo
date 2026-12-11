@@ -21,8 +21,9 @@ SKIP = ("/api/serve/", "/api/live", "/api/health")
 
 
 def client_ip(request: Request) -> str:
+    # The bundled nginx appends the address it saw; earlier entries come from the client and could be made up.
     fwd = request.headers.get("x-forwarded-for", "")
-    return (fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else ""))[:64]
+    return (fwd.split(",")[-1].strip() if fwd else (request.client.host if request.client else ""))[:64]
 
 
 async def record(db: AsyncSession, request: Request | None, action: str, *, user_id: uuid.UUID | None = None, actor: str = "",
