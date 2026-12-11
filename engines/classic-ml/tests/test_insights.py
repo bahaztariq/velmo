@@ -4,13 +4,13 @@ import joblib
 import numpy as np
 import pytest
 from sqlalchemy import select
+from test_train import STEPS
 
 from conftest import load_experiment, make_dataset, make_experiment
 from kerniq_api.codegen import classic_script
 from kerniq_api.models import Artifact, RunStatus
 from kerniq_api.runtime import session
 from kerniq_classic import insights, train
-from test_train import STEPS
 
 
 def run(exp_id):

@@ -1,5 +1,4 @@
 import os
-import os
 import uuid
 
 os.environ.setdefault("KERNIQ_EXPLAIN_SECONDS", "3")  # keep model-agnostic explanations short in tests
