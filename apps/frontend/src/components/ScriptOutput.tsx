@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { StatusPill } from '@/components/RunStatus'
@@ -10,6 +10,7 @@ import { formatBytes } from '@/lib/utils'
 export function ScriptOutput({ runId }: { runId: string }) {
   const acc = useRef({ runId, text: '', offset: 0 })
   const box = useRef<HTMLPreElement>(null)
+  const qc = useQueryClient()
   const q = useQuery({
     queryKey: ['run-log', runId],
     queryFn: async () => {
@@ -17,6 +18,8 @@ export function ScriptOutput({ runId }: { runId: string }) {
       const d = await api.runLog(runId, acc.current.offset)
       acc.current.text += d.text
       acc.current.offset = d.offset
+      // The run list beside the output should flip to the final status at the same moment.
+      if (d.done) qc.invalidateQueries({ queryKey: ['script-runs'] })
       return { ...d, text: acc.current.text }
     },
     refetchInterval: (s) => (s.state.data?.done ? false : 1000),
