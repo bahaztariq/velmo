@@ -11,6 +11,7 @@ import { Empty, ErrorText, Panel } from '@/components/ui/misc'
 import { api, type ParamSpec, type Project, type Step } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { AutoMLForm } from './AutoMLForm'
+import { ForecastForm } from './ForecastForm'
 import { NetworkBuilder } from './NetworkBuilder'
 import { StepsEditor, stripIds, withIds } from './PreprocessTab'
 
@@ -27,16 +28,16 @@ type Range = { min: number; max: number } | (string | number | boolean)[]
 const searchable = (p: ParamSpec) => ['int', 'float', 'choice'].includes(p.type) && !(p.type !== 'choice' && (p.min == null || p.max == null)) && !['n_jobs', 'verbose'].includes(p.name)
 
 export function ModelTab({ project }: { project: Project }) {
-  const [mode, setMode] = useState<'classic' | 'automl' | 'neural'>(['deep_learning', 'computer_vision'].includes(project.category) ? 'neural' : 'classic')
+  const [mode, setMode] = useState<'classic' | 'automl' | 'forecast' | 'neural'>(['deep_learning', 'computer_vision'].includes(project.category) ? 'neural' : 'classic')
   return (
     <div className="space-y-4">
       <div className="inline-flex rounded-md p-0.5 ring-1 ring-inset ring-line" role="radiogroup" aria-label="Model family">
-        {([['classic', 'Classic ML'], ['automl', 'AutoML'], ['neural', 'Neural network']] as const).map(([k, l]) => (
+        {([['classic', 'Classic ML'], ['automl', 'AutoML'], ['forecast', 'Forecasting'], ['neural', 'Neural network']] as const).map(([k, l]) => (
           <button type="button" role="radio" aria-checked={mode === k} key={k} onClick={() => setMode(k)}
             className={cn('h-7 rounded px-3 text-xs', mode === k ? 'bg-accent/20 text-fg' : 'text-dim hover:text-fg')}>{l}</button>
         ))}
       </div>
-      {mode === 'classic' ? <ClassicModel project={project} /> : mode === 'automl' ? <AutoMLForm project={project} /> : <NetworkBuilder project={project} />}
+      {mode === 'classic' ? <ClassicModel project={project} /> : mode === 'automl' ? <AutoMLForm project={project} /> : mode === 'forecast' ? <ForecastForm project={project} /> : <NetworkBuilder project={project} />}
     </div>
   )
 }
@@ -148,7 +149,7 @@ function ClassicModel({ project }: { project: Project }) {
           <div className="grid gap-4 p-4 md:grid-cols-2">
             <Field label="Dataset"><DatasetSelect datasets={datasets.data ?? []} value={dsId} onChange={setDsId} /></Field>
             <Field label="Task">
-              <Select value={task} onChange={(e) => setTask(e.target.value)}>{catalog.data.tasks.map((t) => <option key={t} value={t}>{TASK_LABEL[t] ?? t}</option>)}</Select>
+              <Select value={task} onChange={(e) => setTask(e.target.value)}>{catalog.data.tasks.filter((t) => t !== 'forecasting').map((t) => <option key={t} value={t}>{TASK_LABEL[t] ?? t}</option>)}</Select>
             </Field>
             {supervised && <Field label="Target column" hint="What the model learns to predict"><Select value={target} onChange={(e) => setTarget(e.target.value)}>{columns.map((c) => <option key={c}>{c}</option>)}</Select></Field>}
             <Field label="Algorithm"><Select value={algorithm} onChange={(e) => setAlgorithm(e.target.value)}>{algos.map(([k, a]) => <option key={k} value={k}>{a.label}</option>)}</Select></Field>
