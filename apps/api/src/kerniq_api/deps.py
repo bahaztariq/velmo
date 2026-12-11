@@ -2,15 +2,16 @@
 
 import uuid
 from contextvars import ContextVar
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import Cookie, Depends, HTTPException, status
+from fastapi import Cookie, Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kerniq_api.db import get_session
 from kerniq_api.models import (
+    ApiToken,
     Project,
     Session,
     User,
@@ -25,17 +26,33 @@ SESSION_COOKIE = "kerniq_session"
 DB = Annotated[AsyncSession, Depends(get_session)]
 
 
+def _aware(t: datetime | None) -> datetime | None:
+    return t.replace(tzinfo=UTC) if t is not None and t.tzinfo is None else t  # SQLite drops tz info
+
+
 async def current_user(
-    db: DB, token: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None
+    request: Request, db: DB, token: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
+    authorization: Annotated[str | None, Header()] = None,
 ) -> User:
+    """The signed-in user, from the session cookie or a personal API token (Authorization: Bearer kq_...)."""
+    if authorization and authorization.lower().startswith("bearer "):
+        raw = authorization[7:].strip()
+        tok = await db.scalar(select(ApiToken).where(ApiToken.token_hash == hash_token(raw)))
+        if tok is None or not tok.user.is_active or (tok.expires_at is not None and _aware(tok.expires_at) < datetime.now(UTC)):
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired API token")
+        now_ = datetime.now(UTC)
+        if tok.last_used_at is None or now_ - _aware(tok.last_used_at) > timedelta(minutes=1):
+            tok.last_used_at = now_
+            await db.commit()
+        request.state.audit_user = (tok.user.id, tok.user.email, "token")
+        return tok.user
     if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not signed in")
     sess = await db.scalar(select(Session).where(Session.token_hash == hash_token(token)))
-    expires = sess.expires_at if sess else None
-    if expires is not None and expires.tzinfo is None:  # SQLite drops tz info
-        expires = expires.replace(tzinfo=UTC)
+    expires = _aware(sess.expires_at) if sess else None
     if sess is None or expires < datetime.now(UTC) or not sess.user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session expired")
+    request.state.audit_user = (sess.user.id, sess.user.email, "session")
     return sess.user
 
 
