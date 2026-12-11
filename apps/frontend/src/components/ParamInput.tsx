@@ -41,6 +41,19 @@ export function ParamInput({ spec, value, onChange, columns = [] }: { spec: Para
         })}
       </div>
     )
+  } else if (spec.type === 'multi') {
+    const chosen: string[] = Array.isArray(v) ? v : []
+    control = (
+      <div className="flex flex-wrap gap-1 rounded-md border border-line bg-canvas p-1.5">
+        {spec.choices?.map((c) => {
+          const on = chosen.includes(c)
+          return (
+            <button type="button" key={c} aria-pressed={on} onClick={() => onChange(on ? chosen.filter((x) => x !== c) : [...chosen, c])}
+              className={`h-6 rounded px-2 text-[11px] ring-1 ring-inset ${on ? 'bg-accent/20 text-fg ring-accent/60' : 'text-dim ring-line hover:text-fg'}`}>{label(c)}</button>
+          )
+        })}
+      </div>
+    )
   } else if (spec.type === 'dataset') {
     control = <DatasetSelect id={id} value={v} onChange={onChange} />
   } else if (spec.type === 'code') {
@@ -58,6 +71,7 @@ export function ParamInput({ spec, value, onChange, columns = [] }: { spec: Para
       <label htmlFor={id} className="text-xs text-dim">
         {label(spec.name)}
         {spec.type === 'columns' && <span className="ml-1 text-faint">(none selected means all that apply)</span>}
+        {spec.type === 'multi' && <span className="ml-1 text-faint">(pick at least two)</span>}
       </label>
       {control}
     </div>
