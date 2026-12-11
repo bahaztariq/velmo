@@ -26,7 +26,7 @@ from sklearn.model_selection import (
 from kerniq_api.catalog import ALGORITHMS, PREPROCESSING_STEPS, SUPERVISED
 from kerniq_api.models import ArtifactKind
 from kerniq_api.runtime import Run, experiment_dir
-from kerniq_classic import automl
+from kerniq_classic import automl, insights
 from kerniq_classic.data import load_frame
 from kerniq_classic.model import KerniqModel
 from kerniq_classic.preprocess import FeaturePipeline, TargetEncoder, apply_row_steps, apply_train_row_steps, load_tables
@@ -36,6 +36,8 @@ MAX_POINTS = 1000
 
 def build_estimator(algorithm: str, params: dict, seed: int):
     spec = ALGORITHMS[algorithm]
+    if spec.get("ensemble"):
+        return build_ensemble(algorithm, params, seed)
     module, cls = spec["cls"].split(":")
     Est = getattr(importlib.import_module(module), cls)
     clean = {}
@@ -62,6 +64,75 @@ def build_estimator(algorithm: str, params: dict, seed: int):
     if spec["cls"].startswith("catboost"):
         clean.setdefault("allow_writing_files", False)
     return Est(**clean)
+
+
+def build_ensemble(algorithm: str, params: dict, seed: int):
+    spec = ALGORITHMS[algorithm]
+    module, cls = spec["cls"].split(":")
+    Est = getattr(importlib.import_module(module), cls)
+    defaults = {p["name"]: p["default"] for p in spec["params"]}
+    names = params.get("estimators") or defaults["estimators"]
+    if isinstance(names, str):
+        names = [n.strip() for n in names.split(",") if n.strip()]
+    allowed = next(p["choices"] for p in spec["params"] if p["name"] == "estimators")
+    bad = [n for n in names if n not in allowed]
+    if bad or len(names) < 2:
+        raise ValueError(f"An ensemble needs at least two of: {', '.join(allowed)}" + (f" (unknown: {', '.join(bad)})" if bad else ""))
+    members = []
+    for n in dict.fromkeys(names):
+        est = build_estimator(n, {}, seed)
+        if n == "svm":
+            est.set_params(probability=True)  # soft voting and stacking need probabilities
+        members.append((n, est))
+    kw = {"estimators": members}
+    if "voting" in defaults:
+        kw["voting"] = params.get("voting", defaults["voting"])
+    if "final_estimator" in defaults:
+        kw["final_estimator"] = build_estimator(params.get("final_estimator", defaults["final_estimator"]), {}, seed)
+        kw["cv"] = int(params.get("cv", defaults["cv"]))
+        kw["passthrough"] = str(params.get("passthrough", defaults["passthrough"])) in ("True", "true", "1")
+    kw["n_jobs"] = 1
+    return Est(**kw)
+
+
+def _calibrate_and_threshold(run, cfg, est, algorithm, params, seed, Xtr, ytr, Xva, yva, results):
+    """Optional probability calibration (fitted by CV on training rows) and, for two classes, a tuned cut-off."""
+    from sklearn.calibration import CalibratedClassifierCV
+    from sklearn.model_selection import cross_val_predict
+
+    cal = (cfg.get("calibration") or {}).get("method", "none")
+    thr_metric = (cfg.get("threshold") or {}).get("metric", "none")
+    binary = ytr.nunique() == 2
+    folds = int(min(5, ytr.value_counts().min()))
+    if cal in ("sigmoid", "isotonic"):
+        if folds < 2:
+            raise ValueError("Calibration needs at least two rows of each class in the training split")
+        run.progress(0.82, f"Calibrating probabilities ({cal})")
+        before = None
+        if binary and Xva is not None and hasattr(est, "predict_proba"):
+            before = float(M.brier_score_loss(yva, est.predict_proba(Xva)[:, 1]))
+        est = CalibratedClassifierCV(build_estimator(algorithm, params, seed), method=cal, cv=folds).fit(Xtr, ytr)
+        info = {"method": cal}
+        if before is not None:
+            info.update(brier_validation_before=before, brier_validation_after=float(M.brier_score_loss(yva, est.predict_proba(Xva)[:, 1])))
+        results["calibration"] = info
+    if thr_metric != "none":
+        if not binary:
+            raise ValueError("Threshold tuning works for two classes")
+        if not hasattr(est, "predict_proba"):
+            raise ValueError("This model doesn't give probabilities, so its threshold can't be tuned")
+        if thr_metric not in insights.THRESHOLD_METRICS:
+            raise ValueError(f"Threshold metric must be one of {', '.join(insights.THRESHOLD_METRICS)}")
+        run.progress(0.85, "Tuning the decision threshold")
+        if Xva is not None and len(Xva) >= 20:
+            p1, y_h, source = est.predict_proba(Xva)[:, 1], yva, "validation rows"
+        else:
+            p1 = cross_val_predict(build_estimator(algorithm, params, seed), Xtr, ytr, cv=max(2, folds), method="predict_proba")[:, 1]
+            y_h, source = ytr, "out-of-fold training predictions"
+        t, info = insights.best_threshold(y_h, p1, thr_metric)
+        results["threshold"] = {**info, "chosen_on": source}
+        est = insights.Thresholded(est, t)
+    return est
 
 
 def default_metric(task: str) -> str:
@@ -403,6 +474,9 @@ def train(run: Run) -> None:
                 fit_kwargs["verbose"] = False
         est.fit(Xtr, ytr, **fit_kwargs)
         log_training_curves(run, est)
+        if task == "classification":
+            est = _calibrate_and_threshold(run, cfg, est, algorithm, params, seed, Xtr, ytr, Xva,
+                                           None if y_val is None else y_val.reset_index(drop=True), results)
     elif task == "clustering":
         labels = est.fit_predict(Xtr)
     elif task == "dimensionality_reduction":
@@ -468,9 +542,26 @@ def train(run: Run) -> None:
     imp = feature_importance(est, list(Xtr.columns))
     if imp:
         results["feature_importance"] = imp
+    if task in SUPERVISED and (cfg.get("explain") or {}).get("enabled", True):
+        run.progress(0.92, "Explaining predictions")
+        X_eval = Xte if Xte is not None else Xva if Xva is not None else Xtr
+        y_eval = y_test if Xte is not None else y_val if Xva is not None else ytr
+        if task == "classification" and len(tenc.classes or []) == 2 and hasattr(est, "predict_proba"):
+            results["calibration"] = {**insights.calibration_report(np.asarray(y_eval), est.predict_proba(X_eval)),
+                                      **results.get("calibration", {})}
+        exp = insights.explain(est, X_eval, Xtr, task, tenc.classes, seed)
+        if exp:
+            results["explanations"] = exp
+        ranked = [g["feature"] for g in (exp or {}).get("global", [])] or [f["feature"] for f in (imp or [])] or list(Xtr.columns)
+        pd_feats = [f for f in ranked if pd.api.types.is_numeric_dtype(Xtr[f]) and Xtr[f].nunique() > 2][:4]
+        pdp = insights.partial_dependence(est, X_eval, pd_feats, task, tenc.classes, seed)
+        if pdp:
+            results["partial_dependence"] = pdp
 
     run.progress(0.95, "Saving model")
     bundle = KerniqModel(task, features, steps, pre, est, tenc, target)
+    if task in SUPERVISED:  # a small background sample lets predictions be explained later
+        bundle.background = Xtr.sample(n=min(100, len(Xtr)), random_state=seed).reset_index(drop=True)
     out = experiment_dir(run.exp)
     path_joblib = out / "model.joblib"
     joblib.dump(bundle, path_joblib, compress=3)
