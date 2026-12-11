@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { Database } from 'lucide-react'
+import { Database, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { PageHeader } from '@/components/AppShell'
 import { SourceTag } from '@/components/HubPicker'
+import { ImportDialog } from '@/components/ImportDialog'
 import { TypeBar } from '@/components/TypeBar'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Empty } from '@/components/ui/misc'
 import { api } from '@/lib/api'
@@ -14,13 +16,23 @@ import { formatBytes, formatCount, timeAgo } from '@/lib/utils'
 export function DatasetsPage() {
   const { workspace } = useSession()
   const [q, setQ] = useState('')
+  const [adding, setAdding] = useState(false)
+  const nav = useNavigate()
   const datasets = useQuery({ queryKey: ['workspace-datasets', workspace.id], queryFn: () => api.workspaceDatasets(workspace.id) })
   const projects = useQuery({ queryKey: ['projects', workspace.id, true], queryFn: () => api.projects(workspace.id, true) })
+  const active = (projects.data ?? []).filter((p) => p.status !== 'archived')
   const projectName = Object.fromEntries((projects.data ?? []).map((p) => [p.id, p.name]))
   const rows = (datasets.data ?? []).filter((d) => !q || d.name.toLowerCase().includes(q.toLowerCase()))
   return (
     <>
-      <PageHeader title="Datasets" crumbs={workspace.name} actions={<Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by name" className="w-56" aria-label="Filter datasets" />} />
+      <PageHeader title="Datasets" crumbs={workspace.name} actions={
+        <>
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by name" className="w-56" aria-label="Filter datasets" />
+          <Button variant="primary" onClick={() => setAdding(true)}><Plus />Add dataset</Button>
+        </>
+      } />
+      {/* The project's Data tab shows the import's progress, or why it failed. */}
+      <ImportDialog projects={active} open={adding} onOpenChange={setAdding} onDone={(pid) => nav(`/projects/${pid}/data`)} />
       <div className="px-8 py-6">
         {rows.length ? (
           <div className="overflow-hidden rounded-lg border border-line">
@@ -50,7 +62,7 @@ export function DatasetsPage() {
             </table>
           </div>
         ) : datasets.isSuccess ? (
-          <Empty icon={<Database />} title={q ? 'No datasets match' : 'No datasets yet'}>Datasets live inside projects. Open a project and choose Add dataset.</Empty>
+          <Empty icon={<Database />} title={q ? 'No datasets match' : 'No datasets yet'}>Import from Hugging Face or Kaggle, upload a file, or connect a link, a database or S3. Each dataset is saved in a project.</Empty>
         ) : null}
       </div>
     </>
