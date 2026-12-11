@@ -186,6 +186,28 @@ ALGORITHMS: dict[str, dict] = {
                           "params": [P("contamination", "float", 0.1, min=0.001, max=0.5)]},
 }
 
+# Ensembles combine other algorithms from this catalog, each with its library defaults.
+_CLF_BASE = ["logistic_regression", "random_forest", "extra_trees", "hist_gradient_boosting", "xgboost", "lightgbm", "catboost",
+             "knn", "svm", "naive_bayes", "decision_tree", "gradient_boosting", "mlp_classifier", "lda"]
+_REG_BASE = ["ridge", "lasso", "elastic_net", "random_forest_regressor", "extra_trees_regressor", "hist_gradient_boosting_regressor",
+             "xgboost_regressor", "lightgbm_regressor", "catboost_regressor", "knn_regressor", "svr", "gradient_boosting_regressor",
+             "mlp_regressor", "linear_regression"]
+ALGORITHMS.update({
+    "voting_classifier": {"task": "classification", "label": "Voting ensemble", "cls": "sklearn.ensemble:VotingClassifier", "ensemble": True,
+                          "params": [P("estimators", "multi", ["logistic_regression", "random_forest", "hist_gradient_boosting"], choices=_CLF_BASE),
+                                     P("voting", "choice", "soft", choices=["soft", "hard"])]},
+    "stacking_classifier": {"task": "classification", "label": "Stacking ensemble", "cls": "sklearn.ensemble:StackingClassifier", "ensemble": True,
+                            "params": [P("estimators", "multi", ["random_forest", "hist_gradient_boosting", "knn"], choices=_CLF_BASE),
+                                       P("final_estimator", "choice", "logistic_regression", choices=["logistic_regression", "random_forest", "hist_gradient_boosting"]),
+                                       P("cv", "int", 5, min=2, max=10), P("passthrough", "bool", False)]},
+    "voting_regressor": {"task": "regression", "label": "Voting ensemble (average)", "cls": "sklearn.ensemble:VotingRegressor", "ensemble": True,
+                         "params": [P("estimators", "multi", ["ridge", "random_forest_regressor", "hist_gradient_boosting_regressor"], choices=_REG_BASE)]},
+    "stacking_regressor": {"task": "regression", "label": "Stacking ensemble", "cls": "sklearn.ensemble:StackingRegressor", "ensemble": True,
+                           "params": [P("estimators", "multi", ["random_forest_regressor", "hist_gradient_boosting_regressor", "knn_regressor"], choices=_REG_BASE),
+                                      P("final_estimator", "choice", "ridge", choices=["ridge", "linear_regression", "random_forest_regressor"]),
+                                      P("cv", "int", 5, min=2, max=10), P("passthrough", "bool", False)]},
+})
+
 TASKS = ["classification", "regression", "clustering", "dimensionality_reduction", "anomaly_detection"]
 SUPERVISED = {"classification", "regression"}
 
