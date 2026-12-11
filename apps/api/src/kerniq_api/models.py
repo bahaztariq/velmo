@@ -432,6 +432,8 @@ class Script(Timestamped, Base):
     timeout_s: Mapped[int] = mapped_column(Integer, default=600)
     memory_gb: Mapped[float] = mapped_column(Float, default=4.0)
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    # Extra pip packages (wheels only), installed into a cached folder on the worker before the run.
+    packages: Mapped[list] = mapped_column(JSON, default=list)
 
 
 class Notification(Base):

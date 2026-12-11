@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 
 from kerniq_api import scriptrun
@@ -128,6 +128,14 @@ class ScriptIn(BaseModel):
     dataset_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
     timeout_s: int = Field(default=600, ge=5, le=7 * 24 * 3600)
     memory_gb: float = Field(default=4.0, ge=0.25, le=1024)
+    packages: list[str] = Field(default_factory=list, max_length=30)
+
+    @field_validator("packages")
+    @classmethod
+    def _requirements(cls, v: list[str]) -> list[str]:
+        from kerniq_api.scriptrun import check_requirement
+
+        return [check_requirement(p) for p in v if p.strip()]
 
 
 class ScriptOut(ScriptIn):
@@ -205,7 +213,7 @@ async def run_script(script_id: uuid.UUID, db: DB, user: CurrentUser) -> Experim
     exp = Experiment(project_id=s.project_id, name=s.name, framework=Framework.python, task="script", algorithm=s.environment,
                      dataset_id=uuid.UUID(s.dataset_ids[0]) if s.dataset_ids else None,
                      config={"script_id": str(s.id), "code": s.code, "environment": s.environment, "datasets": s.dataset_ids,
-                             "timeout_s": s.timeout_s, "memory_gb": s.memory_gb},
+                             "timeout_s": s.timeout_s, "memory_gb": s.memory_gb, "packages": s.packages or []},
                      tags=["script"], created_by=user.id)
     db.add(exp)
     await db.flush()
