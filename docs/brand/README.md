@@ -2,9 +2,11 @@
 
 ## Mark
 
-`kerniq-mark.svg`: four arcs turning around a center, in rose, sky blue,
-orange and yellow. The rose and sky arcs cross in royal blue (`#3060FF`); the
-orange and yellow arcs cross in red-orange (`#E8340C`).
+`kerniq-mark.svg`: a square split into eight wedges that turn slightly around an
+open center, like a kernel bursting outward. Each wedge takes one colour, running
+round the palette clockwise from the top: pink, violet, royal blue, sky blue,
+green, yellow, orange, red-orange. `mark-preview.png` shows it at app sizes on
+light and dark backgrounds.
 
 Wordmark: **kerniq** in lowercase, Inter Display Bold, letter-spacing −3%.
 
@@ -17,7 +19,9 @@ Wordmark: **kerniq** in lowercase, Inter Display Bold, letter-spacing −3%.
 | Pink            | `#FF8DF0` |
 | Orange          | `#FF6200` |
 | Yellow          | `#FFC000` |
-| Red-orange (logo crossing) | `#E8340C` |
+| Red-orange      | `#E8340C` |
+| Violet          | `#8A5CFF` |
+| Green           | `#19C37D` |
 | Navy (text, light UI) | `#1E2558` |
 | Charcoal (dark UI background) | `#0E0F12` |
 | Cream (light UI background)   | `#FFFCF3` |
