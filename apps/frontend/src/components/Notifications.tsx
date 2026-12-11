@@ -14,12 +14,12 @@ export function NotificationBell() {
   const open = useMutation({ mutationFn: api.readNotification, onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }) })
   return (
     <Popover.Root>
-      <Popover.Trigger className="relative rounded p-1 text-faint hover:bg-hover hover:text-fg" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
-        <Bell className="size-3.5" />
-        {unread > 0 && <span className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-tangerine" />}
+      <Popover.Trigger className="relative grid size-8 place-items-center rounded-lg text-dim hover:bg-hover hover:text-fg" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
+        <Bell className="size-4" />
+        {unread > 0 && <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-tangerine" />}
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content side="right" align="end" sideOffset={10} className="z-50 w-80 rounded-lg border border-line-strong bg-raised shadow-xl">
+        <Popover.Content side="bottom" align="end" sideOffset={8} className="z-50 w-80 rounded-lg border border-line-strong bg-raised shadow-xl">
           <header className="flex items-center justify-between border-b border-line px-3 py-2 text-[12px]">
             <span className="font-medium">Notifications</span>
             {unread > 0 && <button className="text-dim hover:text-fg" onClick={() => readAll.mutate()}>Mark all read</button>}
