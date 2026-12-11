@@ -1,7 +1,7 @@
 import '@xyflow/react/dist/style.css'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Background, Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react'
-import { ArrowDown, ArrowUp, Code2, Database, Eye, Plus, Save, Target, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Code2, Database, Eye, Plus, Save, Split, Target, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { CodeDialog } from '@/components/CodeDialog'
 import { columnsOf, DatasetSelect, useTabularDatasets } from '@/components/DatasetSelect'
@@ -48,7 +48,27 @@ function EndNode({ data }: NodeProps<Node<{ label: string; icon: 'data' | 'model
   )
 }
 
-const nodeTypes = { step: StepNode, end: EndNode }
+/** Where training splits the rows: after the every-row steps, before anything learns from the data. */
+function SplitNode() {
+  return (
+    <div className="w-60 rounded-md border border-accent/50 bg-accent/10 px-3 py-2 text-[12px]">
+      <Handle type="target" position={Position.Top} className="!size-1.5 !border-0 !bg-line-strong" />
+      <span className="flex items-center gap-2 font-medium"><Split className="size-3.5 rotate-90 text-accent" />Split: train, validation, test</span>
+      <p className="mt-0.5 text-[11px] text-dim">Sizes are set in Model selection</p>
+      <Handle type="source" position={Position.Bottom} className="!size-1.5 !border-0 !bg-line-strong" />
+    </div>
+  )
+}
+
+const nodeTypes = { step: StepNode, end: EndNode, split: SplitNode }
+
+/** Training runs steps by stage, whatever order they were added in: every-row steps, then the split,
+ *  then steps learned from training rows, then steps that change training rows only. */
+const STAGE_ORDER = ['rows', 'fit', 'train_rows']
+function inRunOrder(steps: Step[], catalog: Catalog): Step[] {
+  const rank = (s: Step) => Math.max(0, STAGE_ORDER.indexOf(catalog.preprocessing[s.type]?.stage ?? 'fit'))
+  return steps.map((s, i) => [s, i] as const).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([s]) => s)
+}
 
 /** Outlier steps show the factor for IQR and z-score, and the percentiles for the percentile method. */
 function relevant(step: Step, name: string): boolean {
@@ -71,22 +91,38 @@ export function StepsEditor({ catalog, steps, setSteps, columns }: { catalog: Ca
     Object.entries(catalog.preprocessing).forEach(([k, v]) => (g[v.group] ??= []).push([k, v]))
     return g
   }, [catalog])
+  const ordered = inRunOrder(steps, catalog)
+  const stageOf = (s: Step) => catalog.preprocessing[s.type]?.stage ?? 'fit'
+  const nRows = ordered.filter((s) => stageOf(s) === 'rows').length
+  // Display slots: the split takes the slot after the last every-row step.
+  const slotY = (slot: number) => 70 + slot * 76
+  const slotOf = (i: number) => (i < nRows ? i : i + 1)
   const nodes: Node[] = [
     { id: 'in', type: 'end', position: { x: 0, y: 0 }, data: { label: 'Dataset', icon: 'data' }, draggable: false },
-    ...steps.map((s, i) => ({ id: s.id!, type: 'step', position: { x: 0, y: 70 + i * 76 }, data: { step: s, index: i, label: catalog.preprocessing[s.type]?.label ?? s.type, stage: catalog.preprocessing[s.type]?.stage, summary: summarize(s), selected: s.id === sel } })),
-    { id: 'out', type: 'end', position: { x: 0, y: 70 + steps.length * 76 }, data: { label: 'Model training', icon: 'model' }, draggable: false },
+    ...ordered.map((s, i) => ({ id: s.id!, type: 'step', position: { x: 0, y: slotY(slotOf(i)) }, data: { step: s, index: i, label: catalog.preprocessing[s.type]?.label ?? s.type, stage: stageOf(s), summary: summarize(s), selected: s.id === sel } })),
+    { id: 'split', type: 'split', position: { x: 0, y: slotY(nRows) }, data: {}, draggable: false, selectable: false },
+    { id: 'out', type: 'end', position: { x: 0, y: slotY(ordered.length + 1) }, data: { label: 'Model training', icon: 'model' }, draggable: false },
   ]
-  const order = ['in', ...steps.map((s) => s.id!), 'out']
+  const order = ['in', ...ordered.slice(0, nRows).map((s) => s.id!), 'split', ...ordered.slice(nRows).map((s) => s.id!), 'out']
   const edges: Edge[] = order.slice(1).map((id, i) => ({ id: `${order[i]}-${id}`, source: order[i], target: id, style: { stroke: 'var(--color-line-strong)' } }))
+  /** Move a step to position `to` in run order, staying inside its own stage. */
+  const place = (id: string, to: number) => {
+    const from = ordered.findIndex((s) => s.id === id)
+    const stage = stageOf(ordered[from])
+    const first = ordered.findIndex((s) => stageOf(s) === stage)
+    const last = ordered.length - 1 - [...ordered].reverse().findIndex((s) => stageOf(s) === stage)
+    const j = Math.max(first, Math.min(last, to))
+    if (j === from) return setSteps(ordered)
+    const next = [...ordered]
+    next.splice(from, 1)
+    next.splice(j, 0, ordered[from])
+    setSteps(next)
+  }
   const current = steps.find((s) => s.id === sel)
   const spec = current && catalog.preprocessing[current.type]
   const move = (d: number) => {
-    const i = steps.findIndex((s) => s.id === sel)
-    const j = i + d
-    if (j < 0 || j >= steps.length) return
-    const next = [...steps]
-    ;[next[i], next[j]] = [next[j], next[i]]
-    setSteps(next)
+    const i = ordered.findIndex((s) => s.id === sel)
+    if (i >= 0) place(sel!, i + d)
   }
   const add = (type: string) => {
     const s = { id: uid(), type, params: Object.fromEntries(catalog.preprocessing[type].params.map((p) => [p.name, p.default])) }
@@ -114,10 +150,8 @@ export function StepsEditor({ catalog, steps, setSteps, columns }: { catalog: Ca
           nodesConnectable={false} onNodeClick={(_, n) => setSel(n.type === 'step' ? n.id : null)}
           onNodeDragStop={(_, n) => {
             if (n.type !== 'step') return
-            const at = Math.max(0, Math.min(steps.length - 1, Math.round((n.position.y - 70) / 76)))
-            const rest = steps.filter((s) => s.id !== n.id)
-            rest.splice(at, 0, steps.find((s) => s.id === n.id)!)
-            setSteps(rest)
+            const slot = Math.round((n.position.y - 70) / 76)
+            place(n.id, slot > nRows ? slot - 1 : slot)
           }} proOptions={{ hideAttribution: true }}>
           <Background color="var(--color-line)" gap={20} />
           <Controls showInteractive={false} />
