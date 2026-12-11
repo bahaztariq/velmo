@@ -123,6 +123,75 @@ def _row_step(step: dict) -> str:
         return s
     if kind == "create_feature" and p.get("name") and p.get("expression"):
         return head + f"df[{_py(p['name'])}] = df.eval({_py(p['expression'])}, engine=\"python\")\n"
+    if kind == "join":
+        left = (p.get("left_on") or "").strip()
+        right = (p.get("right_on") or "").strip() or left
+        fname = f"{p.get('_name') or 'other'}.csv"
+        s = head + f"other = pd.read_csv({_py(fname)})  # export the other dataset next to this script\n"
+        if p.get("how", "left") == "left":
+            s += f"other = other.drop_duplicates(subset=[{_py(right)}], keep=\"first\")  # one match per key, so no rows are added\n"
+        s += (f"df = df.merge(other, how={_py(p.get('how', 'left'))}, left_on={_py(left)}, right_on={_py(right)}, "
+              f"suffixes=(\"\", {_py(p.get('suffix') or '_right')})).reset_index(drop=True)\n")
+        if right != left:
+            s += f"df = df.drop(columns=[{_py(right)}])\n"
+        return s
+    if kind == "group_aggregate":
+        aggs: dict[str, list[str]] = {}
+        for bit in str(p.get("aggregations") or "").split(","):
+            col, _, fn = bit.strip().rpartition(":")
+            if col.strip() and fn.strip():
+                aggs.setdefault(col.strip(), []).append(fn.strip().lower())
+        return (head + f"df = df.groupby({_py(p.get('group_by') or [])}, dropna=False, sort=True).agg({_py(aggs)})\n"
+                "df.columns = [f\"{c}_{fn}\" for c, fn in df.columns]\ndf = df.reset_index()\n")
+    if kind == "pivot":
+        val = (p.get("values") or "").strip()
+        return (head + f"df = df.pivot_table(index={_py(p.get('index') or [])}, columns={_py((p.get('columns_from') or '').strip())}, "
+                f"values={_py(val)}, aggfunc={_py(p.get('aggfunc', 'mean'))}, dropna=False)\n"
+                f"df.columns = [f\"{val}_{{c}}\" for c in df.columns]\ndf = df.reset_index()\n")
+    if kind == "unpivot":
+        return (head + f"df = df.melt(id_vars={_py(p.get('id_columns') or [])}, value_vars={_py(p.get('value_columns') or None)}, "
+                f"var_name={_py(p.get('var_name') or 'variable')}, value_name={_py(p.get('value_name') or 'value')})\n")
+    if kind == "text_clean":
+        cols = p.get("columns") or []
+        s = head + (f"cols = [c for c in {_py(cols)} if c in df.columns]\n" if cols else
+                    "cols = df.select_dtypes(include=[\"object\", \"string\"]).columns.tolist()\n")
+        s += "for c in cols:\n    s = df[c].astype(\"string\")\n"
+        if p.get("pattern"):
+            s += f"    s = s.str.replace({_py(p['pattern'])}, {_py(p.get('replacement') or '')}, regex=True)\n"
+        if p.get("lowercase", True):
+            s += "    s = s.str.lower()\n"
+        if p.get("remove_punctuation"):
+            s += "    s = s.str.replace(r\"[^\\w\\s]\", \" \", regex=True)\n"
+        if p.get("remove_digits"):
+            s += "    s = s.str.replace(r\"\\d+\", \" \", regex=True)\n"
+        if p.get("collapse_spaces", True):
+            s += "    s = s.str.replace(r\"\\s+\", \" \", regex=True)\n"
+        if p.get("strip", True):
+            s += "    s = s.str.strip()\n"
+        return s + "    df[c] = s\n"
+    if kind == "lag_features":
+        def ints(t):
+            return [int(b) for b in str(t or "").replace(";", ",").split(",") if b.strip().isdigit()]
+        stats = {"mean": ["mean"], "mean+std": ["mean", "std"], "mean+std+min+max": ["mean", "std", "min", "max"]}[p.get("stats", "mean")]
+        order, group = (p.get("order_by") or "").strip(), (p.get("group_by") or "").strip()
+        cols = p.get("columns") or []
+        s = head + "# Past values only: lags look back k rows and windows end at the previous row.\n"
+        if order:
+            s += f"df = df.sort_values({_py(order)}, kind=\"stable\").reset_index(drop=True)\n"
+        s += (f"cols = [c for c in {_py(cols)} if c in df.columns]\n" if cols else
+              "cols = df.select_dtypes(include=\"number\").columns.tolist()\n")
+        s += "new = {}\nfor c in cols:\n"
+        s += f"    s = df.groupby({_py(group)}, sort=False)[c]\n" if group else "    s = df[c]\n"
+        s += f"    for k in {_py(ints(p.get('lags')))}:\n        new[f\"{{c}}_lag{{k}}\"] = s.shift(k)\n"
+        s += "    prev = s.shift(1)\n"
+        s += f"    for w in {_py(ints(p.get('windows')))}:\n"
+        if group:
+            s += f"        r = prev.groupby(df[{_py(group)}], sort=False).rolling(w, min_periods=1)\n"
+            s += f"        for st in {_py(stats)}:\n            new[f\"{{c}}_roll{{w}}_{{st}}\"] = getattr(r, st)().reset_index(level=0, drop=True)\n"
+        else:
+            s += "        r = prev.rolling(w, min_periods=1)\n"
+            s += f"        for st in {_py(stats)}:\n            new[f\"{{c}}_roll{{w}}_{{st}}\"] = getattr(r, st)()\n"
+        return s + "df = pd.concat([df, pd.DataFrame(new, index=df.index)], axis=1)\n"
     if kind == "custom_python" and p.get("code"):
         return head + p["code"].rstrip() + "\n\n\ndf = transform(df.copy())\n"
     return ""
