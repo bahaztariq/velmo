@@ -101,7 +101,14 @@ export type FitCheck = { ok: boolean; problems: string[]; warnings: string[]; es
 export type Script = { id: string; project_id: string; name: string; code: string; environment: string; dataset_ids: string[]; timeout_s: number; memory_gb: number; updated_at: string }
 export type CodeCatalog = { environments: Record<string, { queue: string; label: string }>; templates: Record<string, { label: string; environment: string; code: string }> }
 export type RunLog = { text: string; offset: number; done: boolean; status: RunStatus; error: string; files: { id: string; name: string; size_bytes: number }[] }
-export type DeploymentT = { id: string; project_id: string; experiment_id: string; name: string; status: 'active' | 'stopped'; key_prefix: string; requests: number; last_used_at: string | null; created_at: string; api_key?: string }
+export type DeploymentT = { id: string; project_id: string; experiment_id: string; name: string; status: 'active' | 'stopped'; key_prefix: string; requests: number; last_used_at: string | null; created_at: string; api_key?: string; rate_limit?: number | null }
+export type Monitoring = {
+  hours: number; bucket_seconds: number; rate_limit: number | null
+  series: { time: string; ok: number; errors: number; limited: number; p50_ms: number | null; p95_ms: number | null }[]
+  totals: { requests: number; errors: number; limited: number; p50_ms: number | null; p95_ms: number | null; rows: number }
+  recent_errors: { time: string; error: string }[]
+  drift: { available: false; reason: string } | { available: true; served_rows: number; training_version: number; columns: { column: string; psi: number | null; status: string }[] }
+}
 export type Snippets = { path: string; payload: string; curl: string; python: string; javascript: string }
 export type Resources = { device: string; min_free_gb: number }
 export const DEFAULT_RESOURCES: Resources = { device: 'auto', min_free_gb: 0 }
@@ -216,6 +223,8 @@ export const api = {
   deploy: (expId: string, name: string) => request<DeploymentT>(`/experiments/${expId}/deployments`, json('POST', { name })),
   setDeploymentStatus: (id: string, status: 'active' | 'stopped') => request<DeploymentT>(`/deployments/${id}`, json('PATCH', { status })),
   rotateKey: (id: string) => request<DeploymentT>(`/deployments/${id}/rotate-key`, { method: 'POST' }),
+  setRateLimit: (id: string, rate_limit: number | null) => request<DeploymentT>(`/deployments/${id}/rate-limit`, json('PUT', { rate_limit })),
+  monitoring: (id: string, hours: number) => request<Monitoring>(`/deployments/${id}/monitoring?hours=${hours}`),
   deleteDeployment: (id: string) => request<void>(`/deployments/${id}`, { method: 'DELETE' }),
   snippets: (id: string) => request<Snippets>(`/deployments/${id}/snippets`),
   bundleUrl: (id: string) => `/api/deployments/${id}/bundle`,

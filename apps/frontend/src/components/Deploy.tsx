@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Download, KeyRound, Power, Rocket, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { DeployMonitor } from '@/components/DeployMonitor'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge, ErrorText, Panel } from '@/components/ui/misc'
@@ -76,6 +77,7 @@ export function DeployPanel({ exp }: { exp: Experiment }) {
                 <Button size="icon" variant="ghost" aria-label="Delete deployment" onClick={() => { if (confirm(`Delete ${d.name}? Its endpoint stops working.`)) remove.mutate(d) }}><Trash2 /></Button>
               </span>
             </div>
+            <DeployMonitor dep={d} />
             <Snippet dep={d} />
           </div>
         ))}
