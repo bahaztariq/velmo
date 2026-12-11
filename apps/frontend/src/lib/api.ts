@@ -70,7 +70,7 @@ export type Experiment = {
   finished_at: string | null; created_at: string; created_by: string; results?: Record<string, any>
 }
 export type Artifact = { id: string; experiment_id: string; kind: string; format: string; size_bytes: number; meta: Record<string, any>; created_at: string }
-export type ParamSpec = { name: string; type: 'int' | 'float' | 'choice' | 'bool' | 'columns' | 'text' | 'code' | 'dataset' | 'multi'; default: any; min?: number; max?: number; log?: boolean; choices?: string[]; placeholder?: string }
+export type ParamSpec = { name: string; type: 'int' | 'float' | 'choice' | 'bool' | 'columns' | 'text' | 'code' | 'dataset' | 'multi'; default: any; min?: number; max?: number; log?: boolean; choices?: string[]; choice_labels?: Record<string, string>; placeholder?: string }
 export type Algorithm = { task: string; label: string; cls: string; params: ParamSpec[] }
 export type StepSpec = { label: string; group: string; stage: 'rows' | 'fit' | 'train_rows'; params: ParamSpec[] }
 export type Catalog = { tasks: string[]; supervised: string[]; algorithms: Record<string, Algorithm>; preprocessing: Record<string, StepSpec>; scoring: Record<string, string[]>; split_methods: string[]; cv_strategies: string[]; automl_candidates?: Record<string, string[]> }

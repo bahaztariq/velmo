@@ -26,7 +26,7 @@ export function ParamInput({ spec, value, onChange, columns = [] }: { spec: Para
   if (spec.type === 'bool') {
     control = <input id={id} type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={!!v} onChange={(e) => onChange(e.target.checked)} />
   } else if (spec.type === 'choice') {
-    control = <Select id={id} value={String(v ?? '')} onChange={(e) => onChange(e.target.value)}>{spec.choices?.map((c) => <option key={c}>{c}</option>)}</Select>
+    control = <Select id={id} value={String(v ?? '')} onChange={(e) => onChange(e.target.value)}>{spec.choices?.map((c) => <option key={c} value={c}>{spec.choice_labels?.[c] ?? c}</option>)}</Select>
   } else if (spec.type === 'columns') {
     const chosen: string[] = Array.isArray(v) ? v : []
     control = (
