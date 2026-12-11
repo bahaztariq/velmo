@@ -1,4 +1,5 @@
 import { Bars, ChartFrame, fmt, Heatmap, Histogram, Legend, LineSeries, Points } from '@/components/charts'
+import { InsightCharts } from '@/components/Insights'
 import type { Experiment } from '@/lib/api'
 
 const pretty = (k: string) => k.replace(/_/g, ' ')
@@ -127,6 +128,7 @@ export function EvaluationView({ exp, series }: { exp: Experiment; series?: Reco
           </ChartFrame>
         )}
       </div>
+      <InsightCharts r={r} />
     </div>
   )
 }
