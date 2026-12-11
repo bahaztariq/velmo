@@ -18,6 +18,8 @@ import { EdaTab } from './project/EdaTab'
 import { FineTuneTab } from './project/FineTuneTab'
 import { ModelTab } from './project/ModelTab'
 import { PreprocessTab } from './project/PreprocessTab'
+import { NextStepCard, StepTab } from './project/Pipeline'
+import { STEP_IDS, STEP_LABEL, type Progress, useProjectProgress } from './project/progress'
 import { EvaluationTab, ExperimentsTab, TrainingTab } from './project/RunsTabs'
 
 const TABS = [
@@ -160,7 +162,7 @@ function DataTab({ project }: { project: Project }) {
   )
 }
 
-function OverviewTab({ project }: { project: Project }) {
+function OverviewTab({ project, progress }: { project: Project; progress: Progress }) {
   const qc = useQueryClient()
   const saved = (project.settings.base_model as HubItem | undefined) ?? null
   const save = useMutation({
@@ -172,6 +174,7 @@ function OverviewTab({ project }: { project: Project }) {
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
       <div className="space-y-6">
+        <NextStepCard project={project} progress={progress} />
         <Panel title="About">
           <p className={cn('px-4 py-3', project.description ? '' : 'text-faint')}>{project.description || 'No description yet. Add one in Settings.'}</p>
         </Panel>
@@ -191,6 +194,7 @@ function OverviewTab({ project }: { project: Project }) {
             ['Kind', CATEGORY_LABEL[project.category]],
             ['Datasets', String(datasets.data?.length ?? '—')],
             ['Rows across datasets', formatCount(totalRows)],
+            ['Runs', progress.ready ? formatCount(progress.runs.length) : '—'],
             ['Created', new Date(project.created_at).toLocaleDateString()],
             ['Last updated', timeAgo(project.updated_at)],
           ].map(([k, v]) => (
@@ -261,11 +265,15 @@ function SettingsTab({ project }: { project: Project }) {
 
 export function ProjectDetailPage() {
   const { id = '', tab = 'overview' } = useParams()
-  const nav = useNavigate()
   const q = useQuery({ queryKey: ['project', id], queryFn: () => api.project(id) })
   if (q.isError) return <div className="p-8"><Empty title="Project not found">It may have been deleted, or you don't have access.</Empty></div>
-  const p = q.data
-  if (!p) return null
+  if (!q.data) return null
+  return <ProjectView p={q.data} tab={tab} />
+}
+
+function ProjectView({ p, tab }: { p: Project; tab: string }) {
+  const nav = useNavigate()
+  const progress = useProjectProgress(p)
   const tabs = tabsFor(p.category)
   const current = (tabs.find((t) => t.id === tab)?.id ?? 'overview') as Tab
   return (
@@ -281,13 +289,26 @@ export function ProjectDetailPage() {
         }
       >
         <Tabs selectedKey={current} onSelectionChange={(k) => nav(`/projects/${p.id}/${String(k)}`)} className="-mb-px">
-          <TabList aria-label="Project" className="overflow-x-auto">
-            {tabs.map((t) => <Tab key={t.id} id={t.id}>{t.label}</Tab>)}
+          <TabList aria-label="Project" className="gap-0 overflow-x-auto">
+            {tabs.map((t, i) => {
+              const step = STEP_IDS.indexOf(t.id)
+              if (step >= 0) {
+                const n = tabs.slice(0, i + 1).filter((x) => STEP_IDS.includes(x.id)).length
+                return (
+                  <Tab key={t.id} id={t.id} aria-label={`Step ${n}: ${STEP_LABEL[t.id]}, ${progress.status[t.id].detail}`} className="pe-3">
+                    <StepTab n={n} label={STEP_LABEL[t.id]} status={progress.status[t.id]} selected={current === t.id} last={!tabs.slice(i + 1).some((x) => STEP_IDS.includes(x.id))} />
+                  </Tab>
+                )
+              }
+              return (
+                <Tab key={t.id} id={t.id} className={t.id === 'overview' ? 'me-2' : t.id === 'experiments' ? 'ms-auto' : undefined}>{t.label}</Tab>
+              )
+            })}
           </TabList>
         </Tabs>
       </PageHeader>
-      <div className="px-8 py-6">
-        {current === 'overview' && <OverviewTab project={p} />}
+      <div className="px-4 py-6 sm:px-8">
+        {current === 'overview' && <OverviewTab project={p} progress={progress} />}
         {current === 'data' && <DataTab project={p} />}
         {current === 'eda' && <EdaTab project={p} />}
         {current === 'preprocessing' && <PreprocessTab project={p} />}
