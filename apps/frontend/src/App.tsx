@@ -5,7 +5,6 @@ import { api, ApiError } from '@/lib/api'
 import { SessionProvider } from '@/lib/session'
 import { AuthPage, ForgotPasswordPage, ResetPasswordPage } from '@/pages/Auth'
 import { CodeStudioPage } from '@/pages/CodeStudio'
-import { ComputePage } from '@/pages/Compute'
 import { DatasetDetailPage } from '@/pages/DatasetDetail'
 import { DatasetsPage } from '@/pages/Datasets'
 import { ExperimentDetailPage } from '@/pages/ExperimentDetail'
@@ -48,7 +47,7 @@ function Gate() {
           <Route path="projects/:id/:tab" element={<ProjectDetailPage />} />
           <Route path="datasets" element={<DatasetsPage />} />
           <Route path="datasets/:id" element={<DatasetDetailPage />} />
-          <Route path="compute" element={<ComputePage />} />
+          <Route path="compute" element={<Navigate to="/#hardware" replace />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="settings/:section" element={<SettingsPage />} />
           <Route path="models" element={<ModelsPage />} />
