@@ -93,7 +93,7 @@ export function DeploymentCard({ dep, run, fresh, onFresh, defaultOpen = false }
   const url = `${window.location.origin}/api/serve/${dep.id}/predict`
   const key = fresh?.id === dep.id ? fresh : null
   return (
-    <section className="rounded-lg border border-line bg-panel">
+    <section className="rounded-2xl border border-line bg-panel">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-w-0 items-center gap-2 rounded text-left outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
           <ChevronDown className={cn('size-4 shrink-0 text-dim transition-transform motion-reduce:transition-none', !open && '-rotate-90')} aria-hidden />

@@ -90,11 +90,11 @@ function nextStep(project: Project, p: Progress): Next {
 
 export function NextStepCard({ project, progress }: { project: Project; progress: Progress }) {
   const nav = useNavigate()
-  if (!progress.ready) return <div className="h-[118px] animate-pulse rounded-lg border border-line bg-panel" aria-hidden />
+  if (!progress.ready) return <div className="h-[118px] animate-pulse rounded-2xl border border-line bg-panel" aria-hidden />
   const n = nextStep(project, progress)
   const to = (tab: string) => `/projects/${project.id}/${tab}`
   return (
-    <section aria-labelledby="next-step" className="flex flex-col gap-4 rounded-lg border border-line bg-panel px-5 py-5 sm:flex-row sm:items-center sm:gap-6">
+    <section aria-labelledby="next-step" className="flex flex-col gap-4 rounded-2xl border border-line bg-panel px-5 py-5 sm:flex-row sm:items-center sm:gap-6">
       <div className="min-w-0 flex-1">
         <p className="text-caption-1-regular text-dim">Next step</p>
         <h2 id="next-step" className="mt-1 font-display text-title-3-semibold">{n.title}</h2>
@@ -116,9 +116,9 @@ export function ResultsPanel({ project, progress }: { project: Project; progress
   const recent = [...progress.runs].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 3)
   const to = (tab: string) => `/projects/${project.id}/${tab}`
   return (
-    <section aria-labelledby="results" className="rounded-lg border border-line bg-panel">
-      <header className="flex h-10 items-center justify-between border-b border-line px-4">
-        <h2 id="results" className="text-[13px] font-medium">Results</h2>
+    <section aria-labelledby="results" className="rounded-2xl border border-line bg-panel">
+      <header className="flex h-11 items-center justify-between border-b border-line px-4">
+        <h2 id="results" className="text-[14px] font-semibold">Results</h2>
         <Link to={to('evaluation')} className="text-[12px] text-accent hover:underline">Compare all runs</Link>
       </header>
       <div className="grid gap-4 p-4 sm:grid-cols-[minmax(0,220px)_1fr]">

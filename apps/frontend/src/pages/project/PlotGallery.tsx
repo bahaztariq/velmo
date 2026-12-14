@@ -72,10 +72,10 @@ export function PlotGallery({ dsId, cols, rowsNote }: { dsId: string; cols: Colu
   const CELL = 54
 
   return (
-    <figure className="rounded-2xl border border-line bg-background-secondary-default">
+    <figure className="rounded-2xl border border-line bg-panel">
       <figcaption className="space-y-2 border-b border-line px-4 py-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <span className="text-[13px] font-medium">Plot gallery</span>
+          <span className="text-[14px] font-semibold">Plot gallery</span>
           <span className="text-[11px] text-faint">{rowsNote}</span>
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-2" role="radiogroup" aria-label="Plot type">

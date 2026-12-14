@@ -15,10 +15,10 @@ export function Badge({ children, className, color }: { children: ReactNode; cla
 
 export function Panel({ title, action, children, className }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cn('rounded-lg border border-line bg-panel', className)}>
+    <section className={cn('rounded-2xl border border-line bg-panel', className)}>
       {title && (
-        <header className="flex h-10 items-center justify-between border-b border-line px-4">
-          <h2 className="text-[13px] font-medium">{title}</h2>
+        <header className="flex h-11 items-center justify-between gap-3 border-b border-line px-4">
+          <h2 className="text-[14px] font-semibold">{title}</h2>
           {action}
         </header>
       )}
