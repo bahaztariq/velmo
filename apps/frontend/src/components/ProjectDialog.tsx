@@ -17,11 +17,11 @@ const HELP: Record<Category, string> = {
   custom: 'Your own Python workflow',
 }
 
-export function ProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+export function ProjectDialog({ open, onOpenChange, initialCategory = 'classic_ml' }: { open: boolean; onOpenChange: (o: boolean) => void; initialCategory?: Category }) {
   const { workspace } = useSession()
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
-  const [category, setCategory] = useState<Category>('classic_ml')
+  const [category, setCategory] = useState<Category>(initialCategory)
   const qc = useQueryClient()
   const nav = useNavigate()
   const create = useMutation({
@@ -30,7 +30,7 @@ export function ProjectDialog({ open, onOpenChange }: { open: boolean; onOpenCha
       qc.invalidateQueries({ queryKey: ['projects'] })
       qc.invalidateQueries({ queryKey: ['overview'] })
       onOpenChange(false)
-      nav(`/projects/${p.id}`)
+      nav(p.category === 'llm_finetuning' ? `/projects/${p.id}/finetune` : `/projects/${p.id}`)
     },
   })
   return (

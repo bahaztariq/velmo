@@ -3,7 +3,7 @@ import { useParams } from 'react-router'
 import { api, type ParamSpec } from '@/lib/api'
 import { Input, Select, Textarea } from './ui/input'
 
-const label = (s: string) => s.replace(/_/g, ' ')
+const label = (s: string) => { const t = s.replace(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1) }
 
 /** Other tables in this project, for join steps. */
 function DatasetSelect({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {

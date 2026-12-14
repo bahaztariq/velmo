@@ -1,7 +1,7 @@
 import * as DM from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  Boxes, Check, ChevronsUpDown, Code2, Cpu, Database, FlaskConical, FolderKanban, LayoutGrid, LogOut, Menu, Moon, Plus, Settings, Sun, Timer,
+  Boxes, Check, ChevronsUpDown, Code2, Cpu, Database, FlaskConical, FolderKanban, LayoutGrid, LogOut, Menu, Moon, Plus, Settings, Sparkles, Sun, Timer,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
@@ -17,18 +17,32 @@ import { Dialog } from './ui/dialog'
 import { Field, Input } from './ui/input'
 import { ErrorText } from './ui/misc'
 
-const NAV: { to: string; label: string; icon: ReactNode }[] = [
-  { to: '/', label: 'Overview', icon: <LayoutGrid /> },
-  { to: '/projects', label: 'Projects', icon: <FolderKanban /> },
-  { to: '/datasets', label: 'Datasets', icon: <Database /> },
-  { to: '/models', label: 'Models', icon: <Boxes /> },
-  { to: '/experiments', label: 'Experiments', icon: <FlaskConical /> },
-  { to: '/jobs', label: 'Jobs', icon: <Timer /> },
-  { to: '/compute', label: 'Compute', icon: <Cpu /> },
-  { to: '/code', label: 'Code Studio', icon: <Code2 /> },
+type NavEntry = { to: string; label: string; icon: ReactNode }
+
+// Grouped by what you are doing, in the order you usually do it.
+const NAV: { group?: string; items: NavEntry[] }[] = [
+  { items: [{ to: '/', label: 'Overview', icon: <LayoutGrid /> }] },
+  {
+    group: 'Build',
+    items: [
+      { to: '/projects', label: 'Projects', icon: <FolderKanban /> },
+      { to: '/datasets', label: 'Datasets', icon: <Database /> },
+      { to: '/code', label: 'Code Studio', icon: <Code2 /> },
+    ],
+  },
+  {
+    group: 'Train',
+    items: [
+      { to: '/finetune', label: 'Fine-tuning', icon: <Sparkles /> },
+      { to: '/jobs', label: 'Running jobs', icon: <Timer /> },
+      { to: '/experiments', label: 'Experiments', icon: <FlaskConical /> },
+      { to: '/models', label: 'Trained models', icon: <Boxes /> },
+    ],
+  },
+  { group: 'Server', items: [{ to: '/compute', label: 'Compute', icon: <Cpu /> }] },
 ]
 
-function NavItem({ to, label, icon }: (typeof NAV)[number]) {
+function NavItem({ to, label, icon }: NavEntry) {
   return (
     <NavLink
       to={to}
@@ -139,8 +153,13 @@ function Sidebar() {
     <div className="flex h-full flex-col gap-3 p-3">
       <WorkspaceSwitcher />
       <QuickSearch wide />
-      <nav className="-mx-1 flex-1 space-y-0.5 overflow-y-auto px-1" aria-label="Main">
-        {NAV.map((n) => <NavItem key={n.to} {...n} />)}
+      <nav className="-mx-1 flex-1 space-y-4 overflow-y-auto px-1" aria-label="Main">
+        {NAV.map((sec, i) => (
+          <div key={sec.group ?? i} role={sec.group ? 'group' : undefined} aria-labelledby={sec.group ? `nav-${sec.group}` : undefined} className="space-y-0.5">
+            {sec.group && <p id={`nav-${sec.group}`} className="px-2.5 pb-1 text-[11px] font-medium text-faint">{sec.group}</p>}
+            {sec.items.map((n) => <NavItem key={n.to} {...n} />)}
+          </div>
+        ))}
       </nav>
       <NavItem to="/settings" label="Settings" icon={<Settings />} />
       <div className="-mt-1 flex items-center gap-1 border-t border-line pt-3">

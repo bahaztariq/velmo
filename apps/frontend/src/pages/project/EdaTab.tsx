@@ -3,6 +3,7 @@ import { BarChart3 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ChartFrame, fmt, Heatmap, Histogram, Bars, Points } from '@/components/charts'
 import { DatasetSelect, useTabularDatasets } from '@/components/DatasetSelect'
+import { BoxPlot } from '@/components/edaPlots'
 import { Select } from '@/components/ui/input'
 import { Empty, ErrorText, Panel } from '@/components/ui/misc'
 import { api, type ColumnSummary, type Project } from '@/lib/api'
@@ -32,7 +33,10 @@ export function EdaTab({ project }: { project: Project }) {
   const [method, setMethod] = useState<'pearson' | 'spearman'>('pearson')
   useEffect(() => {
     if (!cols.length) return
-    setCol(cols[0].name)
+    // Start on a column worth charting: skip id-like text columns where nearly every value is unique.
+    const rows = summary.data?.rows_used ?? 0
+    const idLike = (c: ColumnSummary) => c.kind === 'categorical' && rows > 0 && c.unique >= rows * 0.95
+    setCol((cols.find((c) => !idLike(c)) ?? cols[0]).name)
     setX(numeric[0]?.name ?? '')
     setY(numeric[1]?.name ?? numeric[0]?.name ?? '')
     setColor('')
@@ -127,29 +131,6 @@ export function EdaTab({ project }: { project: Project }) {
           <Bars data={outl.data.columns.filter((c) => c.outliers > 0).slice(0, 12)} x="column" y="outliers" horizontal />
         </ChartFrame>
       )}
-    </div>
-  )
-}
-
-function BoxPlot({ groups }: { groups: { group: string; n: number; q1: number; median: number; q3: number; whisker_low: number; whisker_high: number; outliers: number }[] }) {
-  const valid = groups.filter((g) => g.n > 0)
-  if (!valid.length) return null
-  const lo = Math.min(...valid.map((g) => g.whisker_low)), hi = Math.max(...valid.map((g) => g.whisker_high))
-  const pos = (v: number) => `${((v - lo) / (hi - lo || 1)) * 100}%`
-  return (
-    <div className="flex h-full flex-col justify-center gap-2 px-3">
-      {valid.slice(0, 8).map((g) => (
-        <div key={g.group} className="flex items-center gap-3" title={`median ${fmt(g.median)}, IQR ${fmt(g.q1)}–${fmt(g.q3)}, ${g.outliers} outliers`}>
-          <span className="w-24 truncate text-right text-[11px] text-dim">{g.group}</span>
-          <div className="relative h-5 flex-1">
-            <div className="absolute top-1/2 h-px bg-line-strong" style={{ left: pos(g.whisker_low), right: `calc(100% - ${pos(g.whisker_high)})` }} />
-            <div className="absolute inset-y-0 rounded-sm bg-chart-1/40 ring-1 ring-chart-1" style={{ left: pos(g.q1), width: `calc(${pos(g.q3)} - ${pos(g.q1)})` }} />
-            <div className="absolute inset-y-0 w-0.5 bg-fg" style={{ left: pos(g.median) }} />
-          </div>
-          <span className="tabular w-14 text-[11px] text-faint">{g.outliers ? `${g.outliers} out` : ''}</span>
-        </div>
-      ))}
-      <div className="flex justify-between pl-27 pr-17 text-[10px] text-faint"><span>{fmt(lo)}</span><span>{fmt(hi)}</span></div>
     </div>
   )
 }
