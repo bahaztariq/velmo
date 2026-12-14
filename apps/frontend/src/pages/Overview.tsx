@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Area, AreaChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { fmt } from '@/components/charts'
-import { HardwareStrip } from '@/components/HardwareStrip'
+import { HardwareCards } from '@/components/HardwareStrip'
 import { PageHeader } from '@/components/AppShell'
 import { ProjectDialog } from '@/components/ProjectDialog'
 import { headline, StatusPill } from '@/components/RunStatus'
@@ -247,6 +247,7 @@ export function OverviewPage() {
       <PageHeader title={`Good to see you, ${user.name.split(' ')[0]}`} crumbs={workspace.name}
         actions={<Button variant="primary" onClick={() => setNewProject(true)}><Plus />New project</Button>} />
       <div className="space-y-5 bg-canvas px-4 py-6 sm:px-8">
+        <HardwareCards />
         <div className="grid gap-5 xl:grid-cols-3 [&>*]:min-w-0">
           <RunsCard runs={all} />
           <OutcomesCard runs={all} />
@@ -254,7 +255,6 @@ export function OverviewPage() {
           <DataCard />
           <BestRunsCard runs={all} names={names} />
         </div>
-        <HardwareStrip />
         <Card icon={<FolderKanban />} title="Projects" action={<Link to="/projects" className="text-[12px] font-medium text-accent hover:underline">View all</Link>}>
           {projects.data?.length ? (
             <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
