@@ -226,6 +226,8 @@ export const api = {
   setRateLimit: (id: string, rate_limit: number | null) => request<DeploymentT>(`/deployments/${id}/rate-limit`, json('PUT', { rate_limit })),
   monitoring: (id: string, hours: number) => request<Monitoring>(`/deployments/${id}/monitoring?hours=${hours}`),
   deleteDeployment: (id: string) => request<void>(`/deployments/${id}`, { method: 'DELETE' }),
+  /** Calls a deployed endpoint the way a client would, with its API key instead of the session. */
+  serve: (id: string, key: string, body: unknown) => request<Record<string, unknown>>(`/serve/${id}/predict`, { method: 'POST', body: JSON.stringify(body), headers: { Authorization: `Bearer ${key}` } }),
   snippets: (id: string) => request<Snippets>(`/deployments/${id}/snippets`),
   bundleUrl: (id: string) => `/api/deployments/${id}/bundle`,
 

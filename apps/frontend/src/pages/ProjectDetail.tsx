@@ -18,7 +18,8 @@ import { EdaTab } from './project/EdaTab'
 import { FineTuneTab } from './project/FineTuneTab'
 import { ModelTab } from './project/ModelTab'
 import { PreprocessTab } from './project/PreprocessTab'
-import { NextStepCard, StepTab } from './project/Pipeline'
+import { DeployTab } from './project/DeployTab'
+import { NextStepCard, ResultsPanel, StepTab } from './project/Pipeline'
 import { STEP_IDS, STEP_LABEL, type Progress, useProjectProgress } from './project/progress'
 import { EvaluationTab, ExperimentsTab, TrainingTab } from './project/RunsTabs'
 
@@ -31,6 +32,7 @@ const TABS = [
   { id: 'finetune', label: 'Fine-tuning' },
   { id: 'training', label: 'Training' },
   { id: 'evaluation', label: 'Evaluation' },
+  { id: 'deploy', label: 'Deploy' },
   { id: 'experiments', label: 'Experiments' },
   { id: 'settings', label: 'Settings' },
 ] as const
@@ -175,6 +177,7 @@ function OverviewTab({ project, progress }: { project: Project; progress: Progre
     <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
       <div className="space-y-6">
         <NextStepCard project={project} progress={progress} />
+        <ResultsPanel project={project} progress={progress} />
         <Panel title="About">
           <p className={cn('px-4 py-3', project.description ? '' : 'text-faint')}>{project.description || 'No description yet. Add one in Settings.'}</p>
         </Panel>
@@ -316,6 +319,7 @@ function ProjectView({ p, tab }: { p: Project; tab: string }) {
         {current === 'finetune' && <FineTuneTab project={p} />}
         {current === 'training' && <TrainingTab project={p} />}
         {current === 'evaluation' && <EvaluationTab project={p} />}
+        {current === 'deploy' && <DeployTab project={p} />}
         {current === 'experiments' && <ExperimentsTab project={p} />}
         {current === 'settings' && <SettingsTab project={p} />}
       </div>
