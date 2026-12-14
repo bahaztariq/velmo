@@ -11,22 +11,22 @@ type Kind = 'count' | 'bar' | 'line' | 'kde' | 'ecdf' | 'qq' | 'box' | 'violin' 
 type Need = { x?: 'numeric' | 'category' | 'any'; y?: 'numeric' | 'category' | 'optional'; hue?: boolean; columns?: boolean }
 
 // What each plot asks for. "x" doubles as the main column for one-variable plots.
-const PLOTS: { id: Kind; label: string; group: string; need: Need; about: string }[] = [
-  { id: 'kde', label: 'Density (KDE)', group: 'Distribution', need: { x: 'numeric', hue: true }, about: 'Smoothed distribution, Gaussian kernel with Silverman bandwidth' },
-  { id: 'ecdf', label: 'ECDF', group: 'Distribution', need: { x: 'numeric', hue: true }, about: 'Share of rows at or below each value' },
-  { id: 'qq', label: 'Q-Q (normal)', group: 'Distribution', need: { x: 'numeric' }, about: 'Points on the dashed line mean the column is close to normal; a bow means skew, an S means heavy tails' },
-  { id: 'box', label: 'Box', group: 'Categorical', need: { x: 'numeric', hue: true }, about: 'Quartiles per group; whiskers reach 1.5 × IQR, points past them count as outliers' },
-  { id: 'violin', label: 'Violin', group: 'Categorical', need: { x: 'numeric', hue: true }, about: 'Density per group, with the quartile box inside' },
-  { id: 'strip', label: 'Strip', group: 'Categorical', need: { x: 'numeric', hue: true }, about: 'Each value as a dot; up to 150 per group' },
-  { id: 'count', label: 'Count', group: 'Categorical', need: { x: 'category', hue: true }, about: 'Rows per category' },
-  { id: 'bar', label: 'Bar (mean)', group: 'Categorical', need: { x: 'category', y: 'numeric', hue: true }, about: 'Mean per category; whiskers are 95% confidence intervals' },
-  { id: 'line', label: 'Line', group: 'Relational', need: { x: 'numeric', y: 'numeric', hue: true }, about: 'Mean over x with a 95% band; many x values are binned' },
-  { id: 'regression', label: 'Regression', group: 'Relational', need: { x: 'numeric', y: 'numeric' }, about: 'Least-squares line with its 95% confidence band' },
-  { id: 'joint', label: 'Joint', group: 'Relational', need: { x: 'numeric', y: 'numeric', hue: true }, about: 'Scatter with each column’s distribution on the edges' },
-  { id: 'pair', label: 'Pair grid', group: 'Relational', need: { columns: true, hue: true }, about: 'Every pair of up to 5 columns; histograms on the diagonal' },
-  { id: 'crosstab', label: 'Crosstab', group: 'Matrix', need: { x: 'category', y: 'category' }, about: 'Rows for every pair of categories, top 15 of each' },
-  { id: 'missing', label: 'Missing values', group: 'Matrix', need: {}, about: 'Share missing per column, across 20 equal bands of rows in file order' },
-  { id: 'cluster', label: 'Clustered heatmap', group: 'Matrix', need: {}, about: 'Correlation, with related columns grouped by average linkage on 1 − |r|' },
+const PLOTS: { id: Kind; label: string; group: string; ask: string; need: Need; about: string }[] = [
+  { id: 'kde', label: 'Density', group: 'One column', ask: 'What shape is it?', need: { x: 'numeric', hue: true }, about: 'Smoothed distribution, Gaussian kernel with Silverman bandwidth' },
+  { id: 'ecdf', label: 'ECDF', group: 'One column', ask: 'What share is below a value?', need: { x: 'numeric', hue: true }, about: 'Share of rows at or below each value' },
+  { id: 'qq', label: 'Q-Q', group: 'One column', ask: 'Is it close to normal?', need: { x: 'numeric' }, about: 'Points on the dashed line mean the column is close to normal; a bow means skew, an S means heavy tails' },
+  { id: 'box', label: 'Box', group: 'Compare groups', ask: 'How do medians and spread differ?', need: { x: 'numeric', hue: true }, about: 'Quartiles per group; whiskers reach 1.5 × IQR, points past them count as outliers' },
+  { id: 'violin', label: 'Violin', group: 'Compare groups', ask: 'How do shapes differ?', need: { x: 'numeric', hue: true }, about: 'Density per group, with the quartile box inside' },
+  { id: 'strip', label: 'Strip', group: 'Compare groups', ask: 'Where does each value fall?', need: { x: 'numeric', hue: true }, about: 'Each value as a dot; up to 150 per group' },
+  { id: 'count', label: 'Count', group: 'Compare groups', ask: 'How many rows per category?', need: { x: 'category', hue: true }, about: 'Rows per category' },
+  { id: 'bar', label: 'Bar (mean)', group: 'Compare groups', ask: 'Which category has the higher average?', need: { x: 'category', y: 'numeric', hue: true }, about: 'Mean per category; whiskers are 95% confidence intervals' },
+  { id: 'line', label: 'Line', group: 'Two or more columns', ask: 'How does y change with x?', need: { x: 'numeric', y: 'numeric', hue: true }, about: 'Mean over x with a 95% band; many x values are binned' },
+  { id: 'regression', label: 'Regression', group: 'Two or more columns', ask: 'Is there a straight-line trend?', need: { x: 'numeric', y: 'numeric' }, about: 'Least-squares line with its 95% confidence band' },
+  { id: 'joint', label: 'Joint', group: 'Two or more columns', ask: 'How do two columns spread together?', need: { x: 'numeric', y: 'numeric', hue: true }, about: 'Scatter with each column’s distribution on the edges' },
+  { id: 'crosstab', label: 'Crosstab', group: 'Two or more columns', ask: 'Which categories go together?', need: { x: 'category', y: 'category' }, about: 'Rows for every pair of categories, top 15 of each' },
+  { id: 'pair', label: 'Pair grid', group: 'Two or more columns', ask: 'How do several columns relate?', need: { columns: true, hue: true }, about: 'Every pair of up to 5 columns; histograms on the diagonal' },
+  { id: 'missing', label: 'Missing values', group: 'Whole table', ask: 'Where are the gaps?', need: {}, about: 'Share missing per column, across 20 equal bands of rows in file order' },
+  { id: 'cluster', label: 'Clustered heatmap', group: 'Whole table', ask: 'Which columns move together?', need: {}, about: 'Correlation, with related columns grouped by average linkage on 1 − |r|' },
 ]
 
 export function PlotGallery({ dsId, cols, rowsNote }: { dsId: string; cols: ColumnSummary[]; rowsNote: React.ReactNode }) {
@@ -72,23 +72,33 @@ export function PlotGallery({ dsId, cols, rowsNote }: { dsId: string; cols: Colu
   const CELL = 54
 
   return (
-    <figure className="rounded-2xl border border-line bg-panel">
-      <figcaption className="space-y-2 border-b border-line px-4 py-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <span className="text-[14px] font-semibold">Plot gallery</span>
-          <span className="text-[11px] text-faint">{rowsNote}</span>
-        </div>
-        <div className="flex flex-wrap gap-x-4 gap-y-2" role="radiogroup" aria-label="Plot type">
+    <figure className="overflow-hidden rounded-2xl border border-line bg-panel">
+      <div className="flex h-11 flex-wrap items-center justify-between gap-2 border-b border-line px-4">
+        <span className="text-[14px] font-semibold">Plot gallery</span>
+        <span className="text-[11px] text-faint">{rowsNote}</span>
+      </div>
+      <div className="lg:grid lg:grid-cols-[232px_minmax(0,1fr)]">
+      <nav aria-label="Plot type" className="border-line max-lg:border-b max-lg:p-3 lg:border-e lg:py-2">
+        <Select className="h-8 lg:hidden" value={kind} onChange={(e) => setKind(e.target.value as Kind)} aria-label="Plot type">
+          {groups.map((g) => <optgroup key={g} label={g}>{PLOTS.filter((p) => p.group === g).map((p) => <option key={p.id} value={p.id}>{p.label}: {p.ask}</option>)}</optgroup>)}
+        </Select>
+        <div className="hidden space-y-3 lg:block" role="radiogroup" aria-label="Plot type">
           {groups.map((g) => (
-            <div key={g} className="flex flex-wrap items-center gap-1">
-              <span className="mr-1 text-[11px] text-faint">{g}</span>
+            <div key={g} role="group" aria-label={g}>
+              <p className="px-4 pb-1 text-[11px] font-medium text-faint">{g}</p>
               {PLOTS.filter((p) => p.group === g).map((p) => (
                 <button type="button" role="radio" aria-checked={kind === p.id} key={p.id} onClick={() => setKind(p.id)}
-                  className={cn('h-7 rounded-md px-2.5 text-xs ring-1 ring-inset', kind === p.id ? 'bg-accent/20 text-fg ring-accent/60' : 'text-dim ring-line hover:text-fg')}>{p.label}</button>
+                  className={cn('block w-full border-s-2 px-4 py-1.5 text-left outline-none focus-visible:bg-hover', kind === p.id ? 'border-accent bg-accent/8' : 'border-transparent hover:bg-hover')}>
+                  <span className={cn('block text-[13px]', kind === p.id ? 'font-semibold text-fg' : 'text-fg')}>{p.label}</span>
+                  <span className="block text-[11.5px] leading-snug text-faint">{p.ask}</span>
+                </button>
               ))}
             </div>
           ))}
         </div>
+      </nav>
+      <div className="min-w-0">
+      <figcaption className="space-y-2 border-b border-line px-4 py-3">
         <div className="flex flex-wrap items-center gap-3">
           {plot.need.x && colSelect(x, setX, xChoices, plot.need.y ? 'x' : 'Column')}
           {plot.need.y && colSelect(yCol, setY, yChoices, 'y')}
@@ -115,7 +125,7 @@ export function PlotGallery({ dsId, cols, rowsNote }: { dsId: string; cols: Colu
           <span className="text-[11px] text-faint">{plot.about}</span>
         </div>
       </figcaption>
-      <div className="px-2 py-3" style={{ height: kind === 'pair' ? 520 : ['cluster', 'crosstab', 'missing'].includes(kind) ? 'auto' : 340 }}>
+      <div className="px-2 py-3" style={{ height: kind === 'pair' ? 520 : ['cluster', 'crosstab', 'missing'].includes(kind) ? 'auto' : 440 }}>
         <ErrorText error={q.error} />
         {!ready && <p className="p-4 text-xs text-faint">{plot.need.columns ? 'Pick at least two numeric columns.' : 'This dataset has no column of the right type for this plot.'}</p>}
         {d && kind === 'kde' && <Curves series={d.series.map((s: any) => ({ group: s.group, x: d.grid, y: s.density }))} xName={x} yName="density" />}
@@ -153,6 +163,8 @@ export function PlotGallery({ dsId, cols, rowsNote }: { dsId: string; cols: Colu
             <Heatmap rows={d.columns} cols={d.columns} values={d.matrix} diverging cellWidth={CELL} />
           </div>
         ) : <p className="p-4 text-xs text-faint">Needs complete rows in at least two numeric columns.</p>)}
+      </div>
+      </div>
       </div>
     </figure>
   )
