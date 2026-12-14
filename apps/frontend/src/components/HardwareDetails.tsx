@@ -28,7 +28,7 @@ export function HardwareDetails() {
       {open && (
         <div id="hardware-details" className="mt-3">
           <div className="grid gap-5 lg:grid-cols-2">
-            <Panel title="GPUs" className="overflow-hidden rounded-3xl">
+            <Panel title="GPUs" className="overflow-hidden rounded-2xl">
               {hw?.gpu.gpus.length ? (
                 <ul className="divide-y divide-line">
                   {hw.gpu.gpus.map((g) => (
@@ -47,7 +47,7 @@ export function HardwareDetails() {
                 <Empty title="No GPU in use">{hw?.gpu.detail ?? 'Checking…'} Kerniq still runs classic ML on CPU.</Empty>
               )}
             </Panel>
-            <Panel title="CPU cores" className="overflow-hidden rounded-3xl">
+            <Panel title="CPU cores" className="overflow-hidden rounded-2xl">
               <div className="grid grid-cols-[repeat(auto-fill,minmax(64px,1fr))] gap-2 p-4">
                 {hw?.cpu.per_core.map((p, i) => (
                   <div key={i} className="rounded-md border border-line p-2">

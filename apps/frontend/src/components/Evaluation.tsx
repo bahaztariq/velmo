@@ -16,7 +16,7 @@ export function MetricGrid({ metrics }: { metrics: Record<string, number> }) {
   return (
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       {order.filter((g) => groups[g]).map((g) => (
-        <section key={g} className="rounded-lg border border-line bg-panel">
+        <section key={g} className="rounded-2xl border border-line bg-panel">
           <h3 className="border-b border-line px-4 py-2 text-[12px] font-medium text-dim">{g}</h3>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 p-4">
             {groups[g].map(([k, v]) => (
@@ -41,7 +41,7 @@ export function EvaluationView({ exp, series }: { exp: Experiment; series?: Reco
       <MetricGrid metrics={exp.metrics} />
       <ForecastCharts exp={exp} />
       {r.per_target && Object.keys(r.per_target).length > 0 && (
-        <section className="rounded-lg border border-line bg-panel">
+        <section className="rounded-2xl border border-line bg-panel">
           <h3 className="border-b border-line px-4 py-2 text-[12px] font-medium text-dim">Each target, test split ({r.multi_output?.strategy})</h3>
           <table className="w-full text-[12px]">
             <thead className="text-left text-faint"><tr>{['Target', 'R²', 'MAE', 'RMSE'].map((h) => <th key={h} className="px-4 py-2 font-medium">{h}</th>)}</tr></thead>
@@ -86,7 +86,7 @@ export function EvaluationView({ exp, series }: { exp: Experiment; series?: Reco
           </ChartFrame>
         )}
         {r.confusion_matrix && (
-          <figure className="rounded-lg border border-line bg-panel">
+          <figure className="rounded-2xl border border-line bg-panel">
             <figcaption className="border-b border-line px-4 py-2.5 text-[13px] font-medium">Confusion matrix, test split</figcaption>
             <div className="p-4"><Heatmap rows={r.confusion_matrix.labels} cols={r.confusion_matrix.labels} values={r.confusion_matrix.matrix} rowLabel="Actual" colLabel="Predicted" /></div>
           </figure>
@@ -165,7 +165,7 @@ function AutoMLBoard({ a }: { a: Record<string, any> }) {
   const ok = (a.leaderboard as any[]).filter((b) => b.status === 'ok')
   const top = Math.max(...ok.map((b) => Math.abs(b.mean)))
   return (
-    <div className="rounded-lg border border-line bg-panel">
+    <div className="rounded-2xl border border-line bg-panel">
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-3">
         <p className="text-[13px] font-medium">AutoML leaderboard <span className="font-normal text-dim">· winner {a.best_label}</span></p>
         <p className="text-[11px] text-faint">{a.metric}, {a.folds}-fold cross-validation on the training split. The test split scored only the winner.</p>

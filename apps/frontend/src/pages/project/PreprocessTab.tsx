@@ -84,6 +84,31 @@ function summarize(step: Step): string {
   return bits.join(' · ')
 }
 
+/** The steps in the order training runs them, as one line of chips with the split marked. */
+export function StepsSummary({ catalog, steps, split }: { catalog: Catalog; steps: Step[]; split: string }) {
+  const ordered = inRunOrder(steps, catalog)
+  const nRows = ordered.filter((s) => catalog.preprocessing[s.type]?.stage === 'rows').length
+  const chips: { key: string; text: string; detail?: string; split?: boolean }[] = [
+    { key: 'in', text: 'Dataset' },
+    ...ordered.slice(0, nRows).map((s) => ({ key: s.id ?? s.type, text: catalog.preprocessing[s.type]?.label ?? s.type, detail: summarize(s) })),
+    { key: 'split', text: split, split: true },
+    ...ordered.slice(nRows).map((s) => ({ key: s.id ?? s.type, text: catalog.preprocessing[s.type]?.label ?? s.type, detail: summarize(s) })),
+  ]
+  return (
+    <ol className="flex flex-wrap items-center gap-1.5 text-[12px]" aria-label="Preprocessing steps in run order">
+      {chips.map((c, i) => (
+        <li key={c.key} className="flex items-center gap-1.5">
+          {i > 0 && <span className="text-faint" aria-hidden>›</span>}
+          <span title={c.detail} className={cn('rounded-md border px-2 py-1', c.split ? 'border-accent/60 bg-accent/10 text-accent' : 'border-line')}>
+            {c.text}{c.detail && <span className="text-faint">, {c.detail}</span>}
+          </span>
+        </li>
+      ))}
+      {!steps.length && <li className="text-faint">No preprocessing; the model gets the columns as they are.</li>}
+    </ol>
+  )
+}
+
 export function StepsEditor({ catalog, steps, setSteps, columns }: { catalog: Catalog; steps: Step[]; setSteps: (s: Step[]) => void; columns: string[] }) {
   const [sel, setSel] = useState<string | null>(null)
   const groups = useMemo(() => {

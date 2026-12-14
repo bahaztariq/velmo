@@ -110,7 +110,7 @@ export function EdaTab({ project }: { project: Project }) {
             </div>}>
             {sc.data && <Points x={sc.data.x} y={sc.data.y} groups={sc.data.color} xName={x} yName={y} />}
           </ChartFrame>
-          <figure className="rounded-lg border border-line bg-panel">
+          <figure className="rounded-2xl border border-line bg-panel">
             <figcaption className="flex items-center justify-between border-b border-line px-4 py-2">
               <span className="text-[13px] font-medium">Correlation between numeric columns</span>
               <Select value={method} onChange={(e) => setMethod(e.target.value as 'pearson')} className="h-7 w-28"><option value="pearson">Pearson</option><option value="spearman">Spearman</option></Select>

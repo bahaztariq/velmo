@@ -77,7 +77,7 @@ export function ModelsPage() {
             {done.map((e) => {
               const h = headline(e)
               return (
-                <Link key={e.id} to={`/experiments/${e.id}`} className="group rounded-lg border border-line bg-panel p-4 transition-colors hover:border-line-strong">
+                <Link key={e.id} to={`/experiments/${e.id}`} className="group rounded-2xl border border-line bg-panel p-4 transition-colors hover:border-line-strong">
                   <div className="flex items-start justify-between gap-2">
                     <p className="truncate font-medium group-hover:underline">{e.name}</p>
                     <Download className="size-3.5 shrink-0 text-faint" />

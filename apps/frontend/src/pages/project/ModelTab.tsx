@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Code2, Play, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { CodeDialog } from '@/components/CodeDialog'
 import { columnsOf, DatasetSelect, useTabularDatasets } from '@/components/DatasetSelect'
 import { ParamInput } from '@/components/ParamInput'
@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 import { AutoMLForm } from './AutoMLForm'
 import { ForecastForm } from './ForecastForm'
 import { NetworkBuilder } from './NetworkBuilder'
-import { StepsEditor, stripIds, withIds } from './PreprocessTab'
+import { StepsEditor, StepsSummary, stripIds, withIds } from './PreprocessTab'
 
 const TASK_LABEL: Record<string, string> = {
   classification: 'Classification', regression: 'Regression', clustering: 'Clustering',
@@ -53,6 +53,7 @@ function ClassicModel({ project }: { project: Project }) {
   const [target, setTarget] = useState('')
   const [features, setFeatures] = useState<string[]>([])
   const [steps, setSteps] = useState<Step[]>(withIds(RECOMMENDED))
+  const [editSteps, setEditSteps] = useState(false)
   const [params, setParams] = useState<Record<string, any>>({})
   const [testSize, setTestSize] = useState(20)
   const [valSize, setValSize] = useState(10)
@@ -182,7 +183,15 @@ function ClassicModel({ project }: { project: Project }) {
             {pipelines.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </Select>
         }>
-          <div className="p-3"><StepsEditor catalog={catalog.data} steps={steps} setSteps={setSteps} columns={columns} /></div>
+          <div className="space-y-3 p-4">
+            <StepsSummary catalog={catalog.data} steps={steps} split={`Split ${100 - testSize - valSize} / ${valSize} / ${testSize}`} />
+            <div className="flex flex-wrap items-center gap-3 text-[12px]">
+              <button type="button" aria-expanded={editSteps} onClick={() => setEditSteps(!editSteps)} className="font-medium text-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-border-focus-ring">{editSteps ? 'Done editing' : 'Edit steps here'}</button>
+              <Link to={`/projects/${project.id}/preprocessing`} className="text-dim hover:text-fg hover:underline">Open Prepare for previews and saved pipelines</Link>
+              <span className="text-faint">Steps after the split are fitted on training rows only.</span>
+            </div>
+            {editSteps && <StepsEditor catalog={catalog.data} steps={steps} setSteps={setSteps} columns={columns} />}
+          </div>
         </Panel>
 
         <Panel title={`${spec.label} settings`}>
