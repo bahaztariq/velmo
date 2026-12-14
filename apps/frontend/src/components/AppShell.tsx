@@ -1,7 +1,7 @@
 import * as DM from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  Boxes, Check, ChevronsUpDown, Code2, Cpu, Database, FlaskConical, FolderKanban, LayoutGrid, LogOut, Menu, Moon, Plus, Settings, Sparkles, Sun, Timer,
+  Boxes, Check, ChevronsUpDown, Code2, Database, FlaskConical, FolderKanban, LayoutGrid, LogOut, Menu, Moon, Plus, Settings, Sparkles, Sun, Timer,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
@@ -39,7 +39,6 @@ const NAV: { group?: string; items: NavEntry[] }[] = [
       { to: '/models', label: 'Trained models', icon: <Boxes /> },
     ],
   },
-  { group: 'Server', items: [{ to: '/compute', label: 'Compute', icon: <Cpu /> }] },
 ]
 
 function NavItem({ to, label, icon }: NavEntry) {

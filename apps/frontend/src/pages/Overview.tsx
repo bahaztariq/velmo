@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Area, AreaChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { fmt } from '@/components/charts'
+import { HardwareDetails } from '@/components/HardwareDetails'
 import { HardwareCards } from '@/components/HardwareStrip'
 import { PageHeader } from '@/components/AppShell'
 import { ProjectDialog } from '@/components/ProjectDialog'
@@ -248,6 +249,7 @@ export function OverviewPage() {
         actions={<Button variant="primary" onClick={() => setNewProject(true)}><Plus />New project</Button>} />
       <div className="space-y-5 bg-canvas px-4 py-6 sm:px-8">
         <HardwareCards />
+        <HardwareDetails />
         <div className="grid gap-5 xl:grid-cols-3 [&>*]:min-w-0">
           <RunsCard runs={all} />
           <OutcomesCard runs={all} />
