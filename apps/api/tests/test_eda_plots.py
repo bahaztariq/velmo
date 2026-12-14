@@ -64,3 +64,25 @@ def test_cluster_correlation_groups_related_columns():
     a, b, *_ = out["merges"][0]
     assert {out["original"][a], out["original"][b]} == {"x", "y"}  # the strongly related pair joins first
     assert out["matrix"][0][0] == pytest.approx(1.0)
+
+
+def test_qq_is_near_the_diagonal_for_normal_data():
+    out = eda.qq(T, "x")
+    t, s = np.array(out["theoretical"]), np.array(out["sample"])
+    assert np.all(np.diff(t) > 0) and np.all(np.diff(s) >= 0)
+    assert np.corrcoef(t, s)[0, 1] > 0.99
+
+
+def test_crosstab_counts_and_row_shares():
+    c = eda.crosstab(T, "cat", "two")
+    assert len(c["rows"]) == 7 and sorted(c["cols"]) == ["p", "q"]
+    assert sum(map(sum, c["matrix"])) == N
+    r = eda.crosstab(T, "cat", "two", "row")
+    assert all(sum(row) == pytest.approx(1.0) for row in r["matrix"])
+
+
+def test_missing_map_skips_complete_columns_and_sorts_by_share():
+    t = pa.table({"a": [1.0, None, 3.0, None], "b": ["x", None, "y", "z"], "c": [1, 2, 3, 4]})
+    m = eda.missing_map(t, bands=2)
+    assert m["columns"] == ["a", "b"] and m["missing"] == [0.5, 0.25] and m["complete_columns"] == 1
+    assert m["matrix"][0] == [0.5, 0.5] and m["bands"] == [[0, 2], [2, 4]]

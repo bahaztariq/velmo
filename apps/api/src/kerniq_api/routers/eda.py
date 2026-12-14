@@ -148,6 +148,25 @@ async def cluster_correlation(dataset_id: uuid.UUID, db: DB, user: CurrentUser, 
     return {**meta, **await _run(eda.cluster_correlation, table, method)}
 
 
+@router.get("/qq")
+async def qq(dataset_id: uuid.UUID, column: str, db: DB, user: CurrentUser, version: Version = None) -> dict:
+    table, meta = await _sample(db, dataset_id, version, user)
+    return {**meta, **await _run(eda.qq, table, column)}
+
+
+@router.get("/crosstab")
+async def crosstab(dataset_id: uuid.UUID, x: str, y: str, db: DB, user: CurrentUser, version: Version = None,
+                   normalize: Annotated[str, Query(pattern="^(none|row|all)$")] = "none") -> dict:
+    table, meta = await _sample(db, dataset_id, version, user)
+    return {**meta, **await _run(eda.crosstab, table, x, y, normalize)}
+
+
+@router.get("/missing")
+async def missing(dataset_id: uuid.UUID, db: DB, user: CurrentUser, version: Version = None) -> dict:
+    table, meta = await _sample(db, dataset_id, version, user)
+    return {**meta, **await _run(eda.missing_map, table)}
+
+
 @router.get("/timeseries")
 async def timeseries(dataset_id: uuid.UUID, time: str, db: DB, user: CurrentUser, version: Version = None,
                      value: str | None = None, freq: Annotated[str, Query(pattern="^(auto|hour|day|week|month)$")] = "auto") -> dict:
