@@ -7,16 +7,9 @@ import { ExperimentTable } from '@/components/ExperimentTable'
 import { Select } from '@/components/ui/input'
 import { Empty, Panel } from '@/components/ui/misc'
 import { ACTIVE, api, type Experiment, type Project } from '@/lib/api'
-import { useLiveEvents } from '@/lib/live'
+import { useProjectRuns } from './progress'
 
-function useRuns(projectId: string) {
-  const q = useQuery({
-    queryKey: ['experiments', projectId], queryFn: () => api.experiments(projectId),
-    refetchInterval: (s) => (s.state.data?.some((e) => ACTIVE.includes(e.status)) ? 4000 : false),
-  })
-  useLiveEvents('projects', projectId, !!q.data?.some((e) => ACTIVE.includes(e.status)))
-  return q
-}
+const useRuns = useProjectRuns
 
 export function TrainingTab({ project, setup }: { project: Project; setup: string }) {
   const q = useRuns(project.id)
