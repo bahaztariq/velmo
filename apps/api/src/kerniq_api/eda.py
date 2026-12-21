@@ -7,8 +7,9 @@ never imply they cover the full dataset when they don't.
 from __future__ import annotations
 
 import itertools
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from pathlib import Path
+from statistics import NormalDist
 from threading import Lock
 
 import numpy as np
@@ -399,6 +400,69 @@ def pair(table: pa.Table, columns: list[str], hue: str | None = None, rows: int 
             labels[gi] = g
         out["hue"] = labels[idx].tolist()
     return out
+
+
+def qq(table: pa.Table, name: str, points: int = 200) -> dict:
+    """Normal Q-Q: standardized sample quantiles against standard normal quantiles.
+
+    Points on the y = x line mean the column is close to normal; a bow means skew,
+    an S means heavy or light tails.
+    """
+    x = np.sort(_finite(numeric(column(table, name))))
+    if len(x) < 3:
+        raise ValueError(f"'{name}' needs at least 3 numeric values for a Q-Q plot")
+    sd = x.std(ddof=1)
+    z = (x - x.mean()) / sd if sd > 0 else x - x.mean()
+    pick = np.unique(np.linspace(0, len(x) - 1, min(points, len(x))).astype(int))
+    nd = NormalDist()
+    theory = [nd.inv_cdf((i + 0.5) / len(x)) for i in pick]
+    return {"n": len(x), "theoretical": theory, "sample": z[pick].tolist(),
+            "skew": _f(((z ** 3).mean()) if sd > 0 else 0.0)}
+
+
+def _top(values: list[str], limit: int = AXIS_LIMIT) -> list[str]:
+    return [k for k, _ in Counter(values).most_common(limit)]
+
+
+def crosstab(table: pa.Table, x: str, y: str, normalize: str = "none") -> dict:
+    """Counts for every pair of categories (top 15 of each), optionally as row or overall shares."""
+    xs, ys = _labels(table, x), _labels(table, y)
+    rows, cols = _top(xs), _top(ys)
+    ri, ci = {k: i for i, k in enumerate(rows)}, {k: i for i, k in enumerate(cols)}
+    m = np.zeros((len(rows), len(cols)))
+    for a, b in zip(xs, ys, strict=True):
+        if a in ri and b in ci:
+            m[ri[a], ci[b]] += 1
+    if normalize == "row":
+        m = m / np.maximum(m.sum(axis=1, keepdims=True), 1)
+    elif normalize == "all":
+        m = m / max(m.sum(), 1)
+    return {"rows": rows, "cols": cols, "matrix": m.tolist(), "normalize": normalize,
+            "other_rows": len(set(xs)) - len(rows), "other_cols": len(set(ys)) - len(cols)}
+
+
+def missing_map(table: pa.Table, bands: int = 20) -> dict:
+    """Share of missing values per column, in equal bands of rows (in file order).
+
+    Columns with nothing missing are left out, so the map shows only what needs attention.
+    """
+    n = table.num_rows
+    cols, matrix, totals = [], [], []
+    edges = np.linspace(0, n, min(bands, max(n, 1)) + 1).astype(int)
+    for name in table.column_names:
+        col = table.column(name)
+        miss = np.asarray(col.is_null().to_numpy(zero_copy_only=False), dtype=bool)
+        if is_numeric(col) and not pa.types.is_boolean(col.type):
+            miss |= ~np.isfinite(numeric(col))
+        if not miss.any():
+            continue
+        cols.append(name)
+        totals.append(float(miss.mean()))
+        matrix.append([float(miss[a:b].mean()) if b > a else 0.0 for a, b in itertools.pairwise(edges)])
+    order = np.argsort(-np.array(totals), kind="stable") if totals else []
+    return {"columns": [cols[i] for i in order], "missing": [totals[i] for i in order],
+            "matrix": [matrix[i] for i in order], "bands": [[int(a), int(b)] for a, b in itertools.pairwise(edges)],
+            "complete_columns": table.num_columns - len(cols)}
 
 
 def cluster_correlation(table: pa.Table, method: str = "pearson") -> dict:

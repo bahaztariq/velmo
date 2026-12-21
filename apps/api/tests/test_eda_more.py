@@ -88,6 +88,11 @@ async def test_endpoints(client, project):
     assert r.status_code == 200, r.text and r.json()["freq"] == "day"
     assert (await client.get(f"{base}/quality", params={"target": "sales"})).status_code == 200
     assert (await client.get(f"{base}/text", params={"column": "sales"})).status_code == 422
+    r = await client.get(f"{base}/qq", params={"column": "sales"})
+    assert r.status_code == 200 and len(r.json()["theoretical"]) == len(r.json()["sample"])
+    assert (await client.get(f"{base}/crosstab", params={"x": "day", "y": "sales", "normalize": "row"})).status_code == 200
+    assert (await client.get(f"{base}/crosstab", params={"x": "day", "y": "sales", "normalize": "bad"})).status_code == 422
+    assert (await client.get(f"{base}/missing")).status_code == 200
     r = await client.post(f"/api/datasets/{ds['id']}/versions", files={"file": ("sales.csv", _ts_csv(200))})
     assert r.status_code == 201, r.text
     r = await client.get(f"{base}/drift", params={"base": 1, "version": 2})

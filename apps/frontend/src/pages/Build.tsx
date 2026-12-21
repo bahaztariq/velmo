@@ -27,6 +27,7 @@ export function BuildPage() {
   return <>
     <PageHeader crumbs="Build" title={label} actions={<Button variant="primary" onClick={() => setOpen(true)}>New project</Button>}>
       <p className="pb-4 text-body-regular text-dim">{description}</p>
+      {flow === "finetune" && <Link className="mb-4 inline-block text-accent" to="/finetune">Manage base models →</Link>}
     </PageHeader>
     <div className="space-y-6 p-4 sm:p-8">
       <Panel title="Continue a project">

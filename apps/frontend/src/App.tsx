@@ -14,6 +14,7 @@ import { OverviewPage } from '@/pages/Overview'
 import { ProjectDetailPage } from '@/pages/ProjectDetail'
 import { ProjectsPage } from '@/pages/Projects'
 import { ExperimentsPage, JobsPage, ModelsPage } from '@/pages/Runs'
+import { FineTuningPage } from '@/pages/FineTuning'
 import { SettingsPage } from '@/pages/Settings'
 
 const queryClient = new QueryClient({
@@ -55,6 +56,7 @@ function Gate() {
           <Route path="settings" element={<SettingsPage />} />
           <Route path="settings/:section" element={<SettingsPage />} />
           <Route path="models" element={<ModelsPage />} />
+          <Route path="finetune" element={<FineTuningPage />} />
           <Route path="experiments" element={<ExperimentsPage />} />
           <Route path="experiments/:id" element={<ExperimentDetailPage />} />
           <Route path="jobs" element={<JobsPage />} />
