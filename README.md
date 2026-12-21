@@ -17,6 +17,63 @@ interface; all datasets, models and computation stay on your infrastructure.
 > fine-tuning, and AutoML, Code Studio, deployment, GPU scheduling and team roles. What is
 > partial or still missing is listed item by item in [docs/COVERAGE.md](docs/COVERAGE.md).
 
+## Start a project
+
+Choose a workflow in **Build** to create a project or reopen a compatible one.
+Each project has six tabs. Settings and Code Studio are in the header.
+
+| Tab | What you can do |
+|---|---|
+| Overview | Resume work or switch workflows |
+| Data | Import datasets, preview rows and explore statistics |
+| Pipelines | Prepare tabular data, configure network inputs or format LLM examples |
+| Build | Choose a pipeline, configure the model and launch training |
+| Experiments | Monitor training, compare runs and review results |
+| Models | Test, export and deploy a completed model |
+
+### Reuse a preprocessing pipeline
+
+In a Machine Learning or AutoML project, open **Pipelines**. Choose a dataset,
+name the pipeline and add transformations. **Preview** shows the data before
+and after processing. Choose **Save pipeline**, then **Use saved pipeline in Build**.
+
+In **Build**, the preprocessing menu lists pipelines saved for the selected
+dataset. You can also choose recommended preprocessing or no preprocessing.
+**Edit pipeline** and **+ New pipeline** open the visual editor. Save changes
+before returning to Build. Each run keeps the steps it trained with.
+
+Deep Learning projects use Pipelines for input features and image transforms.
+LLM projects use it to format training examples. These settings belong to the
+current setup and are separate from saved tabular pipelines.
+
+### Test and export a model
+
+After training, open **Models → Test model** and choose a completed run. For tabular
+predictions, enter values or load an example and edit it before choosing
+**Predict**. Image models accept an upload, forecasters have a forecast form,
+and fine-tuned language models open a chat.
+
+![Test a completed model with editable input values](docs/screenshots/test-model.png)
+
+Use **Models → Export** to download the saved files, convert to supported
+formats, or save the configuration. For supported runs, **View Python code**
+opens the training script. **Models → Deploy** manages prediction endpoints.
+
+![Export a saved model and training setup](docs/screenshots/export.png)
+
+For a first tabular model, choose **AutoML**, upload a CSV and use **Build** to select the column
+to predict. Set a time budget, then choose **Run AutoML**. The **Experiments → Leaderboard** view
+compares candidates using cross-validation. For manual control, use **Machine
+Learning**. Preprocessing, validation and algorithm settings are visible together.
+
+The browser remembers your last view per workflow and working dataset on this
+device. Save pipelines and architectures before leaving their editors. Unsaved
+form edits are temporary. The project overview lets you switch workflows.
+
+Use **Manage** for experiments, trained models, deployments and training jobs.
+Under **Infrastructure**, Compute shows live hardware usage and Storage ranks
+datasets by the space their versions occupy.
+
 ## Implemented
 
 - Monorepo skeleton (`apps/api`, `apps/frontend`, `infrastructure/`)
@@ -39,11 +96,9 @@ interface; all datasets, models and computation stay on your infrastructure.
   paginated previews
 - Import from Hugging Face and Kaggle with no API keys for public data
 - Live hardware stats (CPU, RAM, disk, and NVIDIA GPUs via a GPU monitor service)
-- Dashboard: overview, projects, datasets, compute and settings
+- Home dashboard with training activity, recent runs, dataset storage and hardware usage
 
-| Dataset view | Pick from Hugging Face or Kaggle |
-|---|---|
-| ![Dataset fields and preview](docs/screenshots/dataset.png) | ![Dataset picker](docs/screenshots/picker.png) |
+![Dataset preview with Explore and Build model actions](docs/screenshots/dataset.png)
 
 ### Classic ML (Phase 2)
 
@@ -69,11 +124,11 @@ interface; all datasets, models and computation stay on your infrastructure.
   form on each run; notifications when runs finish or fail
 - UI built on [BoardUI](https://www.boardui.com) components, re-tinted to the Kerniq palette
 
-| Run results | Preprocessing builder |
+| Algorithm and target | Preprocessing builder |
 |---|---|
-| ![Run results](docs/screenshots/run.png) | ![Preprocessing builder](docs/screenshots/preprocess.png) |
-| **EDA** | **Comparing runs** |
-| ![EDA](docs/screenshots/eda.png) | ![Experiment comparison](docs/screenshots/experiments.png) |
+| ![Model setup](docs/screenshots/model.png) | ![Preprocessing builder](docs/screenshots/preprocess.png) |
+| **Explore data** | **Run results** |
+| ![EDA](docs/screenshots/eda.png) | ![Run metrics and charts](docs/screenshots/run.png) |
 
 ### Deep learning (Phase 3)
 
@@ -100,6 +155,8 @@ interface; all datasets, models and computation stay on your infrastructure.
 > been run on real GPU hardware yet, and the PyTorch and Keras worker images were not
 > rebuilt for an end-to-end Docker run on this machine. The engines' own tests pass on CPU.
 
+![Network architecture editor](docs/screenshots/neural.png)
+
 ### Code for everything
 
 Every visual setup has a **View or edit as code** button: the classic model setup, the
@@ -124,9 +181,9 @@ The full checklist of what is built, partial or missing is in [docs/COVERAGE.md]
 - **Results:** loss, eval loss and perplexity charts, sample answers, and a chat to test the
   model next to its base model. Export the adapter, a merged model or GGUF.
 
-| | |
+| Open a fine-tuning project | Add a base model |
 |---|---|
-| ![Fine-tuning setup](docs/screenshots/finetune-setup.png) | ![Fine-tuning run](docs/screenshots/finetune-run.png) |
+| ![LLM Fine-tuning in Build](docs/screenshots/finetune.png) | ![Base model setup](docs/screenshots/finetune-setup.png) |
 
 QLoRA, Unsloth and GGUF need an NVIDIA GPU or llama.cpp and were not run on the build machine.
 
@@ -142,8 +199,10 @@ QLoRA, Unsloth and GGUF need an NVIDIA GPU or llama.cpp and were not run on the 
   for a free card instead of crashing.
 - **Teams:** owner, admin, member and viewer roles, and notes on runs.
 
-| | |
+| AutoML settings | Ranked candidates |
 |---|---|
+| ![Target and budget](docs/screenshots/automl.png) | ![AutoML leaderboard](docs/screenshots/leaderboard.png) |
+| **Code Studio** | **Deployment monitoring** |
 | ![Code Studio](docs/screenshots/code-studio.png) | ![Deploy a model](docs/screenshots/deploy.png) |
 
 

@@ -62,3 +62,12 @@ async def test_unauthenticated_requests_rejected(client):
     client.cookies.clear()
     assert (await client.get("/api/workspaces")).status_code == 401
     assert (await client.get("/api/system/hardware")).status_code == 401
+
+
+async def test_automl_project_remembers_workflow(client, workspace):
+    result = await client.post(f"/api/workspaces/{workspace['id']}/projects", json={
+        "name": "Compare classifiers", "category": "classic_ml", "workflow": "automl",
+    })
+    assert result.status_code == 201
+    project = (await client.get(f"/api/projects/{result.json()['id']}")).json()
+    assert project["settings"]["workflow"] == "automl"

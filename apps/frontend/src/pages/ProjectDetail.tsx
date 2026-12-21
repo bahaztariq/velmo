@@ -3,40 +3,26 @@ import { AlertCircle, Database, Loader2, Plus, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { PageHeader } from '@/components/AppShell'
+import { Navigate, useSearchParams } from 'react-router'
 import { Tab, TabList, Tabs } from '@/components/base/tabs/tabs'
+import { Selection } from '@/lib/selection'
+import { accepts, flows, flowOf, projectSections, runFlow, stageName, workflows, type Flow } from '@/lib/workflows'
+import { Release } from '@/pages/project/Release'
 import { HubPicker, SourceTag } from '@/components/HubPicker'
 import { ImportDialog } from '@/components/ImportDialog'
 import { REFRESH_CHOICES } from '@/components/RemoteSourceForm'
 import { TypeBar } from '@/components/TypeBar'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
-import { Field, Input, Textarea } from '@/components/ui/input'
+import { Field, Input, Select, Textarea } from '@/components/ui/input'
 import { Badge, Empty, ErrorText, Panel } from '@/components/ui/misc'
-import { api, CATEGORY_COLOR, CATEGORY_LABEL, type HubItem, type ImportJob, type Project } from '@/lib/api'
+import { api, CATEGORY_LABEL, type HubItem, type ImportJob, type Project } from '@/lib/api'
 import { cn, formatBytes, formatCount, timeAgo } from '@/lib/utils'
 import { EdaTab } from './project/EdaTab'
 import { FineTuneTab } from './project/FineTuneTab'
 import { ModelTab } from './project/ModelTab'
 import { PreprocessTab } from './project/PreprocessTab'
 import { EvaluationTab, ExperimentsTab, TrainingTab } from './project/RunsTabs'
-
-const TABS = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'data', label: 'Data' },
-  { id: 'eda', label: 'EDA' },
-  { id: 'preprocessing', label: 'Preprocessing' },
-  { id: 'model', label: 'Model selection' },
-  { id: 'finetune', label: 'Fine-tuning' },
-  { id: 'training', label: 'Training' },
-  { id: 'evaluation', label: 'Evaluation' },
-  { id: 'experiments', label: 'Experiments' },
-  { id: 'settings', label: 'Settings' },
-] as const
-type Tab = (typeof TABS)[number]['id']
-
-/** Fine-tuning is for language models: it shows in LLM fine-tuning and custom projects only. */
-const tabsFor = (category: Project['category']) =>
-  TABS.filter((t) => t.id !== 'finetune' || category === 'llm_finetuning' || category === 'custom')
 
 /** Links, databases and S3 files: refresh now, or change how often they refresh. */
 function SourcesPanel({ jobs, projectId }: { jobs: ImportJob[]; projectId: string }) {
@@ -90,7 +76,7 @@ function DataTab({ project }: { project: Project }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-dim">Upload a file, pick one from Hugging Face or Kaggle, or connect a link, a database or S3.</p>
         <Button variant="primary" onClick={() => setOpen(true)}><Plus />Add dataset</Button>
       </div>
@@ -115,7 +101,7 @@ function DataTab({ project }: { project: Project }) {
       {scheduled.length > 0 && <SourcesPanel jobs={scheduled} projectId={project.id} />}
 
       {datasets.data?.length ? (
-        <div className="overflow-hidden rounded-lg border border-line">
+        <div className="overflow-x-auto rounded-lg border border-line">
           <table className="w-full text-left">
             <thead className="bg-panel text-xs text-dim">
               <tr>
@@ -175,13 +161,13 @@ function OverviewTab({ project }: { project: Project }) {
         <Panel title="About">
           <p className={cn('px-4 py-3', project.description ? '' : 'text-faint')}>{project.description || 'No description yet. Add one in Settings.'}</p>
         </Panel>
-        <Panel title="Base model" action={<span className="text-[11px] text-faint">Downloads arrive with fine-tuning</span>}>
+        {['llm_finetuning', 'custom'].includes(project.category) && <Panel title="Base model"  action={<span className="text-[11px] text-faint">Downloads arrive with fine-tuning</span>}>
           <div className="space-y-2 px-4 py-4">
             <HubPicker kind="models" value={saved} onChange={(m) => save.mutate(m)} placeholder="Choose a model from Hugging Face or Kaggle" />
             {saved?.gated && <p className="text-xs text-sun">This model is gated. Downloading it will need a Hugging Face token or accepted terms on Kaggle.</p>}
             <ErrorText error={save.error} />
           </div>
-        </Panel>
+        </Panel>}
       </div>
       <Panel title="At a glance">
         <dl className="divide-y divide-line text-[13px]">
@@ -259,44 +245,116 @@ function SettingsTab({ project }: { project: Project }) {
 
 export function ProjectDetailPage() {
   const { id = '', tab = 'overview' } = useParams()
-  const nav = useNavigate()
+  const [params] = useSearchParams()
   const q = useQuery({ queryKey: ['project', id], queryFn: () => api.project(id) })
   if (q.isError) return <div className="p-8"><Empty title="Project not found">It may have been deleted, or you don't have access.</Empty></div>
   const p = q.data
   if (!p) return null
-  const tabs = tabsFor(p.category)
-  const current = (tabs.find((t) => t.id === tab)?.id ?? 'overview') as Tab
-  return (
-    <>
-      <PageHeader
-        crumbs={<Link to="/projects" className="hover:text-fg">Projects</Link>}
-        title={
-          <span className="flex items-center gap-3">
-            {p.name}
-            <Badge color={CATEGORY_COLOR[p.category]}>{CATEGORY_LABEL[p.category]}</Badge>
-            {p.status === 'archived' && <Badge>Archived</Badge>}
-          </span>
-        }
-      >
-        <Tabs selectedKey={current} onSelectionChange={(k) => nav(`/projects/${p.id}/${String(k)}`)} className="-mb-px">
-          <TabList aria-label="Project" className="overflow-x-auto">
-            {tabs.map((t) => <Tab key={t.id} id={t.id}>{t.label}</Tab>)}
-          </TabList>
-        </Tabs>
-      </PageHeader>
-      <div className="px-8 py-6">
-        {current === 'overview' && <OverviewTab project={p} />}
-        {current === 'data' && <DataTab project={p} />}
-        {current === 'eda' && <EdaTab project={p} />}
-        {current === 'preprocessing' && <PreprocessTab project={p} />}
-        {current === 'model' && <ModelTab project={p} />}
-        {current === 'finetune' && <FineTuneTab project={p} />}
-        {current === 'training' && <TrainingTab project={p} />}
-        {current === 'evaluation' && <EvaluationTab project={p} />}
-        {current === 'experiments' && <ExperimentsTab project={p} />}
-        {current === 'settings' && <SettingsTab project={p} />}
-      </div>
-    </>
-  )
+  const choice = tab === 'finetune' ? 'finetune' : params.get('flow') || localStorage.getItem('flow:' + id)
+  const flow = flowOf(p, choice)
+  return <Workspace key={id + flow} p={p} flow={flow} tab={tab} />
 }
 
+function Workspace({ p, flow, tab }: { p: Project; flow: Flow; tab: string }) {
+  const [params, setParams] = useSearchParams()
+  const nav = useNavigate()
+  const { label, start } = workflows[flow]
+  const sections = projectSections(flow)
+  const active = sections.find(section => section.views.includes(tab))
+  const stages = sections.flatMap(section => section.views)
+  const id = p.id
+  const key = 'stage:' + id + ':' + flow
+  const saved = localStorage.getItem(key) || ''
+  const requested = params.get('dataset')
+  const datasets = useQuery({ queryKey: ['datasets', id], queryFn: () => api.datasets(id) })
+  const runs = useQuery({ queryKey: ['experiments', id], queryFn: () => api.experiments(id) })
+  const dataset = requested || localStorage.getItem('dataset:' + id) || ''
+  const compatible = datasets.data?.filter(d => accepts(flow, d.format)) ?? []
+  const selected = compatible.find(d => d.id === dataset) ?? compatible[0]
+  const index = stages.indexOf(tab)
+  const resume = stages.includes(saved) && saved !== 'overview' ? saved : start
+  const target = (stage: string) => `/projects/${id}/${stage}?flow=${flow}${dataset ? '&dataset=' + encodeURIComponent(dataset) : ''}`
+  useEffect(() => {
+    localStorage.setItem('flow:' + id, flow)
+    if (index >= 0 && tab !== 'overview') localStorage.setItem(key, tab)
+    if (requested) localStorage.setItem('dataset:' + id, requested)
+  }, [id, flow, key, tab, index, requested])
+  useEffect(() => { window.scrollTo(0, 0) }, [id, flow, tab])
+  const select = (value: string) => {
+    const next = new URLSearchParams(params)
+    next.set('dataset', value)
+    setParams(next, { replace: true })
+  }
+  if (params.has('resume')) return <Navigate replace to={target(resume)} />
+  if (!active && tab !== 'settings')
+    return <Navigate replace to={target('overview')} />
+  const finished = runs.data?.filter(r => r.status === 'completed' && runFlow(r) === flow) ?? []
+  const setup = ['base','format','finetune'].includes(tab)
+  return <Selection.Provider value={{ id: selected?.id || dataset, select }}>
+    <PageHeader crumbs={<span><Link to="/projects">Projects</Link> / <Link to={'/build/' + flow}>{label}</Link></span>}
+      title={<span className="flex flex-wrap items-center gap-3">{p.name}{p.status === 'archived' && <Badge>Archived</Badge>}</span>}
+      actions={<>
+        <Link className="text-accent" to={'/code?project=' + id}>Code Studio</Link>
+        <Link className={cn('rounded-lg px-3 py-2 hover:bg-hover', tab === 'settings' ? 'bg-hover text-fg' : 'text-dim')} to={target('settings')}>Settings</Link>
+      </>}>
+      <Tabs selectedKey={active?.label ?? 'Settings'} onSelectionChange={key => {
+        const section = sections.find(s => s.label === key)
+        if (section && section !== active) nav(target(section.views[0]))
+      }} className="-mb-px max-sm:[&_[role=tablist]+span]:hidden">
+        <TabList aria-label="Project" className="max-sm:grid max-sm:grid-cols-3 max-sm:pb-2">
+          {sections.map(section => <Tab key={section.label} id={section.label} className="max-sm:justify-center max-sm:rounded-lg max-sm:px-1 max-sm:py-3 max-sm:data-[selected]:bg-accent/10">{section.label}</Tab>)}
+        </TabList>
+      </Tabs>
+    </PageHeader>
+    <div className="space-y-5 px-4 py-6 sm:px-8">
+      {active && active.views.length > 1 && <nav aria-label={active.label + ' views'} className="flex flex-wrap items-center gap-1">
+        {active.views.map(view => {
+          const run = active.label === 'Models' && params.get('run')
+          return <Link key={view} aria-current={tab === view ? 'page' : undefined}
+            className={cn('rounded-lg px-3 py-2 text-body-2-medium', tab === view ? 'bg-accent/10 text-accent' : 'text-dim hover:bg-hover')}
+            to={target(view) + (run ? '&run=' + encodeURIComponent(run) : '')}>{stageName(flow, view)}</Link>
+        })}
+      </nav>}
+      {tab === 'overview' && <>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-body-medium">{workflows[flow].description}</p>
+          <Link className="text-accent" to={target(resume)}>{saved ? 'Resume' : 'Start'} · {stageName(flow,resume)} →</Link>
+        </div>
+        <Panel title="How do you want to work?">
+          <div className="grid gap-4 p-4 md:grid-cols-3">
+            <Link className="text-accent" to={`/projects/${id}/data?flow=automl`}>Guided · AutoML<span className="block text-dim">Choose a target and compare algorithms.</span></Link>
+            <div>
+              <label htmlFor="choose-flow">Visual workflow</label>
+              <Select id="choose-flow" value={flow} onChange={e => nav(`/projects/${id}?flow=${e.target.value}&resume=1`)}>
+                {flows.map(f => <option key={f} value={f}>{workflows[f].label}</option>)}
+              </Select>
+            </div>
+            <Link className="text-accent" to={'/code?project=' + id}>Code Studio<span className="block text-dim">Write and run Python with project data.</span></Link>
+          </div>
+        </Panel>
+        <OverviewTab project={p} />
+      </>}
+      {tab === 'data' && <>
+        {compatible.length > 0 && <div className="flex flex-wrap items-center gap-3">
+          <label htmlFor="active-data">Working dataset</label>
+          <Select id="active-data" className="max-w-64" value={selected?.id} onChange={e => select(e.target.value)}>
+            {compatible.map(d => <option key={d.id} value={d.id}>{d.name} · v{d.versions.at(-1)?.version}</option>)}
+          </Select>
+        </div>}
+        {datasets.data?.length && !compatible.length ? <p className="text-sun">Add a compatible dataset for {label} or switch workflows in Overview.</p> : null}
+        <DataTab project={p} />
+      </>}
+      {tab === 'eda' && <EdaTab project={p} />}
+      {tab === 'preprocessing' && <PreprocessTab key={params.get('edit') || 'new'} project={p} flow={flow} edit={params.get('edit')} />}
+      {['model', 'transform', 'preprocessing'].includes(tab) && <div hidden={tab === 'preprocessing'}>
+        <ModelTab project={p} flow={flow} transform={tab === 'transform'} />
+      </div>}
+      {flow === 'finetune' && <div hidden={!setup}><FineTuneTab project={p} stage={tab} /></div>}
+      {tab === 'training' && <TrainingTab project={p} setup={target(flow === 'finetune' ? 'finetune' : 'model')} />}
+      {tab === 'evaluation' && <EvaluationTab project={p} completed={finished} />}
+      {['test','playground','export','deploy'].includes(tab) && <Release stage={tab} runs={params.has('run') ? runs.data?.filter(r => r.status === 'completed' && (runFlow(r) === flow || r.id === params.get('run'))) ?? [] : finished} />}
+      {tab === 'experiments' && <ExperimentsTab project={p} />}
+      {tab === 'settings' && <SettingsTab project={p} />}
+    </div>
+  </Selection.Provider>
+}

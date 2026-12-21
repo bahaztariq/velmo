@@ -1,3 +1,4 @@
+import { flowOf } from '@/lib/workflows'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Download, Trash2 } from 'lucide-react'
 import { useState } from 'react'
@@ -122,6 +123,7 @@ export function DatasetDetailPage() {
   const nav = useNavigate()
   const qc = useQueryClient()
   const ds = useQuery({ queryKey: ['dataset', id], queryFn: () => api.dataset(id) })
+  const project = useQuery({ queryKey: ['project', ds.data?.project_id], queryFn: () => api.project(ds.data!.project_id), enabled: !!ds.data })
   const [vNum, setVNum] = useState<number | null>(null)
   const [confirm, setConfirm] = useState(false)
   const remove = useMutation({
@@ -131,6 +133,8 @@ export function DatasetDetailPage() {
   if (ds.isError) return <div className="p-8"><Empty title="Dataset not found">It may have been deleted, or you don't have access.</Empty></div>
   const d = ds.data
   if (!d) return null
+  const flow = d.format === 'images' ? 'neural' : d.format === 'text' ? 'finetune'
+    : project.data ? flowOf(project.data, localStorage.getItem('flow:' + d.project_id)) : 'classic'
   const v = d.versions.find((x) => x.version === vNum) ?? d.versions.at(-1)!
   return (
     <>
@@ -144,6 +148,10 @@ export function DatasetDetailPage() {
                 {d.versions.map((x) => <option key={x.version} value={x.version}>Version {x.version}</option>)}
               </select>
             )}
+            {project.data && v === d.versions.at(-1) && <>
+              {v.profile.columns && <Button onClick={() => nav(`/projects/${d.project_id}/eda?flow=classic&dataset=${id}`)}>Explore</Button>}
+              <Button variant="primary" onClick={() => nav(`/projects/${d.project_id}/${flow === 'finetune' ? 'base' : 'model'}?flow=${flow}&dataset=${id}`)}>{flow === 'finetune' ? 'Fine-tune' : 'Build model'}</Button>
+            </>}
             <a href={api.downloadUrl(d.id, v.version)}><Button><Download />Download</Button></a>
             <Button variant="danger" size="icon" aria-label="Delete dataset" onClick={() => setConfirm(true)}><Trash2 /></Button>
           </>

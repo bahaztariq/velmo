@@ -1,3 +1,6 @@
+import { RiRocketLine, RiHardDrive2Line } from '@remixicon/react'
+import { flows, workflows } from '@/lib/workflows'
+import { ScrollFade, useScrollFade } from '@/components/foundations/scroll-fade/scroll-fade'
 import * as DM from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -17,15 +20,21 @@ import { Dialog } from './ui/dialog'
 import { Field, Input } from './ui/input'
 import { ErrorText } from './ui/misc'
 
-const NAV: { to: string; label: string; icon: ReactNode }[] = [
-  { to: '/', label: 'Overview', icon: <LayoutGrid /> },
+const NAV: { to: string; label: string; icon: ReactNode; group?: string }[] = [
+  { to: '/', group: 'Workspace', label: 'Home', icon: <LayoutGrid /> },
   { to: '/projects', label: 'Projects', icon: <FolderKanban /> },
   { to: '/datasets', label: 'Datasets', icon: <Database /> },
-  { to: '/models', label: 'Models', icon: <Boxes /> },
-  { to: '/experiments', label: 'Experiments', icon: <FlaskConical /> },
-  { to: '/jobs', label: 'Jobs', icon: <Timer /> },
-  { to: '/compute', label: 'Compute', icon: <Cpu /> },
+  ...flows.map((key, i) => {
+    const { icon: Icon, label } = workflows[key]
+    return { to: '/build/' + key, label, icon: <Icon />, group: i === 0 ? 'Build' : undefined }
+  }),
   { to: '/code', label: 'Code Studio', icon: <Code2 /> },
+  { to: '/experiments', group: 'Manage', label: 'Experiments', icon: <FlaskConical /> },
+  { to: '/models', label: 'Model Registry', icon: <Boxes /> },
+  { to: '/deployments', label: 'Deployments', icon: <RiRocketLine /> },
+  { to: '/jobs', label: 'Training Jobs', icon: <Timer /> },
+  { to: '/compute', group: 'Infrastructure', label: 'Compute', icon: <Cpu /> },
+  { to: '/storage', label: 'Storage', icon: <RiHardDrive2Line /> },
 ]
 
 function NavItem({ to, label, icon }: (typeof NAV)[number]) {
@@ -34,8 +43,8 @@ function NavItem({ to, label, icon }: (typeof NAV)[number]) {
       to={to}
       end={to === '/'}
       className={({ isActive }) =>
-        cn('flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors [&_svg]:size-4 [&_svg]:shrink-0',
-          isActive ? 'bg-hover font-semibold text-fg [&_svg]:text-accent' : 'text-dim hover:bg-hover/60 hover:text-fg')
+        cn('flex h-11 lg:h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors [&_svg]:size-4 [&_svg]:shrink-0',
+          isActive ? 'bg-accent/10 font-semibold text-accent [&_svg]:text-accent' : 'text-dim hover:bg-hover/60 hover:text-fg')
       }
     >
       {icon}
@@ -135,13 +144,20 @@ function ThemeToggle() {
 }
 
 function Sidebar() {
+  const fade = useScrollFade()
   return (
     <div className="flex h-full flex-col gap-3 p-3">
       <WorkspaceSwitcher />
       <QuickSearch wide />
-      <nav className="-mx-1 flex-1 space-y-0.5 overflow-y-auto px-1" aria-label="Main">
-        {NAV.map((n) => <NavItem key={n.to} {...n} />)}
-      </nav>
+      <div className="relative min-h-0 flex-1">
+        <ScrollFade progress={fade.progress} surfaceClassName="from-panel" />
+        <nav onScroll={fade.onScroll} className="h-full overflow-y-auto" aria-label="Main">
+          {NAV.map(n => <div key={n.to}>
+            {n.group && <h2 className="mb-1 mt-3 px-2.5 text-caption-1-semibold text-faint">{n.group}</h2>}
+            <NavItem {...n} />
+          </div>)}
+        </nav>
+      </div>
       <NavItem to="/settings" label="Settings" icon={<Settings />} />
       <div className="-mt-1 flex items-center gap-1 border-t border-line pt-3">
         <UserMenu />
@@ -194,9 +210,9 @@ export function PageHeader({ title, crumbs, actions, children }: { title: ReactN
   return (
     <header className="border-b border-line px-4 pb-0 pt-6 sm:px-8">
       {crumbs && <div className="mb-1 text-xs text-faint">{crumbs}</div>}
-      <div className="flex items-center justify-between gap-4 pb-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
         <h1 className="font-display text-xl font-semibold tracking-[-0.01em]">{title}</h1>
-        {actions && <div className="flex items-center gap-2">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
       {children}
     </header>

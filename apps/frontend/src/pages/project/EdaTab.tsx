@@ -1,3 +1,4 @@
+import { useDatasetChoice } from '@/lib/selection'
 import { useQuery } from '@tanstack/react-query'
 import { BarChart3 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -19,8 +20,7 @@ function SampleNote({ meta }: { meta?: { rows_used: number; sampled: boolean; to
 
 export function EdaTab({ project }: { project: Project }) {
   const datasets = useTabularDatasets(project.id)
-  const [dsId, setDsId] = useState('')
-  useEffect(() => { if (!dsId && datasets.data?.length) setDsId(datasets.data[0].id) }, [datasets.data, dsId])
+  const [dsId, setDsId] = useDatasetChoice(datasets.data)
   const current = datasets.data?.find((d) => d.id === dsId)
   const summary = useQuery({ queryKey: ['eda', dsId, 'summary'], queryFn: () => api.eda<{ columns: ColumnSummary[] }>(dsId, 'summary'), enabled: !!dsId })
   const cols = summary.data?.columns ?? []
@@ -44,7 +44,7 @@ export function EdaTab({ project }: { project: Project }) {
   const sc = useQuery({ queryKey: ['eda', dsId, 'scatter', x, y, color], queryFn: () => api.eda<{ x: number[]; y: number[]; color?: string[]; points: number; available: number }>(dsId, 'scatter', { x, y, color }), enabled: !!x && !!y })
   const outl = useQuery({ queryKey: ['eda', dsId, 'outliers'], queryFn: () => api.eda<{ columns: { column: string; outliers: number; pct: number }[] }>(dsId, 'outliers'), enabled: !!dsId })
 
-  if (datasets.isSuccess && !datasets.data?.length) return <Panel><Empty icon={<BarChart3 />} title="No tabular datasets yet">Add a CSV, Parquet, JSON or Excel file in the Data tab to explore it.</Empty></Panel>
+  if (datasets.isSuccess && !datasets.data?.length) return <Panel><Empty icon={<BarChart3 />} title="No tabular datasets yet">Add a CSV, Parquet, JSON or Excel file under Data to explore it.</Empty></Panel>
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">

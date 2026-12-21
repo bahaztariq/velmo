@@ -17,7 +17,7 @@ router = APIRouter(tags=["live"])
 async def _authorise(ws: WebSocket, project_id: uuid.UUID | None, experiment_id: uuid.UUID | None) -> uuid.UUID | None:
     async with SessionLocal() as db:
         try:
-            user = await current_user(db, ws.cookies.get(SESSION_COOKIE))
+            user = await current_user(ws, db, token=ws.cookies.get(SESSION_COOKIE))
             if experiment_id:
                 exp = await db.get(Experiment, experiment_id)
                 if exp is None:

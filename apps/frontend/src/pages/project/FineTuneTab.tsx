@@ -1,3 +1,4 @@
+import { useDatasetChoice } from '@/lib/selection'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, Play, XCircle } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -44,7 +45,7 @@ function Example({ rec }: { rec: Record<string, any> }) {
   )
 }
 
-export function FineTuneTab({ project }: { project: Project }) {
+export function FineTuneTab({ project, stage }: { project: Project; stage: string }) {
   const nav = useNavigate()
   const qc = useQueryClient()
   const cat = useQuery({ queryKey: ['catalog', 'finetune'], queryFn: api.finetuneCatalog })
@@ -54,8 +55,8 @@ export function FineTuneTab({ project }: { project: Project }) {
   const textSets = datasets.data?.filter((d) => TEXT_FORMATS.includes(d.format)) ?? []
 
   const [name, setName] = useState('')
-  const [modelPick, setModelId] = useState('')
-  const [datasetPick, setDatasetId] = useState('')
+  const [modelPick, setModelId] = useState(() => localStorage.getItem('base:' + project.id) || '')
+  const [datasetId, setDatasetId] = useDatasetChoice(textSets)
   const [method, setMethod] = useState('sft')
   const [technique, setTechnique] = useState('lora')
   const [backend, setBackend] = useState('transformers')
@@ -68,8 +69,7 @@ export function FineTuneTab({ project }: { project: Project }) {
   const [loraOver, setLora] = useState<Record<string, any>>({})
   const t = { ...cat.data?.training, ...tOver }
   const lora = { ...cat.data?.lora, ...loraOver }
-  const modelId = modelPick || ready[0]?.id || ''
-  const datasetId = datasetPick || textSets[0]?.id || ''
+  const modelId = ready.find(m => m.id === modelPick)?.id || ready[0]?.id || ''
   const setTr = (k: string, v: any) => setT((o) => ({ ...o, [k]: v }))
   const setLo = (k: string, v: any) => setLora((o) => ({ ...o, [k]: v }))
   const model = ready.find((m) => m.id === modelId)
@@ -78,12 +78,12 @@ export function FineTuneTab({ project }: { project: Project }) {
   const preview = useQuery({
     queryKey: ['ft-preview', project.id, datasetId, method, format, cleanCols, system],
     queryFn: () => api.previewFinetuneData(project.id, { dataset_id: datasetId, method, format, columns: cleanCols, system_prompt: system }),
-    enabled: !!datasetId,
+    enabled: !!datasetId && ['format', 'finetune'].includes(stage),
   })
   const fit = useQuery({
     queryKey: ['ft-fit', modelId, technique, backend, t.max_length, t.batch_size],
     queryFn: () => api.checkFit({ model_id: modelId, technique, backend, max_length: Number(t.max_length) || 1024, batch_size: Number(t.batch_size) || 1 }),
-    enabled: !!modelId && !!t.max_length,
+    enabled: !!modelId && !!t.max_length && ['base','format','finetune'].includes(stage),
   })
   const launch = useMutation({
     mutationFn: () => api.createExperiment(project.id, {
@@ -95,7 +95,7 @@ export function FineTuneTab({ project }: { project: Project }) {
     onSuccess: (e) => { qc.invalidateQueries({ queryKey: ['experiments'] }); nav(`/experiments/${e.id}`) },
   })
 
-  if (models.isSuccess && !ready.length) {
+  if (stage !== 'format' && models.isSuccess && !ready.length) {
     return (
       <div className="space-y-4">
         <Panel><Empty title="Add a base model first">Fine-tuning starts from a pretrained language model. Download one, or import a folder. Small models (0.5B to 1.5B) train on a CPU; larger ones need an NVIDIA GPU.</Empty></Panel>
@@ -112,14 +112,18 @@ export function FineTuneTab({ project }: { project: Project }) {
   return (
     <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
       <div className="min-w-0 space-y-4">
-        <Panel title="Base model and method">
+        {stage === 'base' && <Panel title="Base model">
           <div className="grid gap-4 p-4 md:grid-cols-2">
             <Field label="Base model" hint={<Link to="/models" className="underline">Add or manage models</Link>}>
-              <Select value={modelId} onChange={(e) => setModelId(e.target.value)} className="w-full">
+              <Select value={modelId} onChange={(e) => { setModelId(e.target.value); localStorage.setItem('base:' + project.id, e.target.value) }} className="w-full">
                 {ready.map((m) => <option key={m.id} value={m.id}>{m.ref} ({formatParams(m.meta.params)})</option>)}
               </Select>
             </Field>
             <Field label="Run name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Named after the model and method" /></Field>
+          </div>
+        </Panel>}
+        {stage === 'finetune' && <Panel title="Fine-tuning method">
+          <div className="grid gap-4 p-4 md:grid-cols-2">
             <Field label="Method" hint={c.methods[method]}>
               <Select value={method} onChange={(e) => { setMethod(e.target.value); setFormat(e.target.value === 'dpo' ? 'preference' : 'auto') }} className="w-full">
                 {Object.keys(c.methods).map((k) => <option key={k} value={k}>{k.toUpperCase()}</option>)}
@@ -136,11 +140,17 @@ export function FineTuneTab({ project }: { project: Project }) {
               </Select>
             </Field>
           </div>
-        </Panel>
-
-        <Panel title="Training data">
+        </Panel>}
+        {stage === 'finetune' && <Panel title="Training data" action={<Link className="text-accent" to={`/projects/${project.id}/format?flow=finetune`}>Edit in Pipelines</Link>}>
+          <div className="space-y-2 p-4">
+            <p>{textSets.find(d => d.id === datasetId)?.name ?? 'Choose a dataset in Pipelines'} · {preview.data?.ok ? preview.data.format : format}</p>
+            {preview.data && !preview.data.ok && <p className="text-bad">{preview.data.error}</p>}
+            <ErrorText error={preview.error} />
+          </div>
+        </Panel>}
+        {stage === 'format' && <Panel title="Training data">
           <div className="grid gap-4 p-4 md:grid-cols-2">
-            <Field label="Dataset" hint="JSONL, JSON, CSV, Parquet, Excel or text, added on the Data tab">
+            <Field label="Dataset" hint="JSONL, JSON, CSV, Parquet, Excel or text, added under Data">
               <Select value={datasetId} onChange={(e) => setDatasetId(e.target.value)} className="w-full">
                 {!textSets.length && <option value="">No text datasets in this project</option>}
                 {textSets.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.format})</option>)}
@@ -179,8 +189,8 @@ export function FineTuneTab({ project }: { project: Project }) {
             )}
             <ErrorText error={preview.error} />
           </div>
-        </Panel>
-
+        </Panel>}
+        {stage === 'finetune' && <>
         {technique !== 'full' && (
           <Panel title="LoRA adapter">
             <div className="grid gap-4 p-4 md:grid-cols-4">
@@ -227,10 +237,11 @@ export function FineTuneTab({ project }: { project: Project }) {
             </div>
           </div>
         </Panel>
+        </>}
       </div>
 
       <div className="space-y-4">
-        <Panel title="Will it fit?">
+        {stage !== 'format' && <Panel title="Will it fit?">
           <div className="space-y-3 p-4 text-[12px]">
             {fit.data ? (
               <>
@@ -251,16 +262,17 @@ export function FineTuneTab({ project }: { project: Project }) {
               </>
             ) : <p className="text-dim">Checking…</p>}
           </div>
-        </Panel>
-        <Panel>
+        </Panel>}
+        {stage === 'finetune' && <Panel>
           <div className="space-y-3 p-4">
+            <p className="break-words text-dim">{ready.find(m => m.id === modelId)?.ref} · {name || 'Automatic run name'}</p>
             <Button variant="primary" className="w-full" disabled={!modelId || !datasetId || !preview.data?.ok || launch.isPending} onClick={() => launch.mutate()}>
               <Play />{launch.isPending ? 'Starting…' : 'Start fine-tuning'}
             </Button>
             <ErrorText error={launch.error} />
             <p className="text-[11px] text-faint">Runs on the fine-tuning worker. Loss, eval loss, perplexity and memory update live; you can pause and resume from the last checkpoint.</p>
           </div>
-        </Panel>
+        </Panel>}
       </div>
     </div>
   )

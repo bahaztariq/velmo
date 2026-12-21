@@ -1,3 +1,4 @@
+import { useDatasetChoice } from '@/lib/selection'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Code2, Play, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -13,7 +14,9 @@ import { cn } from '@/lib/utils'
 import { AutoMLForm } from './AutoMLForm'
 import { ForecastForm } from './ForecastForm'
 import { NetworkBuilder } from './NetworkBuilder'
-import { StepsEditor, stripIds, withIds } from './PreprocessTab'
+import { stripIds } from './PreprocessTab'
+import { usePipeline } from '@/hooks/usePipeline'
+import { PipelinePicker } from './PipelinePicker'
 
 const TASK_LABEL: Record<string, string> = {
   classification: 'Classification', regression: 'Regression', clustering: 'Clustering',
@@ -27,32 +30,29 @@ const RECOMMENDED: Step[] = [
 type Range = { min: number; max: number } | (string | number | boolean)[]
 const searchable = (p: ParamSpec) => ['int', 'float', 'choice'].includes(p.type) && !(p.type !== 'choice' && (p.min == null || p.max == null)) && !['n_jobs', 'verbose'].includes(p.name)
 
-export function ModelTab({ project }: { project: Project }) {
-  const [mode, setMode] = useState<'classic' | 'automl' | 'forecast' | 'neural'>(['deep_learning', 'computer_vision'].includes(project.category) ? 'neural' : 'classic')
-  return (
-    <div className="space-y-4">
-      <div className="inline-flex rounded-md p-0.5 ring-1 ring-inset ring-line" role="radiogroup" aria-label="Model family">
-        {([['classic', 'Classic ML'], ['automl', 'AutoML'], ['forecast', 'Forecasting'], ['neural', 'Neural network']] as const).map(([k, l]) => (
-          <button type="button" role="radio" aria-checked={mode === k} key={k} onClick={() => setMode(k)}
-            className={cn('h-7 rounded px-3 text-xs', mode === k ? 'bg-accent/20 text-fg' : 'text-dim hover:text-fg')}>{l}</button>
-        ))}
-      </div>
-      {mode === 'classic' ? <ClassicModel project={project} /> : mode === 'automl' ? <AutoMLForm project={project} /> : mode === 'forecast' ? <ForecastForm project={project} /> : <NetworkBuilder project={project} />}
+export function ModelTab({ project, flow, transform }: { project: Project; flow: string; transform: boolean }) {
+  const [forecast, setForecast] = useState(false)
+  if (flow === 'automl') return <AutoMLForm project={project} />
+  if (flow === 'neural') return <NetworkBuilder project={project} transform={transform} />
+  return <div className="space-y-4">
+    <div className="flex gap-2">
+      <Button aria-pressed={!forecast} variant={forecast ? 'ghost' : 'secondary'} onClick={() => setForecast(false)}>Classic ML</Button>
+      <Button aria-pressed={forecast} variant={forecast ? 'secondary' : 'ghost'} onClick={() => setForecast(true)}>Forecasting</Button>
     </div>
-  )
+    {forecast ? <ForecastForm project={project} /> : <ClassicModel project={project} />}
+  </div>
 }
 
 function ClassicModel({ project }: { project: Project }) {
   const nav = useNavigate()
   const catalog = useQuery({ queryKey: ['catalog'], queryFn: api.catalog, staleTime: Infinity })
   const datasets = useTabularDatasets(project.id)
-  const pipelines = useQuery({ queryKey: ['pipelines', project.id], queryFn: () => api.pipelines(project.id) })
-  const [dsId, setDsId] = useState('')
+  const [dsId, setDsId] = useDatasetChoice(datasets.data)
   const [task, setTask] = useState('classification')
   const [algorithm, setAlgorithm] = useState('random_forest')
   const [target, setTarget] = useState('')
   const [features, setFeatures] = useState<string[]>([])
-  const [steps, setSteps] = useState<Step[]>(withIds(RECOMMENDED))
+  const pipeline = usePipeline(project.id, dsId, RECOMMENDED)
   const [params, setParams] = useState<Record<string, any>>({})
   const [testSize, setTestSize] = useState(20)
   const [valSize, setValSize] = useState(10)
@@ -74,7 +74,6 @@ function ClassicModel({ project }: { project: Project }) {
   const [explain, setExplain] = useState(true)
   const [moreTargets, setMoreTargets] = useState<string[]>([])
 
-  useEffect(() => { if (!dsId && datasets.data?.length) setDsId(datasets.data[0].id) }, [datasets.data, dsId])
   const ds = datasets.data?.find((d) => d.id === dsId)
   const columns = columnsOf(ds)
   const algos = useMemo(() => Object.entries(catalog.data?.algorithms ?? {}).filter(([, a]) => a.task === task), [catalog.data, task])
@@ -90,7 +89,7 @@ function ClassicModel({ project }: { project: Project }) {
     target: supervised ? target : undefined,
     targets: task === 'regression' && moreTargets.length ? [target, ...moreTargets.filter((t) => t !== target)] : undefined,
     features: features.length ? features : undefined,
-    preprocessing: stripIds(steps),
+    preprocessing: stripIds(pipeline.steps),
     params,
     seed,
     split: { test_size: testSize / 100, val_size: valSize / 100, stratify, method: splitMethod,
@@ -115,7 +114,7 @@ function ClassicModel({ project }: { project: Project }) {
     if (c.target !== undefined) setTarget(c.target ?? '')
     if (Array.isArray(c.targets)) { setTarget(c.targets[0] ?? ''); setMoreTargets(c.targets.slice(1)) } else setMoreTargets([])
     if (Array.isArray(c.features)) setFeatures(c.features)
-    if (Array.isArray(c.preprocessing)) setSteps(withIds(c.preprocessing))
+    if (Array.isArray(c.preprocessing)) pipeline.choose({ id: 'custom', custom: c.preprocessing })
     if (c.seed !== undefined) setSeed(+c.seed)
     const sp = c.split ?? {}
     if (sp.test_size !== undefined) setTestSize(Math.round(sp.test_size * 100))
@@ -141,13 +140,13 @@ function ClassicModel({ project }: { project: Project }) {
     onSuccess: (e) => nav(`/experiments/${e.id}`),
   })
 
-  if (datasets.isSuccess && !datasets.data?.length) return <Panel><Empty title="No tabular datasets yet">Add one in the Data tab to train a model.</Empty></Panel>
+  if (datasets.isSuccess && !datasets.data?.length) return <Panel><Empty title="No tabular datasets yet">Add one under Data to train a model.</Empty></Panel>
   if (!catalog.data || !spec) return null
   const multi = task === 'regression' && moreTargets.length > 0
   const featureChoices = columns.filter((c) => c !== target && !(multi && moreTargets.includes(c)))
 
   return (
-    <form className="grid gap-5 xl:grid-cols-[1fr_320px]" onSubmit={(e) => { e.preventDefault(); launch.mutate() }}>
+    <form className="grid gap-5 xl:grid-cols-[1fr_320px]" onSubmit={(e) => { e.preventDefault(); if (!pipeline.missing) launch.mutate() }}>
       <div className="space-y-5">
         <Panel title="Data and task">
           <div className="grid gap-4 p-4 md:grid-cols-2">
@@ -169,21 +168,7 @@ function ClassicModel({ project }: { project: Project }) {
           </div>
         </Panel>
 
-        <Panel title="Preprocessing" action={
-          <Select className="h-7 w-48" value="" onChange={(e) => {
-            const p = pipelines.data?.find((x) => x.id === e.target.value)
-            if (p) setSteps(withIds(p.steps))
-            if (e.target.value === 'recommended') setSteps(withIds(RECOMMENDED))
-            if (e.target.value === 'none') setSteps([])
-          }}>
-            <option value="">Load steps from…</option>
-            <option value="recommended">Recommended defaults</option>
-            <option value="none">No preprocessing</option>
-            {pipelines.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </Select>
-        }>
-          <div className="p-3"><StepsEditor catalog={catalog.data} steps={steps} setSteps={setSteps} columns={columns} /></div>
-        </Panel>
+        <PipelinePicker pipeline={pipeline} flow="classic" />
 
         <Panel title={`${spec.label} settings`}>
           <div className="grid gap-4 p-4 md:grid-cols-3">
@@ -313,8 +298,8 @@ function ClassicModel({ project }: { project: Project }) {
           <div className="space-y-3 p-4">
             <Field label="Run name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder={`${spec.label} on ${ds?.name ?? 'data'}`} /></Field>
             <ErrorText error={launch.error} />
-            <Button variant="primary" className="w-full" disabled={launch.isPending || !dsId}><Play />{launch.isPending ? 'Starting…' : 'Start training'}</Button>
-            <Button type="button" className="w-full" disabled={!dsId} onClick={() => setShowCode(true)}><Code2 />View or edit as code</Button>
+            <Button variant="primary" className="w-full" disabled={pipeline.missing || launch.isPending || !dsId}><Play />{launch.isPending ? 'Starting…' : 'Start training'}</Button>
+            <Button type="button" className="w-full" disabled={!dsId || pipeline.missing} onClick={() => setShowCode(true)}><Code2 />View or edit as code</Button>
             <p className="text-[11px] text-faint">Runs on the classic ML worker. You can leave this page; progress is saved.</p>
           </div>
         </Panel>

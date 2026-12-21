@@ -44,7 +44,8 @@ async def create_project(workspace_id: uuid.UUID, body: ProjectIn, db: DB,
                          user: CurrentUser) -> ProjectOut:
     await require_workspace(db, workspace_id, user)
     p = Project(workspace_id=workspace_id, name=body.name.strip(), description=body.description,
-                category=body.category, created_by=user.id, settings={})
+                category=body.category, created_by=user.id,
+                settings={"workflow": body.workflow} if body.workflow else {})
     db.add(p)
     await db.commit()
     return (await _out(db, [p]))[0]

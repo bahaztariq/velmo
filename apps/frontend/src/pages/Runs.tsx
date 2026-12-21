@@ -26,7 +26,7 @@ export function ExperimentsPage() {
       <PageHeader title="Experiments" />
       <div className="px-8 py-6">
         {q.isSuccess && !q.data.length
-          ? <Panel><Empty icon={<FlaskConical />} title="No runs in this workspace yet">Open a project and start one from Model selection.</Empty></Panel>
+          ? <Panel><Empty icon={<FlaskConical />} title="No runs in this workspace yet">Open a project and start one from Build.</Empty></Panel>
           : <ExperimentTable rows={q.data ?? []} showProject={names} />}
       </div>
     </>
@@ -70,7 +70,7 @@ export function ModelsPage() {
   const done = q.data?.filter((e) => e.status === 'completed') ?? []
   return (
     <>
-      <PageHeader title="Models" />
+      <PageHeader title="Model Registry" />
       <div className="space-y-6 px-8 py-6">
         <section className="space-y-3">
           <h2 className="text-[13px] font-semibold">Base models for fine-tuning</h2>

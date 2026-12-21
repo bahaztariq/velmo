@@ -1,13 +1,16 @@
+import { Link } from 'react-router'
+import { choosePipeline } from '@/hooks/usePipeline'
+import { useDatasetChoice } from '@/lib/selection'
 import '@xyflow/react/dist/style.css'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { hashKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Background, Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react'
 import { ArrowDown, ArrowUp, Code2, Database, Eye, Plus, Save, Split, Target, Trash2 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { CodeDialog } from '@/components/CodeDialog'
-import { columnsOf, DatasetSelect, useTabularDatasets } from '@/components/DatasetSelect'
+import { columnsOf, useTabularDatasets } from '@/components/DatasetSelect'
 import { ParamInput } from '@/components/ParamInput'
 import { Button } from '@/components/ui/button'
-import { Input, Select } from '@/components/ui/input'
+import { Field, Input, Select } from '@/components/ui/input'
 import { Badge, Empty, ErrorText, Panel } from '@/components/ui/misc'
 import { api, type Catalog, type Frame, type Pipeline, type Project, type Step } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -54,7 +57,7 @@ function SplitNode() {
     <div className="w-60 rounded-md border border-accent/50 bg-accent/10 px-3 py-2 text-[12px]">
       <Handle type="target" position={Position.Top} className="!size-1.5 !border-0 !bg-line-strong" />
       <span className="flex items-center gap-2 font-medium"><Split className="size-3.5 rotate-90 text-accent" />Split: train, validation, test</span>
-      <p className="mt-0.5 text-[11px] text-dim">Sizes are set in Model selection</p>
+      <p className="mt-0.5 text-[11px] text-dim">Sizes are set in Build</p>
       <Handle type="source" position={Position.Bottom} className="!size-1.5 !border-0 !bg-line-strong" />
     </div>
   )
@@ -198,63 +201,97 @@ export function withIds(steps: Step[]): Step[] {
 }
 export const stripIds = (steps: Step[]) => steps.map(({ type, params }) => ({ type, params }))
 
-export function PreprocessTab({ project }: { project: Project }) {
+export function PreprocessTab({ project, flow, edit }: { project: Project; flow: string; edit: string | null }) {
+  const pipelines = useQuery({ queryKey: ['pipelines', project.id], queryFn: () => api.pipelines(project.id) })
+  if (pipelines.isError) return <ErrorText error={pipelines.error} />
+  if (!pipelines.data) return <p>Loading pipelines…</p>
+  const initial = pipelines.data.find(p => p.id === edit)
+  if (edit && !initial) return <Empty title="Pipeline no longer available" />
+  return <PipelineEditor project={project} flow={flow} initial={initial} pipelines={pipelines.data} />
+}
+
+function PipelineEditor({ project, flow, initial, pipelines }: { project: Project; flow: string; initial?: Pipeline; pipelines: Pipeline[] }) {
   const qc = useQueryClient()
   const catalog = useQuery({ queryKey: ['catalog'], queryFn: api.catalog, staleTime: Infinity })
   const datasets = useTabularDatasets(project.id)
-  const pipelines = useQuery({ queryKey: ['pipelines', project.id], queryFn: () => api.pipelines(project.id) })
-  const [dsId, setDsId] = useState('')
-  const [target, setTarget] = useState('')
-  const [steps, setSteps] = useState<Step[]>([])
-  const [current, setCurrent] = useState<Pipeline | null>(null)
-  const [name, setName] = useState('Pipeline')
+  const [dsId, setDsId] = useDatasetChoice(datasets.data)
+  const [target, setTarget] = useState<string>(initial?.graph.target ?? '')
+  const [steps, setSteps] = useState<Step[]>(() => withIds(initial?.steps ?? []))
+  const [current, setCurrent] = useState<Pipeline | null>(initial ?? null)
+  const [name, setName] = useState(initial?.name ?? 'Pipeline')
   const [showCode, setShowCode] = useState(false)
-  useEffect(() => { if (!dsId && datasets.data?.length) setDsId(datasets.data[0].id) }, [datasets.data, dsId])
   const ds = datasets.data?.find((d) => d.id === dsId)
   const columns = columnsOf(ds)
+  const dirty = current && (current.name !== name || target !== (current.graph.target ?? '') ||
+    hashKey(current.steps) !== hashKey(stripIds(steps)))
   const preview = useMutation({ mutationFn: () => api.previewPipeline(project.id, { dataset_id: dsId, steps: stripIds(steps), target: target || undefined, task: target ? 'classification' : undefined }) })
   const save = useMutation({
     mutationFn: () => {
-      const body = { name, dataset_id: dsId || null, steps: stripIds(steps), graph: {} }
+      const body = { name, dataset_id: dsId || null, steps: stripIds(steps), graph: { ...current?.graph, target } }
       return current ? api.updatePipeline(current.id, body) : api.createPipeline(project.id, body)
     },
-    onSuccess: (p) => { setCurrent(p); qc.invalidateQueries({ queryKey: ['pipelines', project.id] }) },
+    onSuccess: p => {
+      setCurrent(p)
+      qc.setQueryData<Pipeline[]>(['pipelines', project.id], old => [p, ...(old ?? []).filter(item => item.id !== p.id)])
+      if (p.dataset_id) choosePipeline(qc, p.dataset_id, { id: p.id })
+      qc.invalidateQueries({ queryKey: ['pipelines', project.id] })
+    },
   })
   const load = (id: string) => {
-    const p = pipelines.data?.find((x) => x.id === id)
-    if (!p) { setCurrent(null); setSteps([]); setName('Pipeline'); return }
-    setCurrent(p); setSteps(withIds(p.steps)); setName(p.name)
+    preview.reset()
+    save.reset()
+    const p = pipelines.find((x) => x.id === id)
+    if (!p) { setCurrent(null); setSteps([]); setName('Pipeline'); setTarget(''); return }
+    setCurrent(p); setSteps(withIds(p.steps)); setName(p.name); setTarget(p.graph.target ?? '')
     if (p.dataset_id) setDsId(p.dataset_id)
   }
-  if (datasets.isSuccess && !datasets.data?.length) return <Panel><Empty icon={<Database />} title="No tabular datasets yet">Add one in the Data tab, then build its preprocessing here.</Empty></Panel>
+  if (datasets.isSuccess && !datasets.data?.length) return <Panel><Empty icon={<Database />} title="No tabular datasets yet">Add one under Data, then build its preprocessing here.</Empty></Panel>
   if (!catalog.data) return null
   const before = preview.data && new Set(preview.data.before.columns)
   const added = preview.data && new Set(preview.data.after.columns.filter((c) => !before!.has(c)))
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Select value={current?.id ?? ''} onChange={(e) => load(e.target.value)} className="w-48">
-          <option value="">New pipeline</option>
-          {pipelines.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </Select>
-        <Input value={name} onChange={(e) => setName(e.target.value)} className="w-48" aria-label="Pipeline name" />
-        <DatasetSelect datasets={datasets.data ?? []} value={dsId} onChange={setDsId} />
-        <Select value={target} onChange={(e) => setTarget(e.target.value)} className="w-44" aria-label="Target column">
-          <option value="">No target column</option>
-          {columns.map((c) => <option key={c}>{c}</option>)}
-        </Select>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Field label="Saved pipelines">
+          <Select aria-label="Saved pipelines" value={current?.id ?? ''} onChange={e => load(e.target.value)} disabled={save.isPending}>
+            <option value="">New pipeline</option>
+            {pipelines.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </Select>
+        </Field>
+        <Field label="Pipeline name">
+          <Input value={name} onChange={e => setName(e.target.value)} aria-label="Pipeline name" />
+        </Field>
+        <Field label="Dataset">
+          <Select value={dsId} disabled={save.isPending} onChange={e => { load(''); setDsId(e.target.value) }}>
+            {datasets.data?.map(d => <option key={d.id} value={d.id}>{d.name} · v{d.versions.at(-1)?.version}</option>)}
+          </Select>
+        </Field>
+        <Field label="Target column">
+          <Select value={target} onChange={e => { preview.reset(); setTarget(e.target.value) }} aria-label="Target column">
+            <option value="">No target column</option>
+            {columns.map(c => <option key={c}>{c}</option>)}
+          </Select>
+        </Field>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        {current && (dirty ? <span className="text-sun">Unsaved changes</span> : <>
+          {save.isSuccess && <span role="status" className="text-ok">Pipeline saved</span>}
+          <Link className="text-accent" onClick={() => choosePipeline(qc, dsId, { id: current.id })}
+            to={`/projects/${project.id}/model?flow=${flow}&dataset=${dsId}`}>Use saved pipeline in Build →</Link>
+        </>)}
         <div className="flex-1" />
         <Button onClick={() => setShowCode(true)} disabled={!dsId}><Code2 />Code</Button>
         <Button onClick={() => preview.mutate()} disabled={!dsId || preview.isPending}><Eye />{preview.isPending ? 'Running…' : 'Preview'}</Button>
-        <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending}><Save />{current ? 'Save changes' : 'Save pipeline'}</Button>
+        <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending || !dsId || !name.trim()}><Save />{current ? 'Save changes' : 'Save pipeline'}</Button>
       </div>
       <ErrorText error={save.error} />
-      <StepsEditor catalog={catalog.data} steps={steps} setSteps={setSteps} columns={columns} />
+      <StepsEditor catalog={catalog.data} steps={steps} setSteps={next => { preview.reset(); setSteps(next) }} columns={columns} />
       <CodeDialog open={showCode} onOpenChange={setShowCode} title={`${name} as code`} config={stripIds(steps)}
         load={() => api.pipelineCode(project.id, { dataset_id: dsId, steps: stripIds(steps), target: target || undefined })}
         onApply={(c) => {
           const list = Array.isArray(c) ? c : c?.steps
           if (!Array.isArray(list) || list.some((x) => !x || !catalog.data!.preprocessing[x.type])) throw new Error('Expected a list of steps, each with a known "type"')
+          preview.reset()
           setSteps(withIds(list))
         }} />
       <ErrorText error={preview.error} />

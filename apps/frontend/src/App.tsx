@@ -1,3 +1,4 @@
+import { BuildPage, DeploymentsPage, StoragePage } from "@/pages/Build"
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { AppShell } from '@/components/AppShell'
@@ -42,6 +43,9 @@ function Gate() {
       <Routes>
         <Route element={<AppShell />}>
           <Route index element={<OverviewPage />} />
+          <Route path="build/:kind" element={<BuildPage />} />
+          <Route path="storage" element={<StoragePage />} />
+          <Route path="deployments" element={<DeploymentsPage />} />
           <Route path="projects" element={<ProjectsPage />} />
           <Route path="projects/:id" element={<ProjectDetailPage />} />
           <Route path="projects/:id/:tab" element={<ProjectDetailPage />} />

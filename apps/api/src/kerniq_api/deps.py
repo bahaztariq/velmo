@@ -5,9 +5,10 @@ from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import Cookie, Depends, Header, HTTPException, Request, status
+from fastapi import Cookie, Depends, Header, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.requests import HTTPConnection
 
 from kerniq_api.db import get_session
 from kerniq_api.models import (
@@ -31,7 +32,7 @@ def _aware(t: datetime | None) -> datetime | None:
 
 
 async def current_user(
-    request: Request, db: DB, token: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
+    request: HTTPConnection, db: DB, token: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
     authorization: Annotated[str | None, Header()] = None,
 ) -> User:
     """The signed-in user, from the session cookie or a personal API token (Authorization: Bearer kq_...)."""

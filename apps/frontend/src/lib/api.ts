@@ -154,7 +154,7 @@ export const api = {
   removeMember: (id: string, userId: string) => request<void>(`/workspaces/${id}/members/${userId}`, { method: 'DELETE' }),
 
   projects: (wsId: string, archived = false) => request<Project[]>(`/workspaces/${wsId}/projects?include_archived=${archived}`),
-  createProject: (wsId: string, d: { name: string; description: string; category: Category }) => request<Project>(`/workspaces/${wsId}/projects`, json('POST', d)),
+  createProject: (wsId: string, d: { name: string; description: string; category: Category; workflow?: import('@/lib/workflows').Flow }) => request<Project>(`/workspaces/${wsId}/projects`, json('POST', d)),
   project: (id: string) => request<Project>(`/projects/${id}`),
   updateProject: (id: string, d: Partial<Pick<Project, 'name' | 'description' | 'category' | 'settings'>>) => request<Project>(`/projects/${id}`, json('PATCH', d)),
   archiveProject: (id: string) => request<Project>(`/projects/${id}/archive`, { method: 'POST' }),

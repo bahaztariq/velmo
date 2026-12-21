@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -91,6 +92,7 @@ class ProjectIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default="", max_length=5000)
     category: ProjectCategory
+    workflow: Literal["classic", "neural", "finetune", "automl"] | None = None
 
 
 class ProjectPatch(BaseModel):

@@ -1,3 +1,4 @@
+import { useDatasetChoice } from '@/lib/selection'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Code2, Play } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -18,7 +19,7 @@ export function ForecastForm({ project }: { project: Project }) {
   const nav = useNavigate()
   const catalog = useQuery({ queryKey: ['catalog'], queryFn: api.catalog, staleTime: Infinity })
   const datasets = useTabularDatasets(project.id)
-  const [dsId, setDsId] = useState('')
+  const [dsId, setDsId] = useDatasetChoice(datasets.data)
   const [algorithm, setAlgorithm] = useState('ets')
   const [params, setParams] = useState<Record<string, any>>({})
   const [dateCol, setDateCol] = useState('')
@@ -31,7 +32,6 @@ export function ForecastForm({ project }: { project: Project }) {
   const [name, setName] = useState('')
   const [showCode, setShowCode] = useState(false)
 
-  useEffect(() => { if (!dsId && datasets.data?.length) setDsId(datasets.data[0].id) }, [datasets.data, dsId])
   const ds = datasets.data?.find((d) => d.id === dsId)
   const cols = useMemo(() => ds?.versions.at(-1)?.profile.columns ?? [], [ds])
   const dateCols = cols.filter((c) => /date|time/.test(c.type) || /date|time|day|month|week|period/i.test(c.name)).map((c) => c.name)
@@ -63,7 +63,7 @@ export function ForecastForm({ project }: { project: Project }) {
   }
   const launch = useMutation({ mutationFn: () => api.createExperiment(project.id, body()), onSuccess: (e) => nav(`/experiments/${e.id}`) })
 
-  if (datasets.isSuccess && !datasets.data?.length) return <Panel><Empty title="No tabular datasets yet">Add one in the Data tab to forecast from it.</Empty></Panel>
+  if (datasets.isSuccess && !datasets.data?.length) return <Panel><Empty title="No tabular datasets yet">Add one under Data to forecast from it.</Empty></Panel>
   if (!catalog.data || !spec) return null
   return (
     <form className="grid gap-5 xl:grid-cols-[1fr_320px]" onSubmit={(e) => { e.preventDefault(); launch.mutate() }}>

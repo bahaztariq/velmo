@@ -1,9 +1,10 @@
+import { useDatasetChoice } from '@/lib/selection'
 import '@xyflow/react/dist/style.css'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Background, Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react'
 import { ArrowDown, ArrowUp, Code2, Image as ImageIcon, Plus, Save, Table2, Target, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { CodeDialog } from '@/components/CodeDialog'
 import { columnsOf, DatasetSelect } from '@/components/DatasetSelect'
 import { ParamInput } from '@/components/ParamInput'
@@ -169,7 +170,7 @@ const SCHED_LABELS: Record<string, string> = { none: 'Constant', step: 'Step dec
 const LOSS_LABELS: Record<string, string> = { cross_entropy: 'Cross-entropy', focal: 'Focal (imbalanced classes)', mse: 'Mean squared error', mae: 'Mean absolute error', huber: 'Huber (robust to outliers)' }
 const INIT_LABELS: Record<string, string> = { default: 'Framework default', xavier_uniform: 'Xavier (Glorot) uniform', xavier_normal: 'Xavier (Glorot) normal', kaiming_uniform: 'Kaiming (He) uniform', kaiming_normal: 'Kaiming (He) normal', orthogonal: 'Orthogonal' }
 
-export function NetworkBuilder({ project }: { project: Project }) {
+export function NetworkBuilder({ project, transform }: { project: Project; transform: boolean }) {
   const nav = useNavigate()
   const qc = useQueryClient()
   const catalog = useQuery({ queryKey: ['deep-catalog'], queryFn: api.deepCatalog, staleTime: Infinity })
@@ -178,7 +179,7 @@ export function NetworkBuilder({ project }: { project: Project }) {
   const saved = useQuery({ queryKey: ['architectures', project.id], queryFn: () => api.architectures(project.id) })
 
   const [framework, setFramework] = useState<'pytorch' | 'keras'>('pytorch')
-  const [dsId, setDsId] = useState('')
+  const [dsId, setDsId] = useDatasetChoice(datasets)
   const [task, setTask] = useState('classification')
   const [target, setTarget] = useState('')
   const [features, setFeatures] = useState<string[]>([])
@@ -196,7 +197,6 @@ export function NetworkBuilder({ project }: { project: Project }) {
   const [resources, setResources] = useState<Resources>(DEFAULT_RESOURCES)
   const [name, setName] = useState('')
 
-  useEffect(() => { if (!dsId && datasets.length) setDsId(datasets[0].id) }, [datasets, dsId])
   const ds = datasets.find((d) => d.id === dsId)
   const image = ds?.format === 'images'
   const columns = columnsOf(ds)
@@ -257,7 +257,7 @@ export function NetworkBuilder({ project }: { project: Project }) {
     onSuccess: (e) => nav(`/experiments/${e.id}`),
   })
 
-  if (all.isSuccess && !datasets.length) return <Panel><Empty title="No datasets yet">Add a table or a .zip of images in the Data tab to train a network.</Empty></Panel>
+  if (all.isSuccess && !datasets.length) return <Panel><Empty title="No datasets yet">Add a table or a .zip of images under Data to train a network.</Empty></Panel>
   if (!catalog.data) return null
   const cat = catalog.data
   const templates = Object.entries(cat.templates).filter(([, v]) => v.input === (image ? 'image' : 'tabular'))
@@ -265,7 +265,16 @@ export function NetworkBuilder({ project }: { project: Project }) {
   const ok = check.data?.ok
 
   return (
-    <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); launch.mutate() }}>
+    <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); if (!transform && ok) launch.mutate() }}>
+      {!transform && <Panel title="Model input" action={<Link className="text-accent" to={`/projects/${project.id}/transform?flow=neural&dataset=${dsId}`}>Edit in Pipelines</Link>}>
+        <div className="flex flex-wrap items-center gap-4 p-4">
+          <span>{ds?.name} · {image ? inputLabel : target} · {task}</span>
+          <Field label="Framework">
+            <Select value={framework} onChange={e => setFramework(e.target.value as 'pytorch' | 'keras')}><option value="pytorch">PyTorch</option><option value="keras">Keras (TensorFlow)</option></Select>
+          </Field>
+        </div>
+      </Panel>}
+      {transform && <>
       <Panel title="Data and task">
         <div className="grid gap-4 p-4 md:grid-cols-4">
           <Field label="Dataset"><DatasetSelect datasets={datasets} value={dsId} onChange={(v) => { setDsId(v); setLayers([]) }} /></Field>
@@ -291,6 +300,25 @@ export function NetworkBuilder({ project }: { project: Project }) {
         </div>
       </Panel>
 
+            {image && (
+              <div className="grid gap-3 border-t border-line pt-3 md:col-span-3 md:grid-cols-3">
+                <p className="text-xs font-medium md:col-span-3">Augmentation on training images</p>
+                {(['flip', 'vflip'] as const).map((k) => (
+                  <label key={k} className="flex items-center justify-between gap-3 text-xs text-dim">{k === 'flip' ? 'Random horizontal flips' : 'Random vertical flips'}
+                    <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={augment[k]} onChange={(e) => setAugment({ ...augment, [k]: e.target.checked })} />
+                  </label>
+                ))}
+                <span className="hidden md:block" />
+                <Field label="Rotate up to (degrees)"><Input type="number" min={0} max={180} value={augment.rotate} onChange={(e) => setAugment({ ...augment, rotate: +e.target.value })} /></Field>
+                {(['brightness', 'contrast', 'zoom'] as const).map((k) => (
+                  <Field key={k} label={`${k[0].toUpperCase() + k.slice(1)} jitter: ${Math.round(augment[k] * 100)}%`}>
+                    <input type="range" min={0} max={50} value={augment[k] * 100} onChange={(e) => setAugment({ ...augment, [k]: +e.target.value / 100 })} className="w-full accent-[var(--color-accent)]" />
+                  </Field>
+                ))}
+              </div>
+            )}
+      </>}
+      {!transform && <>
       <Panel title="Network" action={
         <div className="flex items-center gap-2">
           <Select className="h-7 w-48" value="" onChange={(e) => {
@@ -354,23 +382,7 @@ export function NetworkBuilder({ project }: { project: Project }) {
               </label>
             )}
             <DevicePicker value={resources} onChange={setResources} />
-            {image && (
-              <div className="grid gap-3 border-t border-line pt-3 md:col-span-3 md:grid-cols-3">
-                <p className="text-xs font-medium md:col-span-3">Augmentation on training images</p>
-                {(['flip', 'vflip'] as const).map((k) => (
-                  <label key={k} className="flex items-center justify-between gap-3 text-xs text-dim">{k === 'flip' ? 'Random horizontal flips' : 'Random vertical flips'}
-                    <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={augment[k]} onChange={(e) => setAugment({ ...augment, [k]: e.target.checked })} />
-                  </label>
-                ))}
-                <span className="hidden md:block" />
-                <Field label="Rotate up to (degrees)"><Input type="number" min={0} max={180} value={augment.rotate} onChange={(e) => setAugment({ ...augment, rotate: +e.target.value })} /></Field>
-                {(['brightness', 'contrast', 'zoom'] as const).map((k) => (
-                  <Field key={k} label={`${k[0].toUpperCase() + k.slice(1)} jitter: ${Math.round(augment[k] * 100)}%`}>
-                    <input type="range" min={0} max={50} value={augment[k] * 100} onChange={(e) => setAugment({ ...augment, [k]: +e.target.value / 100 })} className="w-full accent-[var(--color-accent)]" />
-                  </Field>
-                ))}
-              </div>
-            )}
+
           </div>
         </Panel>
         <div className="space-y-5">
@@ -395,6 +407,7 @@ export function NetworkBuilder({ project }: { project: Project }) {
       </div>
       <CodeDialog open={showCode} onOpenChange={setShowCode} title={`Network as ${framework === 'pytorch' ? 'PyTorch' : 'Keras'} code`}
         load={() => api.setupCode(project.id, body())} config={{ framework, task, ...config() }} onApply={applySetup} />
+      </>}
     </form>
   )
 }
