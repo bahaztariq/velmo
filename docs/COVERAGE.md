@@ -1,6 +1,6 @@
-# Kerniq feature checklist
+# Velmo feature checklist
 
-Everything Kerniq does today, and what it does not do yet, across ETL, EDA,
+Everything Velmo does today, and what it does not do yet, across ETL, EDA,
 classic ML, deep learning, LLM fine-tuning and the platform around them.
 
 How to read the marks:
@@ -181,7 +181,7 @@ Totals: 143 in the app, 12 partial, 12 missing.
 | Edit any setup as JSON and load it back into the form | ✅ |
 | Write and run Python scripts on a chosen environment (classic, PyTorch, TensorFlow, fine-tuning) | ✅ classic tested here |
 | Limits per script: time, memory, CPU; cancel; server passwords removed from the environment | ✅ |
-| Live output, log metrics with `kerniq.log_metric`, save files with `kerniq.output_path` | ✅ |
+| Live output, log metrics with `velmo.log_metric`, save files with `velmo.output_path` | ✅ |
 | Templates: explore, train with scikit-learn, seaborn chart, PyTorch loop, blank | ✅ |
 | Jupyter notebooks (cells, inline charts) | ❌ |
 | Install extra pip packages per script | 🟡 built and tested (wheels only, cached per package set); not run on the Docker stack here |
@@ -219,7 +219,7 @@ Totals: 143 in the app, 12 partial, 12 missing.
 | CPU and GPU Docker Compose profiles | ✅ |
 | Sign up (first user), sign in, sign out; HttpOnly session cookie | ✅ |
 | Add users from Settings (sign-up closed after the first user) | ✅ |
-| Password reset and email | ✅ email link when SMTP is set; admin link or `kerniq reset-password` otherwise |
+| Password reset and email | ✅ email link when SMTP is set; admin link or `velmo reset-password` otherwise |
 | Single sign-on (Google, GitHub, OIDC) | ❌ |
 | Two-factor sign-in | ✅ TOTP with recovery codes; admins can reset it |
 | Workspaces, switcher, invite members | ✅ |
@@ -233,4 +233,4 @@ Totals: 143 in the app, 12 partial, 12 missing.
 | Light mode (default) and dark mode | ✅ |
 | Personal API tokens for scripting the REST API | ✅ |
 | Audit log | ✅ sign-ins and every change; admins only |
-| Backups and restore from the CLI | ✅ `kerniq backup` and `kerniq restore` (database, files, secret key) |
+| Backups and restore from the CLI | ✅ `velmo backup` and `velmo restore` (database, files, secret key) |

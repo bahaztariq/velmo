@@ -1,7 +1,7 @@
 [project]
-name = "kerniq"
+name = "velmo"
 version = "0.1.0"
-description = "Kerniq command-line interface: install, launch and manage Kerniq Studio"
+description = "Velmo command-line interface: install, launch and manage Velmo Studio"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -10,14 +10,15 @@ dependencies = [
 ]
 
 [project.scripts]
-kerniq = "kerniq_cli.main:app"
+velmo = "velmo_cli.main:app"
+kerniq = "velmo_cli.main:legacy_app"  # the old name of the command
 
 [build-system]
 requires = ["uv_build>=0.11.32,<0.12.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "kerniq_cli"
+module-name = "velmo_cli"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

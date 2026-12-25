@@ -309,7 +309,7 @@ export function ExperimentDetailPage() {
             <div className="space-y-2 p-4">
               <div className="flex justify-between text-[12px]"><span className="text-dim">{exp.message || 'Waiting'}</span><span className="tabular">{Math.round(exp.progress * 100)}%</span></div>
               <Meter value={exp.progress * 100} />
-              {exp.status === 'queued' && <p className="text-[11px] text-faint">Queued {exp.queued_at ? timeAgo(exp.queued_at) : ''}. If this doesn't start, run kerniq status on the server and check that the {ft ? 'fine-tuning' : deep ? (exp.framework === 'pytorch' ? 'PyTorch' : 'Keras') : 'classic ML'} worker is running.</p>}
+              {exp.status === 'queued' && <p className="text-[11px] text-faint">Queued {exp.queued_at ? timeAgo(exp.queued_at) : ''}. If this doesn't start, run velmo status on the server and check that the {ft ? 'fine-tuning' : deep ? (exp.framework === 'pytorch' ? 'PyTorch' : 'Keras') : 'classic ML'} worker is running.</p>}
             </div>
           </Panel>
         )}
@@ -335,7 +335,7 @@ export function ExperimentDetailPage() {
             {script && <ScriptOutput runId={exp.id} />}
             {script && series.data && Object.keys(series.data).length > 0 && (
               <div className="grid gap-4 lg:grid-cols-2">
-                {Object.entries(series.data).map(([k, v]) => <ChartFrame key={k} title={k.replace(/_/g, ' ')} note="Logged with kerniq.log_metric"><LineSeries series={{ [k]: v }} xLabel="step" /></ChartFrame>)}
+                {Object.entries(series.data).map(([k, v]) => <ChartFrame key={k} title={k.replace(/_/g, ' ')} note="Logged with velmo.log_metric"><LineSeries series={{ [k]: v }} xLabel="step" /></ChartFrame>)}
               </div>
             )}
             {script && <Panel title="Script"><pre className="max-h-[480px] overflow-auto p-4 font-mono text-[12px]">{cfg.code}</pre></Panel>}

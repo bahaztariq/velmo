@@ -8,10 +8,10 @@ import numpy as np
 import pytest
 
 from conftest import _tmp, load_experiment, make_dataset, make_experiment
-from kerniq_api.catalog import PREPROCESSING_STEPS
-from kerniq_api.codegen import classic_script
-from kerniq_api.models import RunStatus
-from kerniq_classic import train
+from velmo_api.catalog import PREPROCESSING_STEPS
+from velmo_api.codegen import classic_script
+from velmo_api.models import RunStatus
+from velmo_classic import train
 
 PREPROCESSING_STAGE = {k: v["stage"] for k, v in PREPROCESSING_STEPS.items()}
 

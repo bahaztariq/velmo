@@ -9,7 +9,7 @@ import pytest
 from kombu import Connection
 from kombu.transport import redis as redis_transport
 
-from kerniq_api.jobs import KeepAliveQoS
+from velmo_api.jobs import KeepAliveQoS
 
 pytestmark = pytest.mark.skipif(not shutil.which("redis-server"), reason="redis-server isn't installed")
 TIMEOUT = 2

@@ -7,10 +7,10 @@ import sys
 import pytest
 
 from conftest import _tmp, load_experiment, make_dataset, make_experiment
-from kerniq_api.codegen_deep import torch_script
-from kerniq_api.models import RunStatus
-from kerniq_api.netspec import TEMPLATES
-from kerniq_torch import train
+from velmo_api.codegen_deep import torch_script
+from velmo_api.models import RunStatus
+from velmo_api.netspec import TEMPLATES
+from velmo_torch import train
 
 MLP = TEMPLATES["mlp"]["layers"]
 SEQ = [{"type": "to_sequence", "params": {}}, {"type": "conv1d", "params": {"filters": 8, "kernel": 3}}, {"type": "batchnorm", "params": {}},
@@ -69,8 +69,8 @@ def test_regression_matches_worker(project, houses):
 
 
 def test_image_cnn_matches_worker(project, stripes_zip):
-    from kerniq_api.models import Dataset, DatasetFormat, DatasetVersion
-    from kerniq_api.runtime import session
+    from velmo_api.models import Dataset, DatasetFormat, DatasetVersion
+    from velmo_api.runtime import session
 
     with session() as s:
         d = Dataset(project_id=project["project"], name="stripes", format=DatasetFormat.images, created_by=project["user"])

@@ -4,9 +4,9 @@ import uuid
 import pytest
 from test_experiments import queued  # noqa: F401 - fixture
 
-from kerniq_api import gpu, jobs
-from kerniq_api.config import get_settings
-from kerniq_api.models import (
+from velmo_api import gpu, jobs
+from velmo_api.config import get_settings
+from velmo_api.models import (
     Artifact,
     ArtifactKind,
     CachedModel,
@@ -57,7 +57,7 @@ async def test_download_queues_and_rejects_duplicates(client, user, sent):
     r = await client.post("/api/models/huggingface", json={"repo_id": "Qwen/Qwen2.5-0.5B-Instruct"})
     assert r.status_code == 201, r.text
     assert r.json()["status"] == "queued"
-    assert sent == [("kerniq.finetune.download", [r.json()["id"]], "finetune")]
+    assert sent == [("velmo.finetune.download", [r.json()["id"]], "finetune")]
     assert (await client.post("/api/models/huggingface", json={"repo_id": "Qwen/Qwen2.5-0.5B-Instruct"})).status_code == 409
     assert (await client.post("/api/models/huggingface", json={"repo_id": "../etc"})).status_code == 422
     assert len((await client.get("/api/models")).json()) == 1
@@ -80,7 +80,7 @@ async def test_delete_removes_cache_files(client, user, db_session, sent):
     me = (await client.get("/api/auth/me")).json()
     m = await _ready_model(db_session, uuid.UUID(me["id"]))
     assert (await client.delete(f"/api/models/{m.id}")).status_code == 204
-    assert sent == [("kerniq.finetune.remove", ["/models/tiny"], "finetune")]
+    assert sent == [("velmo.finetune.remove", ["/models/tiny"], "finetune")]
     assert (await client.get("/api/models")).json() == []
 
 
@@ -182,7 +182,7 @@ async def test_chat_and_exports_route_to_the_finetune_worker(client, project, db
     assert calls[-1][1][:2] == ["/models/tiny", None]
     r = await client.post(f"/api/artifacts/{art.id}/export", json={"format": "gguf", "outtype": "q8_0"})
     assert r.status_code == 200, r.text
-    assert calls[-1] == ("kerniq.finetune.export", [str(art.id), "gguf", "q8_0"], "finetune")
+    assert calls[-1] == ("velmo.finetune.export", [str(art.id), "gguf", "q8_0"], "finetune")
     assert (await client.post(f"/api/artifacts/{art.id}/export", json={"format": "onnx"})).status_code == 422
 
 

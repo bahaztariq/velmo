@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from kerniq_classic.preprocess import FeaturePipeline, apply_row_steps, apply_train_row_steps, outlier_bounds
+from velmo_classic.preprocess import FeaturePipeline, apply_row_steps, apply_train_row_steps, outlier_bounds
 
 rng = np.random.default_rng(0)
 X = pd.DataFrame({"a": np.r_[rng.normal(10, 2, 200), 500.0], "b": rng.exponential(3, 201) + 0.1})

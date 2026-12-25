@@ -4,9 +4,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from kerniq_api.codegen import _row_step
-from kerniq_classic.model import KerniqModel
-from kerniq_classic.preprocess import apply_row_steps
+from velmo_api.codegen import _row_step
+from velmo_classic.model import VelmoModel
+from velmo_classic.preprocess import apply_row_steps
 
 
 def _script(df: pd.DataFrame, step: dict, other: pd.DataFrame | None = None) -> pd.DataFrame:
@@ -95,7 +95,7 @@ def test_saved_model_keeps_joined_table(tmp_path):
     path = tmp_path / "customers.csv"
     CUSTOMERS.to_csv(path, index=False)
     step = {"type": "join", "params": {"dataset": "x", "left_on": "customer", "right_on": "cid", "_path": str(path), "_format": "csv"}}
-    m = KerniqModel("classification", ["segment"], [step], None, None, None, "y")
+    m = VelmoModel("classification", ["segment"], [step], None, None, None, "y")
     path.unlink()  # the model must not need the file any more
     out = apply_row_steps(pd.DataFrame({"customer": ["b"]}), m.row_steps, m.tables)
     assert out.segment.tolist() == ["silver"]

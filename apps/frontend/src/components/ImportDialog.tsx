@@ -118,7 +118,7 @@ export function ImportDialog({ projectId: fixedProject, projects, open, onOpenCh
           )}
           <ErrorText error={startImport.error} />
           <div className="flex items-center justify-between gap-3">
-            <p className="text-[11px] text-faint">Downloads run on your server and land in ~/.kerniq.</p>
+            <p className="text-[11px] text-faint">Downloads run on your server and stay there.</p>
             <Button variant="primary" disabled={!item || startImport.isPending}>Import dataset</Button>
           </div>
         </form>

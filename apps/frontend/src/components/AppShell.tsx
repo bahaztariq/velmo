@@ -186,7 +186,7 @@ export function AppShell() {
       <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-line bg-panel/95 px-3 backdrop-blur lg:hidden">
         <button onClick={() => setOpen(true)} className="grid size-9 place-items-center rounded-lg text-dim hover:bg-hover hover:text-fg" aria-label="Open menu"><Menu className="size-5" /></button>
         <LogoMark size={22} />
-        <span className="flex-1 font-display text-[15px] font-bold tracking-[-0.02em]">kerniq</span>
+        <span className="flex-1 font-display text-[15px] font-bold tracking-[-0.02em]">velmo</span>
         <QuickSearch />
         <NotificationBell />
       </header>

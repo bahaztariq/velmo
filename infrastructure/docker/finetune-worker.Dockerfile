@@ -1,5 +1,5 @@
 # Fine-tuning engine: Transformers, PEFT, TRL; bitsandbytes for QLoRA and, optionally, Unsloth (both need an NVIDIA GPU).
-# Built from the repository root because the engine depends on the shared kerniq-api package.
+# Built from the repository root because the engine depends on the shared velmo-api package.
 FROM python:3.12-slim
 ARG LLAMA_CPP_REF=master
 ARG INSTALL_UNSLOTH=0
@@ -23,8 +23,8 @@ RUN --mount=type=cache,target=/root/.cache/uv,id=kerniq-uv git clone --depth 1 -
  && uv pip install --python .venv/bin/python /opt/llama.cpp/gguf-py
 RUN --mount=type=cache,target=/root/.cache/uv,id=kerniq-uv if [ "$INSTALL_UNSLOTH" = "1" ]; then uv pip install --python .venv/bin/python unsloth; fi
 
-RUN useradd --create-home --uid 1000 kerniq && mkdir -p /var/lib/kerniq && chown kerniq /var/lib/kerniq
-USER kerniq
-ENV PATH="/src/engines/finetune/.venv/bin:$PATH" KERNIQ_WORKER_CONCURRENCY=1 KERNIQ_LLAMA_CPP=/opt/llama.cpp \
+RUN useradd --create-home --uid 1000 velmo && mkdir -p /var/lib/kerniq && chown velmo /var/lib/kerniq
+USER velmo
+ENV PATH="/src/engines/finetune/.venv/bin:$PATH" VELMO_WORKER_CONCURRENCY=1 VELMO_LLAMA_CPP=/opt/llama.cpp \
     HF_HOME=/var/lib/kerniq/models/huggingface HF_HUB_DISABLE_TELEMETRY=1
-CMD ["sh", "-c", "celery -A kerniq_finetune.worker worker -Q finetune -n finetune@%h --concurrency=${KERNIQ_WORKER_CONCURRENCY} --loglevel=INFO"]
+CMD ["sh", "-c", "celery -A velmo_finetune.worker worker -Q finetune -n finetune@%h --concurrency=${VELMO_WORKER_CONCURRENCY} --loglevel=INFO"]

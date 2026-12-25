@@ -1185,7 +1185,7 @@ wheels = [
 ]
 
 [[package]]
-name = "kerniq-api"
+name = "velmo-api"
 version = "0.1.0"
 source = { editable = "../../apps/api" }
 dependencies = [
@@ -1243,14 +1243,14 @@ dev = [
 ]
 
 [[package]]
-name = "kerniq-classic"
+name = "velmo-classic"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "boto3" },
     { name = "catboost" },
     { name = "imbalanced-learn" },
-    { name = "kerniq-api" },
+    { name = "velmo-api" },
     { name = "lightgbm" },
     { name = "matplotlib" },
     { name = "onnxmltools" },
@@ -1282,7 +1282,7 @@ requires-dist = [
     { name = "boto3", specifier = ">=1.44.23" },
     { name = "catboost", specifier = ">=1.2.10" },
     { name = "imbalanced-learn", specifier = ">=0.14.2" },
-    { name = "kerniq-api", editable = "../../apps/api" },
+    { name = "velmo-api", editable = "../../apps/api" },
     { name = "lightgbm", specifier = ">=4.7.0" },
     { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "onnxmltools", specifier = ">=1.16.0" },

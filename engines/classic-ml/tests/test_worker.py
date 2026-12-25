@@ -7,10 +7,10 @@ import pytest
 from sqlalchemy import select
 
 from conftest import make_dataset, make_experiment
-from kerniq_api.models import Artifact
-from kerniq_api.runtime import session
-from kerniq_classic import export as exporters
-from kerniq_classic import train, worker
+from velmo_api.models import Artifact
+from velmo_api.runtime import session
+from velmo_classic import export as exporters
+from velmo_classic import train, worker
 
 STEPS = [{"type": "impute", "params": {}}, {"type": "encode", "params": {"method": "onehot"}},
          {"type": "scale", "params": {}}]

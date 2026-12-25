@@ -3,8 +3,8 @@ import uuid
 import pytest
 from test_experiments import dataset, queued  # noqa: F401 - fixtures
 
-from kerniq_api import jobs
-from kerniq_api.netspec import TEMPLATES
+from velmo_api import jobs
+from velmo_api.netspec import TEMPLATES
 
 MLP = TEMPLATES["mlp"]["layers"]
 
@@ -53,7 +53,7 @@ async def test_radam_is_torch_only(client, project, dataset, queued):  # noqa: F
 
 
 async def test_pause_and_resume(client, project, dataset, queued, db_session):  # noqa: F811
-    from kerniq_api.models import Experiment, RunStatus
+    from velmo_api.models import Experiment, RunStatus
 
     exp = (await client.post(f"/api/projects/{project['id']}/experiments", json=dl(dataset))).json()
     assert (await client.post(f"/api/experiments/{exp['id']}/pause")).status_code == 409  # queued, not running yet
@@ -68,7 +68,7 @@ async def test_pause_and_resume(client, project, dataset, queued, db_session):  
 
 
 async def test_export_routing(client, project, dataset, queued, db_session, monkeypatch):  # noqa: F811
-    from kerniq_api.models import Artifact, ArtifactKind
+    from velmo_api.models import Artifact, ArtifactKind
 
     exp = (await client.post(f"/api/projects/{project['id']}/experiments", json=dl(dataset))).json()
     art = Artifact(experiment_id=uuid.UUID(exp["id"]), kind=ArtifactKind.model, format="pt", path="/tmp/x.pt", size_bytes=1, meta={})
@@ -78,7 +78,7 @@ async def test_export_routing(client, project, dataset, queued, db_session, monk
     monkeypatch.setattr(jobs, "run_sync", lambda name, args, queue, timeout=90: calls.append((name, queue)) or {"artifact_id": str(art.id)})
     assert (await client.post(f"/api/artifacts/{art.id}/export", json={"format": "savedmodel"})).status_code == 422
     assert (await client.post(f"/api/artifacts/{art.id}/export", json={"format": "safetensors"})).status_code == 200
-    assert calls == [("kerniq.torch.export", "torch")]
+    assert calls == [("velmo.torch.export", "torch")]
 
 
 async def test_architectures_crud(client, project):

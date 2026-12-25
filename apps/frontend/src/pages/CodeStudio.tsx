@@ -159,7 +159,7 @@ export function CodeStudioPage() {
           </Panel>
           <p className="text-[11px] leading-4 text-faint">
             Scripts run on an engine worker, never on the web server, with their own time and memory limits and without the server's passwords.
-            In a script, <code className="font-mono">import kerniq</code> gives you <code className="font-mono">load_dataset()</code>, <code className="font-mono">log_metric()</code> and <code className="font-mono">output_path()</code>.
+            In a script, <code className="font-mono">import velmo</code> gives you <code className="font-mono">load_dataset()</code>, <code className="font-mono">log_metric()</code> and <code className="font-mono">output_path()</code>.
           </p>
         </div>
         {picking ? (

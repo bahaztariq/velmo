@@ -5,11 +5,11 @@ import pytest
 from sqlalchemy import select
 
 from conftest import load_experiment, make_dataset, make_experiment
-from kerniq_api.models import Artifact, Experiment, ExperimentMetric, RunStatus
-from kerniq_api.netspec import TEMPLATES
-from kerniq_api.runtime import session
-from kerniq_keras import train, worker
-from kerniq_keras.build import build
+from velmo_api.models import Artifact, Experiment, ExperimentMetric, RunStatus
+from velmo_api.netspec import TEMPLATES
+from velmo_api.runtime import session
+from velmo_keras import train, worker
+from velmo_keras.build import build
 
 MLP = TEMPLATES["mlp"]["layers"]
 
@@ -122,7 +122,7 @@ NEW_LAYERS = [
 
 @pytest.mark.parametrize("shape,layers", NEW_LAYERS)
 def test_new_layers_match_spec_params(shape, layers):
-    from kerniq_api.netspec import infer
+    from velmo_api.netspec import infer
 
     model = build(layers, shape, 3, "classification", init="kaiming_normal")
     assert model.output_shape == (None, 3)
@@ -163,7 +163,7 @@ def test_wrong_loss_fails(project, houses):
 def test_jitter_and_crop_keeps_size():
     from PIL import Image
 
-    from kerniq_keras.data import jitter_and_crop
+    from velmo_keras.data import jitter_and_crop
 
     img = Image.new("RGB", (20, 16), (100, 120, 140))
     out = jitter_and_crop(img, {"brightness": 0.3, "contrast": 0.3, "zoom": 0.3}, [0.9, 0.1, 0.8, 0.5])

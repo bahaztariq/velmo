@@ -44,7 +44,7 @@ export function HardwareDetails() {
                   ))}
                 </ul>
               ) : (
-                <Empty title="No GPU in use">{hw?.gpu.detail ?? 'Checking…'} Kerniq still runs classic ML on CPU.</Empty>
+                <Empty title="No GPU in use">{hw?.gpu.detail ?? 'Checking…'} Velmo still runs classic ML on CPU.</Empty>
               )}
             </Panel>
             <Panel title="CPU cores" className="overflow-hidden rounded-2xl">

@@ -1,5 +1,5 @@
 # Classic ML engine worker: scikit-learn, XGBoost, LightGBM, CatBoost, Optuna, ONNX.
-# Built from the repository root because the engine depends on the shared kerniq-api package.
+# Built from the repository root because the engine depends on the shared velmo-api package.
 FROM python:3.12-slim
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/* \
  && pip install --no-cache-dir "uv>=0.11,<0.12"
@@ -18,7 +18,7 @@ RUN --mount=type=cache,target=/root/.cache/uv,id=kerniq-uv uv export --frozen --
 COPY engines/classic-ml/src src
 RUN --mount=type=cache,target=/root/.cache/uv,id=kerniq-uv uv pip install --python .venv/bin/python --no-deps -e .
 
-RUN useradd --create-home --uid 1000 kerniq && mkdir -p /var/lib/kerniq && chown kerniq /var/lib/kerniq
-USER kerniq
-ENV PATH="/src/engines/classic-ml/.venv/bin:$PATH" KERNIQ_WORKER_CONCURRENCY=2
-CMD ["sh", "-c", "celery -A kerniq_classic.worker worker -Q classic -n classic@%h --concurrency=${KERNIQ_WORKER_CONCURRENCY} --loglevel=INFO"]
+RUN useradd --create-home --uid 1000 velmo && mkdir -p /var/lib/kerniq && chown velmo /var/lib/kerniq
+USER velmo
+ENV PATH="/src/engines/classic-ml/.venv/bin:$PATH" VELMO_WORKER_CONCURRENCY=2
+CMD ["sh", "-c", "celery -A velmo_classic.worker worker -Q classic -n classic@%h --concurrency=${VELMO_WORKER_CONCURRENCY} --loglevel=INFO"]

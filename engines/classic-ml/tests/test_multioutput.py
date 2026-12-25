@@ -8,10 +8,10 @@ from sqlalchemy import select
 from test_codegen import metric_of, run_script
 
 from conftest import load_experiment, make_dataset, make_experiment
-from kerniq_api.models import Artifact, RunStatus
-from kerniq_api.runtime import session
-from kerniq_classic import train
-from kerniq_classic.worker import predict, predict_file
+from velmo_api.models import Artifact, RunStatus
+from velmo_api.runtime import session
+from velmo_classic import train
+from velmo_classic.worker import predict, predict_file
 
 STEPS = [{"type": "encode", "params": {"method": "onehot"}}, {"type": "scale", "params": {"method": "standard"}}]
 

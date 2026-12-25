@@ -1,7 +1,7 @@
-# Kerniq Studio services. Normally driven by the `kerniq` CLI, not by hand.
-# Only the dashboard port is published, and only on KERNIQ_BIND (127.0.0.1 by default).
+# Velmo Studio services. Normally driven by the `velmo` CLI, not by hand.
+# Only the dashboard port is published, and only on VELMO_BIND (127.0.0.1 by default).
 # PostgreSQL, Redis and the API stay on the internal network.
-name: kerniq
+name: velmo
 
 x-restart: &restart
   restart: unless-stopped
@@ -10,12 +10,14 @@ services:
   postgres:
     <<: *restart
     image: postgres:17-alpine
+    # The database, its user and /var/lib/kerniq below keep the project's old name: existing installs
+    # have their data and file paths under it, and nobody sees it from outside the containers.
     environment:
       POSTGRES_USER: kerniq
-      POSTGRES_PASSWORD: ${KERNIQ_DB_PASSWORD:?set KERNIQ_DB_PASSWORD}
+      POSTGRES_PASSWORD: ${VELMO_DB_PASSWORD:?set VELMO_DB_PASSWORD}
       POSTGRES_DB: kerniq
     volumes:
-      - ${KERNIQ_HOME:-~/.kerniq}/data/postgres:/var/lib/postgresql/data
+      - ${VELMO_HOME:-~/.velmo}/data/postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U kerniq -d kerniq"]
       interval: 5s
@@ -28,7 +30,7 @@ services:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
-      - ${KERNIQ_HOME:-~/.kerniq}/data/redis:/data
+      - ${VELMO_HOME:-~/.velmo}/data/redis:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -38,27 +40,28 @@ services:
 
   api:
     <<: *restart
-    image: kerniq/api:${KERNIQ_VERSION:-dev}
+    image: velmo/api:${VELMO_VERSION:-dev}
     build:
       context: apps/api
       dockerfile: ../../infrastructure/docker/api.Dockerfile
-    # Run as the host user that owns ~/.kerniq so files written to the data
-    # volumes stay readable and writable by them (set by the kerniq CLI).
-    user: "${KERNIQ_UID:-1000}:${KERNIQ_GID:-1000}"
+    # Run as the host user that owns ~/.velmo so files written to the data
+    # volumes stay readable and writable by them (set by the velmo CLI).
+    user: "${VELMO_UID:-1000}:${VELMO_GID:-1000}"
     environment:
-      KERNIQ_DATABASE_URL: postgresql+asyncpg://kerniq:${KERNIQ_DB_PASSWORD}@postgres:5432/kerniq
-      KERNIQ_REDIS_URL: redis://redis:6379/0
-      KERNIQ_SECRET_KEY: ${KERNIQ_SECRET_KEY:?set KERNIQ_SECRET_KEY}
-      KERNIQ_DATA_DIR: /var/lib/kerniq
-      KERNIQ_VERSION: ${KERNIQ_VERSION:-dev}
+      VELMO_DATABASE_URL: postgresql+asyncpg://kerniq:${VELMO_DB_PASSWORD}@postgres:5432/kerniq
+      VELMO_REDIS_URL: redis://redis:6379/0
+      VELMO_SECRET_KEY: ${VELMO_SECRET_KEY:?set VELMO_SECRET_KEY}
+      VELMO_DATA_DIR: /var/lib/kerniq
+      VELMO_HOST_HOME: ${VELMO_HOME:-~/.velmo}
+      VELMO_VERSION: ${VELMO_VERSION:-dev}
       # Optional: only for gated/private Hugging Face repos and full Kaggle search.
-      KERNIQ_HF_TOKEN: ${KERNIQ_HF_TOKEN:-}
-      KERNIQ_KAGGLE_USERNAME: ${KERNIQ_KAGGLE_USERNAME:-}
-      KERNIQ_KAGGLE_KEY: ${KERNIQ_KAGGLE_KEY:-}
+      VELMO_HF_TOKEN: ${VELMO_HF_TOKEN:-}
+      VELMO_KAGGLE_USERNAME: ${VELMO_KAGGLE_USERNAME:-}
+      VELMO_KAGGLE_KEY: ${VELMO_KAGGLE_KEY:-}
     volumes:
-      - ${KERNIQ_HOME:-~/.kerniq}/data:/var/lib/kerniq/data
-      - ${KERNIQ_HOME:-~/.kerniq}/models:/var/lib/kerniq/models
-      - ${KERNIQ_HOME:-~/.kerniq}/artifacts:/var/lib/kerniq/artifacts
+      - ${VELMO_HOME:-~/.velmo}/data:/var/lib/kerniq/data
+      - ${VELMO_HOME:-~/.velmo}/models:/var/lib/kerniq/models
+      - ${VELMO_HOME:-~/.velmo}/artifacts:/var/lib/kerniq/artifacts
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -76,10 +79,10 @@ services:
   gpu-monitor:
     <<: *restart
     profiles: ["gpu"]
-    image: kerniq/api:${KERNIQ_VERSION:-dev}
-    command: ["python", "-m", "kerniq_api.monitor"]
+    image: velmo/api:${VELMO_VERSION:-dev}
+    command: ["python", "-m", "velmo_api.monitor"]
     environment:
-      KERNIQ_REDIS_URL: redis://redis:6379/0
+      VELMO_REDIS_URL: redis://redis:6379/0
       NVIDIA_DRIVER_CAPABILITIES: utility
     deploy:
       resources:
@@ -96,21 +99,21 @@ services:
   # preprocessing steps runs here, never in the API.
   worker-classic:
     <<: *restart
-    image: kerniq/worker-classic:${KERNIQ_VERSION:-dev}
+    image: velmo/worker-classic:${VELMO_VERSION:-dev}
     build:
       context: .
       dockerfile: infrastructure/docker/classic-worker.Dockerfile
-    user: "${KERNIQ_UID:-1000}:${KERNIQ_GID:-1000}"
+    user: "${VELMO_UID:-1000}:${VELMO_GID:-1000}"
     environment:
-      KERNIQ_DATABASE_URL: postgresql+asyncpg://kerniq:${KERNIQ_DB_PASSWORD}@postgres:5432/kerniq
-      KERNIQ_REDIS_URL: redis://redis:6379/0
-      KERNIQ_SECRET_KEY: ${KERNIQ_SECRET_KEY:?set KERNIQ_SECRET_KEY}
-      KERNIQ_DATA_DIR: /var/lib/kerniq
-      KERNIQ_WORKER_CONCURRENCY: ${KERNIQ_CLASSIC_CONCURRENCY:-2}
+      VELMO_DATABASE_URL: postgresql+asyncpg://kerniq:${VELMO_DB_PASSWORD}@postgres:5432/kerniq
+      VELMO_REDIS_URL: redis://redis:6379/0
+      VELMO_SECRET_KEY: ${VELMO_SECRET_KEY:?set VELMO_SECRET_KEY}
+      VELMO_DATA_DIR: /var/lib/kerniq
+      VELMO_WORKER_CONCURRENCY: ${VELMO_CLASSIC_CONCURRENCY:-2}
       HOME: /tmp
     volumes:
-      - ${KERNIQ_HOME:-~/.kerniq}/data:/var/lib/kerniq/data
-      - ${KERNIQ_HOME:-~/.kerniq}/artifacts:/var/lib/kerniq/artifacts
+      - ${VELMO_HOME:-~/.velmo}/data:/var/lib/kerniq/data
+      - ${VELMO_HOME:-~/.velmo}/artifacts:/var/lib/kerniq/artifacts
     depends_on:
       api: { condition: service_healthy }
     stop_grace_period: 60s
@@ -122,23 +125,23 @@ services:
   worker-torch: &worker-torch
     <<: *restart
     profiles: ["cpu"]
-    image: kerniq/worker-torch:${KERNIQ_VERSION:-dev}
+    image: velmo/worker-torch:${VELMO_VERSION:-dev}
     build:
       context: .
       dockerfile: infrastructure/docker/torch-worker.Dockerfile
       args: { TORCH_VARIANT: cpu }  # CPU build of torch: a few hundred MB instead of several GB of CUDA
-    user: "${KERNIQ_UID:-1000}:${KERNIQ_GID:-1000}"
+    user: "${VELMO_UID:-1000}:${VELMO_GID:-1000}"
     environment:
-      KERNIQ_DATABASE_URL: postgresql+asyncpg://kerniq:${KERNIQ_DB_PASSWORD}@postgres:5432/kerniq
-      KERNIQ_REDIS_URL: redis://redis:6379/0
-      KERNIQ_SECRET_KEY: ${KERNIQ_SECRET_KEY:?set KERNIQ_SECRET_KEY}
-      KERNIQ_DATA_DIR: /var/lib/kerniq
-      KERNIQ_WORKER_CONCURRENCY: "1"
-      KERNIQ_MAX_TASKS_PER_CHILD: "1"  # fresh process per run, so GPU placement applies
+      VELMO_DATABASE_URL: postgresql+asyncpg://kerniq:${VELMO_DB_PASSWORD}@postgres:5432/kerniq
+      VELMO_REDIS_URL: redis://redis:6379/0
+      VELMO_SECRET_KEY: ${VELMO_SECRET_KEY:?set VELMO_SECRET_KEY}
+      VELMO_DATA_DIR: /var/lib/kerniq
+      VELMO_WORKER_CONCURRENCY: "1"
+      VELMO_MAX_TASKS_PER_CHILD: "1"  # fresh process per run, so GPU placement applies
       HOME: /tmp
     volumes:
-      - ${KERNIQ_HOME:-~/.kerniq}/data:/var/lib/kerniq/data
-      - ${KERNIQ_HOME:-~/.kerniq}/artifacts:/var/lib/kerniq/artifacts
+      - ${VELMO_HOME:-~/.velmo}/data:/var/lib/kerniq/data
+      - ${VELMO_HOME:-~/.velmo}/artifacts:/var/lib/kerniq/artifacts
     shm_size: 2gb  # data loader workers share batches through /dev/shm
     depends_on:
       api: { condition: service_healthy }
@@ -148,7 +151,7 @@ services:
   worker-torch-gpu:
     <<: *worker-torch
     profiles: ["gpu"]
-    image: kerniq/worker-torch-gpu:${KERNIQ_VERSION:-dev}
+    image: velmo/worker-torch-gpu:${VELMO_VERSION:-dev}
     build:
       context: .
       dockerfile: infrastructure/docker/torch-worker.Dockerfile
@@ -166,22 +169,22 @@ services:
   worker-keras: &worker-keras
     <<: *restart
     profiles: ["cpu"]
-    image: kerniq/worker-keras:${KERNIQ_VERSION:-dev}
+    image: velmo/worker-keras:${VELMO_VERSION:-dev}
     build:
       context: .
       dockerfile: infrastructure/docker/keras-worker.Dockerfile
-    user: "${KERNIQ_UID:-1000}:${KERNIQ_GID:-1000}"
+    user: "${VELMO_UID:-1000}:${VELMO_GID:-1000}"
     environment:
-      KERNIQ_DATABASE_URL: postgresql+asyncpg://kerniq:${KERNIQ_DB_PASSWORD}@postgres:5432/kerniq
-      KERNIQ_REDIS_URL: redis://redis:6379/0
-      KERNIQ_SECRET_KEY: ${KERNIQ_SECRET_KEY:?set KERNIQ_SECRET_KEY}
-      KERNIQ_DATA_DIR: /var/lib/kerniq
-      KERNIQ_WORKER_CONCURRENCY: "1"
-      KERNIQ_MAX_TASKS_PER_CHILD: "1"  # fresh process per run, so GPU placement applies
+      VELMO_DATABASE_URL: postgresql+asyncpg://kerniq:${VELMO_DB_PASSWORD}@postgres:5432/kerniq
+      VELMO_REDIS_URL: redis://redis:6379/0
+      VELMO_SECRET_KEY: ${VELMO_SECRET_KEY:?set VELMO_SECRET_KEY}
+      VELMO_DATA_DIR: /var/lib/kerniq
+      VELMO_WORKER_CONCURRENCY: "1"
+      VELMO_MAX_TASKS_PER_CHILD: "1"  # fresh process per run, so GPU placement applies
       HOME: /tmp
     volumes:
-      - ${KERNIQ_HOME:-~/.kerniq}/data:/var/lib/kerniq/data
-      - ${KERNIQ_HOME:-~/.kerniq}/artifacts:/var/lib/kerniq/artifacts
+      - ${VELMO_HOME:-~/.velmo}/data:/var/lib/kerniq/data
+      - ${VELMO_HOME:-~/.velmo}/artifacts:/var/lib/kerniq/artifacts
     shm_size: 2gb  # data loader workers share batches through /dev/shm
     depends_on:
       api: { condition: service_healthy }
@@ -200,29 +203,29 @@ services:
               capabilities: [gpu]
 
   # Fine-tuning engine on the "finetune" queue: Transformers, PEFT, TRL. LoRA and full fine-tuning
-  # run on CPU (slowly); QLoRA and Unsloth need the GPU service. Downloaded models live in ~/.kerniq/models.
+  # run on CPU (slowly); QLoRA and Unsloth need the GPU service. Downloaded models live in ~/.velmo/models.
   worker-finetune: &worker-finetune
     <<: *restart
     profiles: ["cpu"]
-    image: kerniq/worker-finetune:${KERNIQ_VERSION:-dev}
+    image: velmo/worker-finetune:${VELMO_VERSION:-dev}
     build:
       context: .
       dockerfile: infrastructure/docker/finetune-worker.Dockerfile
       args: { TORCH_VARIANT: cpu }
-    user: "${KERNIQ_UID:-1000}:${KERNIQ_GID:-1000}"
+    user: "${VELMO_UID:-1000}:${VELMO_GID:-1000}"
     environment:
-      KERNIQ_DATABASE_URL: postgresql+asyncpg://kerniq:${KERNIQ_DB_PASSWORD}@postgres:5432/kerniq
-      KERNIQ_REDIS_URL: redis://redis:6379/0
-      KERNIQ_SECRET_KEY: ${KERNIQ_SECRET_KEY:?set KERNIQ_SECRET_KEY}
-      KERNIQ_DATA_DIR: /var/lib/kerniq
-      KERNIQ_HF_TOKEN: ${KERNIQ_HF_TOKEN:-}
-      KERNIQ_WORKER_CONCURRENCY: "1"
-      KERNIQ_MAX_TASKS_PER_CHILD: "1"  # fresh process per run, so GPU placement applies
+      VELMO_DATABASE_URL: postgresql+asyncpg://kerniq:${VELMO_DB_PASSWORD}@postgres:5432/kerniq
+      VELMO_REDIS_URL: redis://redis:6379/0
+      VELMO_SECRET_KEY: ${VELMO_SECRET_KEY:?set VELMO_SECRET_KEY}
+      VELMO_DATA_DIR: /var/lib/kerniq
+      VELMO_HF_TOKEN: ${VELMO_HF_TOKEN:-}
+      VELMO_WORKER_CONCURRENCY: "1"
+      VELMO_MAX_TASKS_PER_CHILD: "1"  # fresh process per run, so GPU placement applies
       HOME: /tmp
     volumes:
-      - ${KERNIQ_HOME:-~/.kerniq}/data:/var/lib/kerniq/data
-      - ${KERNIQ_HOME:-~/.kerniq}/artifacts:/var/lib/kerniq/artifacts
-      - ${KERNIQ_HOME:-~/.kerniq}/models:/var/lib/kerniq/models
+      - ${VELMO_HOME:-~/.velmo}/data:/var/lib/kerniq/data
+      - ${VELMO_HOME:-~/.velmo}/artifacts:/var/lib/kerniq/artifacts
+      - ${VELMO_HOME:-~/.velmo}/models:/var/lib/kerniq/models
     shm_size: 4gb
     depends_on:
       api: { condition: service_healthy }
@@ -232,7 +235,7 @@ services:
   worker-finetune-gpu:
     <<: *worker-finetune
     profiles: ["gpu"]
-    image: kerniq/worker-finetune-gpu:${KERNIQ_VERSION:-dev}
+    image: velmo/worker-finetune-gpu:${VELMO_VERSION:-dev}
     build:
       context: .
       dockerfile: infrastructure/docker/finetune-worker.Dockerfile
@@ -247,12 +250,12 @@ services:
 
   frontend:
     <<: *restart
-    image: kerniq/frontend:${KERNIQ_VERSION:-dev}
+    image: velmo/frontend:${VELMO_VERSION:-dev}
     build:
       context: apps/frontend
       dockerfile: ../../infrastructure/docker/frontend.Dockerfile
     ports:
-      - "${KERNIQ_BIND:-127.0.0.1}:${KERNIQ_PORT:-8988}:80"
+      - "${VELMO_BIND:-127.0.0.1}:${VELMO_PORT:-8988}:80"
     depends_on:
       api: { condition: service_healthy }
     healthcheck:

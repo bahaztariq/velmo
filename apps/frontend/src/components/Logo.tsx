@@ -1,5 +1,5 @@
 // The mark: a V of two rounded strokes that join at a node, with a third colour where they overlap.
-// Source: docs/brand/kerniq-mark.svg
+// Source: docs/brand/velmo-mark.svg
 export function LogoMark({ size = 20 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="-194 -194 388 388" aria-hidden="true">
@@ -14,7 +14,7 @@ export function Wordmark() {
   return (
     <span className="flex items-center gap-2">
       <LogoMark size={22} />
-      <span className="font-display text-[15px] font-bold tracking-[-0.02em]">kerniq</span>
+      <span className="font-display text-[15px] font-bold tracking-[-0.02em]">velmo</span>
     </span>
   )
 }

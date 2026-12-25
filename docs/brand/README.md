@@ -1,13 +1,13 @@
-# Kerniq brand
+# Velmo brand
 
 ## Mark
 
-`kerniq-mark.svg`: a V made of two rounded strokes, one pink and one royal blue,
+`velmo-mark.svg`: a V made of two rounded strokes, one pink and one royal blue,
 that join at an orange node, like a connection in a neural network. The colours
 are solid, with no blend modes, so the mark looks the same on any background.
 `mark-preview.png` shows it at app sizes on light and dark backgrounds.
 
-Wordmark: **kerniq** in lowercase, Inter Display Bold, letter-spacing −3%.
+Wordmark: **velmo** in lowercase, Inter Display Bold, letter-spacing −3%.
 
 ## Palette
 

@@ -1,1 +1,1 @@
-# kerniq CLI
+# velmo CLI

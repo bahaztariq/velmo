@@ -1,6 +1,6 @@
 import socket
 
-from kerniq_cli import hardware
+from velmo_cli import hardware
 
 
 def test_parse_nvidia_smi_multiple_gpus():

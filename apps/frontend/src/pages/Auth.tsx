@@ -29,7 +29,7 @@ export function AuthPage() {
     <div className="grid min-h-screen place-items-center px-4">
       <div className="w-full max-w-[360px]">
         <Wordmark />
-        <h1 className="mt-8 font-display text-xl font-semibold">{firstRun ? 'Set up Kerniq' : registering ? 'Create your account' : 'Sign in'}</h1>
+        <h1 className="mt-8 font-display text-xl font-semibold">{firstRun ? 'Set up Velmo' : registering ? 'Create your account' : 'Sign in'}</h1>
         <p className="mt-1 text-dim">
           {firstRun ? 'Create the admin account for this server. You can add teammates later.' : 'Your self-hosted workspace for machine learning.'}
         </p>

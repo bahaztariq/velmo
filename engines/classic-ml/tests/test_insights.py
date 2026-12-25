@@ -7,10 +7,10 @@ from sqlalchemy import select
 from test_train import STEPS
 
 from conftest import load_experiment, make_dataset, make_experiment
-from kerniq_api.codegen import classic_script
-from kerniq_api.models import Artifact, RunStatus
-from kerniq_api.runtime import session
-from kerniq_classic import insights, train
+from velmo_api.codegen import classic_script
+from velmo_api.models import Artifact, RunStatus
+from velmo_api.runtime import session
+from velmo_classic import insights, train
 
 
 def run(exp_id):
@@ -108,7 +108,7 @@ def test_ensemble_needs_two_members(project, churn):
 def test_batch_prediction_file_and_row_explanations(project, churn, tmp_path):
     import pandas as pd
 
-    from kerniq_classic import worker
+    from velmo_classic import worker
 
     ds = make_dataset(project, churn)
     exp = run(make_experiment(project, ds, "classification", "random_forest", target="churn", preprocessing=STEPS))

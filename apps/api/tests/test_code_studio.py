@@ -3,7 +3,7 @@ import uuid
 import pytest
 from test_experiments import CSV
 
-from kerniq_api import jobs
+from velmo_api import jobs
 
 
 @pytest.fixture
@@ -24,7 +24,7 @@ async def _ds(client, project):
 async def test_catalog_has_environments_and_templates(client, user):
     cat = (await client.get("/api/code/catalog")).json()
     assert {"classic", "torch", "tensorflow", "finetune"} <= set(cat["environments"])
-    assert "train_sklearn" in cat["templates"] and "kerniq.load_dataset" in cat["templates"]["explore"]["code"]
+    assert "train_sklearn" in cat["templates"] and "velmo.load_dataset" in cat["templates"]["explore"]["code"]
 
 
 async def test_script_crud_and_run_routes_to_its_environment(client, project, sent):
@@ -39,7 +39,7 @@ async def test_script_crud_and_run_routes_to_its_environment(client, project, se
     assert r.status_code == 201, r.text
     run = r.json()
     assert run["framework"] == "python" and run["status"] == "queued"
-    assert sent == [("kerniq.script", [run["id"]], "torch")]
+    assert sent == [("velmo.script", [run["id"]], "torch")]
     detail = (await client.get(f"/api/experiments/{run['id']}")).json()
     assert detail["config"]["code"] == "print(2)" and detail["config"]["datasets"] == [ds["id"]]
     assert [x["id"] for x in (await client.get(f"/api/scripts/{s['id']}/runs")).json()] == [run["id"]]

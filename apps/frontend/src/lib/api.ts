@@ -1,4 +1,4 @@
-// Typed client for the Kerniq API. Cookies carry the session.
+// Typed client for the Velmo API. Cookies carry the session.
 
 export class ApiError extends Error {
   status: number

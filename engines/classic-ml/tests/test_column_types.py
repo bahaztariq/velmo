@@ -8,12 +8,12 @@ import pytest
 from test_codegen import metric_of, run_script
 
 from conftest import load_experiment, make_dataset, make_experiment
-from kerniq_api.codegen import _row_step
-from kerniq_api.column_types import change_type
-from kerniq_api.models import RunStatus
-from kerniq_classic import train
-from kerniq_classic.model import KerniqModel
-from kerniq_classic.preprocess import apply_row_steps
+from velmo_api.codegen import _row_step
+from velmo_api.column_types import change_type
+from velmo_api.models import RunStatus
+from velmo_classic import train
+from velmo_classic.model import VelmoModel
+from velmo_classic.preprocess import apply_row_steps
 
 
 def step(to, columns=("c",), **params):
@@ -94,7 +94,7 @@ def test_columns_must_be_chosen():
 
 
 def test_saved_model_converts_new_rows_and_keeps_every_row():
-    m = KerniqModel("regression", ["c"], [step("number", if_invalid="drop_rows")], None, None, None, "y")
+    m = VelmoModel("regression", ["c"], [step("number", if_invalid="drop_rows")], None, None, None, "y")
     assert apply_row_steps(pd.DataFrame({"c": ["1,200", "x"]}), m.row_steps)["c"].isna().tolist() == [False, True]
 
 
@@ -102,8 +102,8 @@ def test_training_script_and_predictions_agree(project, houses):
     import joblib
     from sqlalchemy import select
 
-    from kerniq_api.models import Artifact, ArtifactKind
-    from kerniq_api.runtime import session
+    from velmo_api.models import Artifact, ArtifactKind
+    from velmo_api.runtime import session
 
     rng = np.random.default_rng(0)
     df = houses.copy()

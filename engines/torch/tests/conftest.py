@@ -6,18 +6,18 @@ import numpy as np
 import pandas as pd
 import pytest
 
-_tmp = Path(os.environ.setdefault("KERNIQ_TEST_TMP", "/tmp/kerniq-torch-tests"))
+_tmp = Path(os.environ.setdefault("VELMO_TEST_TMP", "/tmp/velmo-torch-tests"))
 _tmp.mkdir(parents=True, exist_ok=True)
-os.environ["KERNIQ_DATABASE_URL"] = os.environ.get("KERNIQ_TEST_DATABASE_URL", f"sqlite+aiosqlite:///{_tmp}/test.db")
-os.environ["KERNIQ_DATA_DIR"] = str(_tmp / "home")
-os.environ["KERNIQ_REDIS_URL"] = "redis://127.0.0.1:1/0"  # nothing listens: events are skipped
-os.environ.setdefault("KERNIQ_SECRET_KEY", "test")
+os.environ["VELMO_DATABASE_URL"] = os.environ.get("VELMO_TEST_DATABASE_URL", f"sqlite+aiosqlite:///{_tmp}/test.db")
+os.environ["VELMO_DATA_DIR"] = str(_tmp / "home")
+os.environ["VELMO_REDIS_URL"] = "redis://127.0.0.1:1/0"  # nothing listens: events are skipped
+os.environ.setdefault("VELMO_SECRET_KEY", "test")
 
 
 @pytest.fixture(scope="session")
 def db():
-    from kerniq_api.models import Base
-    from kerniq_api.runtime import _maker
+    from velmo_api.models import Base
+    from velmo_api.runtime import _maker
 
     engine = _maker().kw["bind"]
     Base.metadata.drop_all(engine)
@@ -27,8 +27,8 @@ def db():
 
 @pytest.fixture(scope="session")
 def project(db):
-    from kerniq_api.models import Project, ProjectCategory, User, Workspace
-    from kerniq_api.runtime import session
+    from velmo_api.models import Project, ProjectCategory, User, Workspace
+    from velmo_api.runtime import session
 
     with session() as s:
         u = User(email="t@example.com", name="T", password_hash="x")
@@ -44,8 +44,8 @@ def project(db):
 
 
 def make_dataset(project, df, name="data"):
-    from kerniq_api.models import Dataset, DatasetFormat, DatasetVersion
-    from kerniq_api.runtime import session
+    from velmo_api.models import Dataset, DatasetFormat, DatasetVersion
+    from velmo_api.runtime import session
 
     if isinstance(df, Path):  # an image zip
         path, fmt = df, DatasetFormat.images
@@ -63,8 +63,8 @@ def make_dataset(project, df, name="data"):
 
 
 def make_experiment(project, dataset_id, task, algorithm, framework="pytorch", **config):
-    from kerniq_api.models import Experiment, Framework
-    from kerniq_api.runtime import session
+    from velmo_api.models import Experiment, Framework
+    from velmo_api.runtime import session
 
     with session() as s:
         e = Experiment(project_id=project["project"], name=f"{algorithm} run", framework=Framework(framework), task=task,
@@ -76,8 +76,8 @@ def make_experiment(project, dataset_id, task, algorithm, framework="pytorch", *
 
 
 def load_experiment(exp_id):
-    from kerniq_api.models import Experiment
-    from kerniq_api.runtime import session
+    from velmo_api.models import Experiment
+    from velmo_api.runtime import session
 
     with session() as s:
         return s.get(Experiment, uuid.UUID(exp_id))

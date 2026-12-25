@@ -3,8 +3,8 @@
 import numpy as np
 import pytest
 
-from kerniq_api.catalog import ALGORITHMS
-from kerniq_classic.train import build_estimator
+from velmo_api.catalog import ALGORITHMS
+from velmo_classic.train import build_estimator
 
 rng = np.random.default_rng(0)
 X = np.abs(rng.normal(size=(120, 4)))  # non-negative, for NMF and multinomial naive Bayes

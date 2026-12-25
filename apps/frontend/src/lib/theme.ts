@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 export type Theme = 'light' | 'dark'
-const KEY = 'kerniq-theme'
+const KEY = 'velmo-theme'
 
 /** Light is the default; the choice is remembered per browser. index.html applies it before first paint. */
 export function currentTheme(): Theme {
