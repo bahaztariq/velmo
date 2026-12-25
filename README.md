@@ -267,3 +267,8 @@ install.sh         One-line installer
 infrastructure/    Dockerfiles and scripts
 docker-compose.yml Service definitions used by the CLI
 ```
+
+## License
+
+Velmo is open source under the [MIT License](LICENSE). It includes components from BoardUI, also under MIT:
+see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
