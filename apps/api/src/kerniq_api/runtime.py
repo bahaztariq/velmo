@@ -192,6 +192,8 @@ class Run:
 def run_training(experiment_id: str, task_id: str, train_fn) -> None:
     """Common wrapper: lifecycle, error capture. train_fn(run) does the actual work."""
     run = Run(experiment_id, task_id)
+    if run.exp.status in (RunStatus.completed, RunStatus.failed):
+        return  # a leftover copy of a job that already ended; running it would overwrite the results
     try:
         run.check_cancelled()
         run.preparing()

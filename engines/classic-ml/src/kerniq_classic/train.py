@@ -9,11 +9,14 @@ import joblib
 import numpy as np
 import pandas as pd
 from sklearn import metrics as M
+from sklearn.base import clone
 from sklearn.decomposition import PCA
 from sklearn.model_selection import (
     GroupKFold,
     GroupShuffleSplit,
     KFold,
+    ParameterGrid,
+    ParameterSampler,
     RepeatedKFold,
     RepeatedStratifiedKFold,
     StratifiedGroupKFold,
@@ -32,6 +35,7 @@ from kerniq_classic.model import KerniqModel
 from kerniq_classic.preprocess import FeaturePipeline, TargetEncoder, apply_row_steps, apply_train_row_steps, load_tables
 
 MAX_POINTS = 1000
+PROGRESS_EVERY_S = 1.0  # progress writes to the database, and small models fit in milliseconds
 
 
 def build_estimator(algorithm: str, params: dict, seed: int):
@@ -167,12 +171,33 @@ def make_cv(cv_cfg: dict, task: str, seed: int, groups=None, folds_default: int 
 
 # ------------------------------------------------------------------ search
 
+def _try_candidates(run: Run, method, candidates, est, base_params, X, y, scoring, cv, groups):
+    """Score each combination with cross-validation. Picks the same winner as GridSearchCV and
+    RandomizedSearchCV, but reports progress (and notices a cancelled run) between combinations."""
+    label, total, folds = f"{method.title()} search", len(candidates), cv.get_n_splits(X, y, groups)
+    run.progress(0.2, f"{label}: {total:,} combinations × {folds} folds = {total * folds:,} fits")
+    best_score, best_params, error, reported = None, None, None, time.monotonic()
+    for i, params in enumerate(candidates):
+        try:
+            score = float(cross_val_score(clone(est).set_params(**params), X, y, scoring=scoring, cv=cv, groups=groups).mean())
+        except ValueError as exc:  # settings that don't go together, such as a solver without l1 support
+            score, error = float("nan"), exc
+        if np.isfinite(score):
+            run.log("search_score", i, score)
+            if best_score is None or score > best_score:
+                best_score, best_params = score, params
+        if i + 1 == total or time.monotonic() - reported >= PROGRESS_EVERY_S:
+            reported = time.monotonic()
+            run.progress(0.2 + 0.5 * (i + 1) / total, f"{label}, combination {i + 1:,} of {total:,}")
+    if best_params is None:
+        raise ValueError(f"None of the {total:,} combinations could be trained. Last error: {error or 'the score was not a number'}")
+    return {**base_params, **best_params}, {"best_score": best_score, "metric": scoring, "best_params": best_params, "trials": total}
+
+
 def search_params(run: Run, algorithm, base_params, search, X, y, task, seed, cv_cfg, groups=None):
     method = search.get("method", "none")
     if method == "none":
         return base_params, None
-    from sklearn.model_selection import GridSearchCV, RandomizedSearchCV
-
     scoring = search.get("metric") or cv_cfg.get("metric") or default_metric(task)
     cv = make_cv(cv_cfg, task, seed, groups)
     spec = {p["name"]: p for p in ALGORITHMS[algorithm]["params"]}
@@ -191,14 +216,8 @@ def search_params(run: Run, algorithm, base_params, search, X, y, task, seed, cv
                 pts = np.geomspace(lo, hi, 5) if p.get("log") else np.linspace(lo, hi, 5)
                 values = sorted({int(round(v)) for v in pts}) if p["type"] == "int" else [float(v) for v in pts]
             grid[name] = values
-        Search = GridSearchCV if method == "grid" else RandomizedSearchCV
-        kwargs = {"n_iter": n_trials, "random_state": seed} if method == "random" else {}
-        run.progress(0.2, f"{method.title()} search over {', '.join(grid)}")
-        s = Search(est, grid, scoring=scoring, cv=cv, n_jobs=1, **kwargs).fit(X, y, groups=groups)
-        for i, score in enumerate(s.cv_results_["mean_test_score"]):
-            run.log("search_score", i, float(score))
-        return {**base_params, **s.best_params_}, {"best_score": float(s.best_score_), "metric": scoring,
-                                                   "best_params": s.best_params_, "trials": len(s.cv_results_["params"])}
+        candidates = ParameterGrid(grid) if method == "grid" else ParameterSampler(grid, n_trials, random_state=seed)
+        return _try_candidates(run, method, candidates, est, base_params, X, y, scoring, cv, groups)
 
     # Bayesian optimisation with Optuna
     import optuna
