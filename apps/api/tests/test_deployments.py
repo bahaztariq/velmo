@@ -40,7 +40,7 @@ async def test_deploy_serve_with_key_and_bundle(client, project, dataset, queued
     assert (await client.post(f"/api/serve/{uuid.uuid4()}/predict", json=payload, headers={"X-API-Key": key})).status_code == 401
     r = await client.post(url, json=payload, headers={"Authorization": f"Bearer {key}"})
     assert r.status_code == 200 and r.json() == {"predictions": ["no"]}
-    assert calls == [("velmo.classic.predict", [str(tmp_path / "model.joblib"), payload["rows"]], "classic")]
+    assert calls == [("velmo.classic.predict", [str(tmp_path / "model.joblib"), payload["rows"]], "classic-quick")]
     assert (await client.post(url, json={}, headers={"X-API-Key": key})).status_code == 422
 
 

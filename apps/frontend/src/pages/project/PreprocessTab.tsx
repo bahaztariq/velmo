@@ -4,15 +4,16 @@ import { useDatasetChoice } from '@/lib/selection'
 import '@xyflow/react/dist/style.css'
 import { hashKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Background, Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react'
-import { ArrowDown, ArrowUp, Code2, Database, Eye, Plus, Save, Split, Target, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { ArrowDown, ArrowUp, Code2, Database, Download, Eye, Plus, Save, Split, Target, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { CodeDialog } from '@/components/CodeDialog'
 import { columnsOf, useTabularDatasets } from '@/components/DatasetSelect'
 import { ParamInput } from '@/components/ParamInput'
 import { Button } from '@/components/ui/button'
+import { Dialog } from '@/components/ui/dialog'
 import { Field, Input, Select } from '@/components/ui/input'
 import { Badge, Empty, ErrorText, Panel } from '@/components/ui/misc'
-import { api, type Catalog, type Frame, type Pipeline, type Project, type Step } from '@/lib/api'
+import { api, type Catalog, type Dataset, type Frame, type Pipeline, type Project, type Step } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 const STAGE_NOTE: Record<string, string> = {
@@ -235,6 +236,48 @@ function FrameTable({ frame, highlight }: { frame: Frame; highlight?: Set<string
   )
 }
 
+/** The pipeline's result as a file, or as a new dataset in this project. */
+function ExportDialog({ open, onOpenChange, project, source, steps, target }: { open: boolean; onOpenChange: (o: boolean) => void; project: Project; source: Dataset; steps: Step[]; target?: string }) {
+  const qc = useQueryClient()
+  const [name, setName] = useState(`${source.name} cleaned`)
+  const body = { dataset_id: source.id, steps: stripIds(steps), target }
+  const save = useMutation({
+    mutationFn: () => api.saveCleaned(project.id, { ...body, name: name.trim() }),
+    onSuccess: () => qc.invalidateQueries({ predicate: (q) => ['datasets', 'project', 'projects', 'overview'].includes(String(q.queryKey[0])) }),
+  })
+  const download = useMutation({
+    mutationFn: (format: 'csv' | 'parquet') => api.exportCleaned(project.id, { ...body, format }),
+    onSuccess: (blob, format) => {
+      const url = URL.createObjectURL(blob)
+      Object.assign(document.createElement('a'), { href: url, download: `${source.name} cleaned.${format}` }).click()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    },
+  })
+  const busy = save.isPending || download.isPending
+  const balances = steps.some((s) => s.type === 'smote')
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Export cleaned dataset" description={`Runs your steps on every row of ${source.name}. The original dataset doesn't change.`}>
+      <div className="space-y-5">
+        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (name.trim() && !busy) save.mutate() }}>
+          <Field label="New dataset name"><Input value={name} maxLength={200} onChange={(e) => { save.reset(); setName(e.target.value) }} /></Field>
+          <Button type="submit" variant="primary" disabled={busy || !name.trim() || save.isSuccess}><Database />{save.isPending ? 'Saving…' : 'Save as new dataset'}</Button>
+          {save.data && <p role="status" className="text-xs text-ok">Saved {save.data.versions[0]?.row_count?.toLocaleString()} rows. <Link className="text-accent" to={`/datasets/${save.data.id}`}>Open {save.data.name} →</Link></p>}
+          <ErrorText error={save.error} />
+        </form>
+        <div className="space-y-2 border-t border-line pt-4">
+          <p className="text-xs text-dim">Or download it as a file</p>
+          <div className="flex gap-2">
+            <Button disabled={busy} onClick={() => download.mutate('csv')}><Download />{download.isPending && download.variables === 'csv' ? 'Preparing…' : 'CSV'}</Button>
+            <Button disabled={busy} onClick={() => download.mutate('parquet')}><Download />{download.isPending && download.variables === 'parquet' ? 'Preparing…' : 'Parquet'}</Button>
+          </div>
+          <ErrorText error={download.error} />
+        </div>
+        {balances && <p className="text-[11px] text-faint">Balance classes is left out. It adds or repeats rows, which would mix training and test data later.</p>}
+      </div>
+    </Dialog>
+  )
+}
+
 export function withIds(steps: Step[]): Step[] {
   return steps.map((s) => ({ ...s, id: s.id ?? uid(), params: s.params ?? {} }))
 }
@@ -259,11 +302,15 @@ function PipelineEditor({ project, flow, initial, pipelines }: { project: Projec
   const [current, setCurrent] = useState<Pipeline | null>(initial ?? null)
   const [name, setName] = useState(initial?.name ?? 'Pipeline')
   const [showCode, setShowCode] = useState(false)
+  const [showExport, setShowExport] = useState(false)
+  const result = useRef<HTMLDivElement>(null)
   const ds = datasets.data?.find((d) => d.id === dsId)
   const columns = columnsOf(ds)
   const dirty = current && (current.name !== name || target !== (current.graph.target ?? '') ||
     hashKey(current.steps) !== hashKey(stripIds(steps)))
-  const preview = useMutation({ mutationFn: () => api.previewPipeline(project.id, { dataset_id: dsId, steps: stripIds(steps), target: target || undefined, task: target ? 'classification' : undefined }) })
+  const preview = useMutation({ mutationFn: () => api.previewPipeline(project.id, { dataset_id: dsId, steps: stripIds(steps), target: target || undefined }) })
+  // The result sits below the step editor, often off screen.
+  useEffect(() => { if (preview.data || preview.error) result.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }, [preview.data, preview.error])
   const save = useMutation({
     mutationFn: () => {
       const body = { name, dataset_id: dsId || null, steps: stripIds(steps), graph: { ...current?.graph, target } }
@@ -321,6 +368,7 @@ function PipelineEditor({ project, flow, initial, pipelines }: { project: Projec
         <div className="flex-1" />
         <Button onClick={() => setShowCode(true)} disabled={!dsId}><Code2 />Code</Button>
         <Button onClick={() => preview.mutate()} disabled={!dsId || preview.isPending}><Eye />{preview.isPending ? 'Running…' : 'Preview'}</Button>
+        <Button onClick={() => setShowExport(true)} disabled={!ds || !steps.length}><Download />Export</Button>
         <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending || !dsId || !name.trim()}><Save />{current ? 'Save changes' : 'Save pipeline'}</Button>
       </div>
       <ErrorText error={save.error} />
@@ -333,6 +381,8 @@ function PipelineEditor({ project, flow, initial, pipelines }: { project: Projec
           preview.reset()
           setSteps(withIds(list))
         }} />
+      {ds && <ExportDialog key={`${ds.id}-${showExport}`} open={showExport} onOpenChange={setShowExport} project={project} source={ds} steps={steps} target={target || undefined} />}
+      <div ref={result} className="scroll-m-4">
       <ErrorText error={preview.error} />
       {preview.data && (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -342,9 +392,14 @@ function PipelineEditor({ project, flow, initial, pipelines }: { project: Projec
             <span className="tabular">{preview.data.after.shape[0].toLocaleString()} × {preview.data.after.shape[1]}</span></span>}>
             <FrameTable frame={preview.data.after} highlight={added} />
           </Panel>
-          {preview.data.sampled && <p className="text-[11px] text-faint lg:col-span-2">Preview fitted on the first 20,000 rows. Training fits on the training split only.</p>}
+          <p className="text-[11px] text-faint lg:col-span-2">
+            {preview.data.sampled && 'Uses the first 20,000 rows. '}
+            {preview.data.skipped.length > 0 && `${preview.data.skipped.join(', ')} runs only in training, so it isn't shown. `}
+            Training also turns any text left into numbers and fills the gaps left, because models need that.
+          </p>
         </div>
       )}
+      </div>
     </div>
   )
 }

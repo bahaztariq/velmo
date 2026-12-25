@@ -168,7 +168,7 @@ async def test_pipeline_preview_uses_worker(client, project, dataset, monkeypatc
     monkeypatch.setattr(jobs, "run_sync", lambda name, args, queue, timeout: calls.append((name, queue)) or {"ok": 1})
     r = await client.post(f"/api/projects/{project['id']}/pipelines/preview",
                           json={"dataset_id": dataset["id"], "steps": []})
-    assert r.json() == {"ok": 1} and calls == [("velmo.classic.preview", "classic")]
+    assert r.json() == {"ok": 1} and calls == [("velmo.classic.preview", "classic-quick")]
 
 
 async def test_notifications(client, user):

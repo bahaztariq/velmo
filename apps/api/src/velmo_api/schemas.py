@@ -244,6 +244,14 @@ class PipelinePreviewIn(BaseModel):
     target: str | None = None
 
 
+class PipelineExportIn(PipelinePreviewIn):
+    format: Literal["csv", "parquet"] = "csv"
+
+
+class PipelineDatasetIn(PipelinePreviewIn):
+    name: str = Field(min_length=1, max_length=200)
+
+
 class NotificationOut(ORM):
     id: uuid.UUID
     kind: str

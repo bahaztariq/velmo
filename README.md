@@ -108,6 +108,8 @@ Use **Manage** for experiments, trained models, deployments and training jobs.
   drop/filter, imputation (mean, median, mode, KNN), one-hot/ordinal encoding,
   scaling, log transform, derived features, feature selection, IQR clipping and
   removal, SMOTE, and custom Python that runs in the worker, never in the API
+- Export the cleaned dataset a pipeline makes: download it as CSV or Parquet, or save
+  it as a new dataset in the project
 - No data leakage by construction: split first, fit preprocessing on training rows
   only, resample (SMOTE, outlier removal) training rows only
 - 28 algorithms: scikit-learn, XGBoost, LightGBM and CatBoost for classification and
@@ -116,7 +118,8 @@ Use **Manage** for experiments, trained models, deployments and training jobs.
 - Train/validation/test split, stratification, k-fold cross-validation, and grid,
   random or Bayesian (Optuna) hyperparameter search
 - Classic ML worker (Celery) in its own image; jobs survive page reloads; live
-  progress over WebSockets; cancel, rerun with the same seed, delete
+  progress over WebSockets; cancel, rerun with the same seed, delete. Previews, exports
+  and predictions have a worker of their own, so a long run never holds them up
 - Evaluation: confusion matrix, ROC and PR curves, per-class F1, residuals,
   predicted vs actual, cluster projections, explained variance, feature importance,
   boosting curves; experiment comparison
