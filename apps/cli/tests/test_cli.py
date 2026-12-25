@@ -31,7 +31,7 @@ def test_status_shows_gpu_worker_variant(capsys):
     from velmo_cli import main
     from velmo_cli.docker import Service
 
-    names = ["postgres", "redis", "api", "worker-classic", "worker-torch-gpu", "worker-keras-gpu", "worker-finetune-gpu", "frontend"]
+    names = ["postgres", "redis", "api", "worker-classic", "worker-quick", "worker-torch-gpu", "worker-keras-gpu", "worker-finetune-gpu", "frontend"]
     assert main._print_services([Service(n, "running", "") for n in names]) is True
     out = capsys.readouterr().out
     assert "PyTorch Worker (GPU)" in out and "Keras Worker (GPU)" in out and "Fine-tuning Worker (GPU)" in out
@@ -42,7 +42,7 @@ def test_workers_being_built_do_not_count_as_failures(capsys):
     from velmo_cli import main
     from velmo_cli.docker import Service
 
-    core = [Service(n, "running", "") for n in ["postgres", "redis", "api", "worker-classic", "frontend"]]
+    core = [Service(n, "running", "") for n in ["postgres", "redis", "api", "worker-classic", "worker-quick", "frontend"]]
     assert main._print_services(core, {"worker-torch", "worker-keras", "worker-finetune"}) is True
     assert "Building in background" in capsys.readouterr().out
     assert main._print_services(core) is False

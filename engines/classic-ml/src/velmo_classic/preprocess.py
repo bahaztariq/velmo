@@ -364,9 +364,10 @@ class FeaturePipeline(BaseEstimator, TransformerMixin):
     predictions on raw inputs go through exactly the same transformations.
     """
 
-    def __init__(self, steps: list[dict], task: str | None = None):
+    def __init__(self, steps: list[dict], task: str | None = None, model_ready: bool = True):
         self.steps = steps
         self.task = task
+        self.model_ready = model_ready  # False: only the given steps, leaving other text and gaps as they are
 
     def fit(self, X: pd.DataFrame, y=None):
         self.fitted_ = []
@@ -381,6 +382,9 @@ class FeaturePipeline(BaseEstimator, TransformerMixin):
                 continue
             self.fitted_.append(fitted)
             X = self._apply(fitted, X)
+        if not self.model_ready:
+            self.output_columns_ = list(X.columns)
+            return self
         # Anything still non-numeric would break most estimators: encode it ordinally.
         leftover = X.select_dtypes(exclude="number").columns.tolist()
         if leftover:
@@ -618,6 +622,34 @@ def apply_train_row_steps(X: pd.DataFrame, y: pd.Series | None, steps: list[dict
             Xr, yr = sampler.fit_resample(X, y)
             X, y = pd.DataFrame(Xr, columns=X.columns), pd.Series(yr, name=y.name)
     return X, y
+
+
+# ------------------------------------------------------------------ cleaned data
+
+def clean_frame(df: pd.DataFrame, steps: list[dict], target: str | None = None) -> tuple[pd.DataFrame, list[str]]:
+    """The table these steps produce, for previews and for saving it as a dataset.
+
+    Only the given steps change the data: text and gaps that no step handles stay as they are. Steps that
+    learn from the data learn from every row here, and the target is never scaled or encoded.
+    Returns the table and the labels of steps left out: balancing classes invents or repeats rows, which
+    would end up on both sides of a later train/test split.
+    """
+    df = apply_row_steps(df, steps, load_tables(steps)).reset_index(drop=True)
+    if target and target not in df.columns:
+        raise ValueError(f"Target column {target!r} isn't in the data after these steps")
+    y = df[target] if target else None
+    X = df.drop(columns=[target]) if target else df
+    task = None
+    if y is not None:
+        numeric = pd.api.types.is_numeric_dtype(y) and not pd.api.types.is_bool_dtype(y)
+        task = "regression" if numeric and y.nunique() > 20 else "classification"
+    known = slice(None) if y is None else y.notna().to_numpy()  # rows without a target can't teach target-based steps
+    pipe = FeaturePipeline(steps, task, model_ready=False).fit(X[known].reset_index(drop=True), None if y is None else y[known].reset_index(drop=True))
+    X = pipe.transform(X)
+    X, y = apply_train_row_steps(X, y, [s for s in steps if s["type"] == "remove_outliers"], task or "", 0)
+    if y is not None:
+        X[target] = y.to_numpy() if y.dtype == object else y.array
+    return X, [PREPROCESSING_STEPS[s["type"]]["label"] for s in steps if s["type"] == "smote"]
 
 
 class TargetEncoder:

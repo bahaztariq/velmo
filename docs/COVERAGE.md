@@ -83,6 +83,7 @@ Totals: 143 in the app, 12 partial, 12 missing.
 | Outliers: cap or remove by IQR, z-score or percentiles | ✅ |
 | Class balancing: SMOTE, Borderline-SMOTE, ADASYN, SMOTE-Tomek, random over and under, NearMiss | ✅ |
 | Custom Python step (runs on a worker, never on the web server) | ✅ |
+| Download the cleaned dataset (CSV, Parquet) or save it as a new dataset | ✅ |
 | No leakage: split first, every learned step fitted on training rows only | ✅ |
 | Preview before and after each step | ✅ |
 | Save, reuse and export pipelines as a Python script | ✅ |

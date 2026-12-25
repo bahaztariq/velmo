@@ -55,7 +55,7 @@ DEEP = {Framework.pytorch, Framework.keras}
 
 # Which worker queue and task prefix serves each saved model format, and what it can export to.
 MODEL_FORMATS = {
-    "joblib": ("classic", "velmo.classic", {"pickle", "onnx"}),
+    "joblib": (jobs.QUICK, "velmo.classic", {"pickle", "onnx"}),
     "pt": ("torch", "velmo.torch", {"torchscript", "onnx", "safetensors"}),
     "keras": ("tensorflow", "velmo.keras", {"savedmodel"}),
 }

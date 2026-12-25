@@ -17,6 +17,7 @@ const SOURCE_TAGS: Record<string, { label: string; color: string }> = {
   kaggle: { label: 'Kaggle', color: 'var(--color-sky)' },
   url: { label: 'Link', color: 'var(--color-chart-3)' },
   sql: { label: 'SQL', color: 'var(--color-chart-4)' },
+  pipeline: { label: 'Cleaned', color: 'var(--color-ok)' },
   s3: { label: 'S3', color: 'var(--color-chart-5)' },
 }
 
