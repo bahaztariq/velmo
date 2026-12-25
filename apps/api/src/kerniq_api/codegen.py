@@ -10,9 +10,11 @@ the API stays free of ML imports.
 
 from __future__ import annotations
 
+import inspect
 import json
 
 from kerniq_api.catalog import ALGORITHMS, PREPROCESSING_STEPS, SUPERVISED
+from kerniq_api.column_types import change_type
 
 
 def _py(v) -> str:
@@ -119,6 +121,10 @@ def _row_step(step: dict) -> str:
         return head + f"df = df.drop(columns=[c for c in {_py(p.get('columns', []))} if c in df.columns])\n"
     if kind == "filter_rows" and p.get("query"):
         return head + f"df = df.query({_py(p['query'])}, engine=\"python\").reset_index(drop=True)\n"
+    if kind == "change_type":
+        return head + (f"df = change_type(df, {_py(p.get('columns') or [])}, to={_py(p.get('convert_to', 'number'))}, "
+                       f"decimal_mark={_py(p.get('decimal_mark', 'dot'))}, date_order={_py(p.get('date_order', 'month_first'))}, "
+                       f"if_invalid={_py(p.get('if_invalid', 'stop'))})\n")
     if kind == "drop_missing":
         limit = float(p.get("max_missing_pct", 0.0)) / 100
         cols = f"[c for c in {_py(p.get('columns') or [])} if c in df.columns] or df.columns.tolist()"
@@ -425,6 +431,8 @@ def classic_script(cfg: dict, dataset_file: str = "data.csv", model: bool = True
                + (f"from {module} import {cls}\n" if model else ""))
     out.append(f"\nSEED = {seed}\nTARGET = {_py(target)}\nDATA = sys.argv[1] if len(sys.argv) > 1 else {_py(dataset_file)}\n")
     out.append(HELPERS)
+    if "change_type" in stages:
+        out.append("\n\n" + inspect.getsource(change_type))
     out.append("\n# ---------------------------------------------------------------- load and row steps (whole table)\n")
     out.append("np.random.seed(SEED)\ndf = pd.read_parquet(DATA) if DATA.endswith(\".parquet\") else pd.read_csv(DATA, sep=\"\\t\" if DATA.endswith(\".tsv\") else \",\")\n")
     for s in steps:

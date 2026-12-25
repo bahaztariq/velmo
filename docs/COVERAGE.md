@@ -91,6 +91,7 @@ Totals: 143 in the app, 12 partial, 12 missing.
 | Group-by and aggregate | ✅ |
 | Pivot and unpivot | ✅ |
 | Text cleaning (lowercase, strip, regex replace) | ✅ |
+| Change column type (number, text or category, date, true/false) | ✅ |
 | Lag and rolling-window features for time series | ✅ |
 
 ## 4. Classic machine learning

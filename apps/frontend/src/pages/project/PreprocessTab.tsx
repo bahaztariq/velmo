@@ -73,8 +73,13 @@ function inRunOrder(steps: Step[], catalog: Catalog): Step[] {
   return steps.map((s, i) => [s, i] as const).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([s]) => s)
 }
 
-/** Outlier steps show the factor for IQR and z-score, and the percentiles for the percentile method. */
+/** Outlier steps show the factor for IQR and z-score, and the percentiles for the percentile method.
+ *  Type changes show only the settings that the chosen type uses. */
 function relevant(step: Step, name: string): boolean {
+  if (step.type === 'change_type') {
+    const to = step.params?.convert_to ?? 'number'
+    return name === 'decimal_mark' ? to === 'number' : name === 'date_order' ? to === 'date' : name === 'if_invalid' ? to !== 'text' : true
+  }
   if (step.type !== 'clip_outliers' && step.type !== 'remove_outliers') return true
   const pct = (step.params?.method ?? 'iqr') === 'percentile'
   return name.endsWith('_pct') ? pct : name === 'factor' ? !pct : true
@@ -82,6 +87,11 @@ function relevant(step: Step, name: string): boolean {
 
 function summarize(step: Step): string {
   const p = step.params ?? {}
+  if (step.type === 'change_type') {
+    const cols: string[] = p.columns ?? []
+    const to = String(p.convert_to ?? 'number').replace('_', '/')
+    return cols.length ? `${cols.length > 2 ? `${cols.length} cols` : cols.join(', ')} to ${to}` : 'Pick columns to convert'
+  }
   const bits = Object.entries(p).filter(([k, v]) => k !== 'code' && !k.startsWith('_') && k !== 'dataset' && relevant(step, k) && v !== '' && v != null && !(Array.isArray(v) && !v.length))
     .map(([k, v]) => (Array.isArray(v) ? `${v.length} col${v.length > 1 ? 's' : ''}` : k === 'query' || k === 'expression' ? String(v) : `${k} ${v}`))
   return bits.join(' · ')
@@ -175,6 +185,7 @@ export function StepsEditor({ catalog, steps, setSteps, columns }: { catalog: Ca
               <ParamInput key={p.name} spec={p} columns={columns} value={current.params?.[p.name]}
                 onChange={(v) => setSteps(steps.map((s) => (s.id === sel ? { ...s, params: { ...s.params, [p.name]: v } } : s)))} />
             ))}
+            {current.type === 'change_type' && current.params?.convert_to === 'date' && <p className="text-[11px] text-faint">Add Date and time parts after this step, so the model gets the year, month and day as numbers.</p>}
             {current.type === 'custom_python' && <p className="text-[11px] text-faint">Runs inside the isolated worker, never in the API.</p>}
           </div>
         ) : <p className="p-4 text-xs text-dim">Add steps from the list, then select one to change its settings. Drag a step up or down to reorder it.</p>}
@@ -183,13 +194,16 @@ export function StepsEditor({ catalog, steps, setSteps, columns }: { catalog: Ca
   )
 }
 
+/** Whole numbers in full, others to 4 significant digits. */
+const formatCell = (n: number) => String(Number.isInteger(n) ? n : Number(n.toPrecision(4)))
+
 function FrameTable({ frame, highlight }: { frame: Frame; highlight?: Set<string> }) {
   return (
     <div className="max-h-72 overflow-auto">
       <table className="text-left text-[11px]">
         <thead className="sticky top-0 bg-panel text-dim"><tr>{frame.columns.map((c) => <th key={c} className={cn('whitespace-nowrap px-2 py-1.5 font-medium', highlight?.has(c) && 'text-chart-1')}>{c}</th>)}</tr></thead>
         <tbody className="divide-y divide-line">
-          {frame.rows.map((r, i) => <tr key={i}>{frame.columns.map((c) => <td key={c} className="tabular whitespace-nowrap px-2 py-1 text-dim">{r[c] == null ? <span className="text-sun">∅</span> : typeof r[c] === 'number' ? Number(r[c]).toPrecision(4).replace(/\.?0+$/, '') : String(r[c])}</td>)}</tr>)}
+          {frame.rows.map((r, i) => <tr key={i}>{frame.columns.map((c) => <td key={c} className="tabular whitespace-nowrap px-2 py-1 text-dim">{r[c] == null ? <span className="text-sun">∅</span> : typeof r[c] === 'number' ? formatCell(r[c] as number) : String(r[c])}</td>)}</tr>)}
         </tbody>
       </table>
     </div>
