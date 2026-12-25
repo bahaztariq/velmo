@@ -62,7 +62,7 @@ function Beeswarm({ e }: { e: Explanations }) {
   const x = (v: number) => L + ((v + lim) / (2 * lim)) * (W - L - R)
   const height = rows.length * H + 28
   return (
-    <figure className="rounded-lg border border-line bg-panel">
+    <figure className="rounded-2xl border border-line bg-panel">
       <figcaption className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-2.5">
         <span className="text-[13px] font-medium">Impact by row (SHAP)</span>
         <span className="flex items-center gap-1.5 text-[11px] text-faint">feature value low

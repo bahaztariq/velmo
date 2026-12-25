@@ -71,8 +71,8 @@ device. Save pipelines and architectures before leaving their editors. Unsaved
 form edits are temporary. The project overview lets you switch workflows.
 
 Use **Manage** for experiments, trained models, deployments and training jobs.
-Under **Infrastructure**, Compute shows live hardware usage and Storage ranks
-datasets by the space their versions occupy.
+**Home** shows live hardware usage, with per-GPU and per-core details. Under
+**Infrastructure**, Storage ranks datasets by the space their versions occupy.
 
 ## Implemented
 
