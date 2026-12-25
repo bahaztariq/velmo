@@ -206,7 +206,7 @@ if [ -d "$APP_DIR" ]; then
 fi
 run mkdir -p "$APP_DIR"
 [ "$DRY_RUN" = 1 ] || cp -a "$TMP/src/." "$APP_DIR/"
-run rm -rf "$APP_DIR/.git" "$APP_DIR/apps/api/.venv" "$APP_DIR/apps/cli/.venv" "$APP_DIR/apps/frontend/node_modules"
+run rm -rf "$APP_DIR/.git" "$APP_DIR/apps/api/.venv" "$APP_DIR/apps/cli/.venv" "$APP_DIR/apps/frontend/node_modules" "$APP_DIR"/engines/*/.venv
 step "Installed to" "$APP_DIR"
 
 # ------------------------------------------------------------------ configuration
@@ -253,7 +253,8 @@ if [ "$DRY_RUN" = 1 ]; then
   printf "\n  %sDry run complete.%s Re-run without --dry-run to install.\n\n" "$C_B" "$C_0"; exit 0
 fi
 printf "\n  %sVelmo is installed.%s Start it with:\n\n" "$C_B" "$C_0"
-printf "    velmo launch studio --port 8988\n\n"
+if [ -f "$OLD_CONFIG_FILE" ]; then printf "    velmo launch studio\n\n"  # on the port it already uses
+else printf "    velmo launch studio --port 8988\n\n"; fi
 [ "$VELMO_HOME" != "$(default_home)" ] && note "Using a custom home: export VELMO_HOME=$VELMO_HOME in your shell profile."
 if [ -f "$OLD_CONFIG_FILE" ]; then
   note "The Kerniq services keep running until you launch Velmo, which then replaces them."
