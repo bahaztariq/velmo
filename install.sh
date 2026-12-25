@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/bahaztariq/velmo/main/install.sh | bash
 #   curl -fsSL https://raw.githubusercontent.com/bahaztariq/velmo/main/install.sh | bash -s -- --dry-run
 #
-# While the repository is private, run it from a checkout:
+# To install from a local checkout instead:
 #   VELMO_SOURCE_DIR=$PWD bash install.sh
 #
 # Installs the `velmo` CLI and the Velmo Studio application files into
@@ -160,6 +160,8 @@ else
 fi
 
 # ------------------------------------------------------------------ uv (for the CLI)
+# Remember whether the user's own shell will find `velmo`, before adding the folder for this script.
+case ":$PATH:" in *":$HOME/.local/bin:"*) ON_PATH=1 ;; *) ON_PATH=0 ;; esac
 export PATH="$HOME/.local/bin:$PATH"
 if ! command -v uv >/dev/null; then
   step "uv (Python tool installer)" "Not installed" warn
@@ -246,13 +248,13 @@ step "velmo CLI" "Installed"
 if [ "$DRY_RUN" = 0 ]; then
   VELMO_HOME="$VELMO_HOME" velmo --version >/dev/null 2>&1 || fail "velmo CLI did not run after install." "See $LOG_FILE"
   step "Verification" "OK"
-  case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) note "Add ~/.local/bin to your PATH to use velmo." ;; esac
 fi
 
 if [ "$DRY_RUN" = 1 ]; then
   printf "\n  %sDry run complete.%s Re-run without --dry-run to install.\n\n" "$C_B" "$C_0"; exit 0
 fi
 printf "\n  %sVelmo is installed.%s Start it with:\n\n" "$C_B" "$C_0"
+[ "$ON_PATH" = 1 ] || printf '    export PATH="$HOME/.local/bin:$PATH"\n'
 if [ -f "$OLD_CONFIG_FILE" ]; then printf "    velmo launch studio\n\n"  # on the port it already uses
 else printf "    velmo launch studio --port 8988\n\n"; fi
 [ "$VELMO_HOME" != "$(default_home)" ] && note "Using a custom home: export VELMO_HOME=$VELMO_HOME in your shell profile."
@@ -260,5 +262,6 @@ if [ -f "$OLD_CONFIG_FILE" ]; then
   note "The Kerniq services keep running until you launch Velmo, which then replaces them."
   note "Let running training jobs finish first, or they start again after the switch."
 fi
+[ "$ON_PATH" = 1 ] || note "The export line lets this terminal find velmo. For new terminals, run: uv tool update-shell"
 note "First launch builds the images and can take a few minutes."
 echo

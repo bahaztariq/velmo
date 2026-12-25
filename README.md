@@ -216,7 +216,9 @@ curl -fsSL https://raw.githubusercontent.com/bahaztariq/velmo/main/install.sh | 
 velmo launch studio --port 8988
 ```
 
-While the repository is private, install from a local checkout instead:
+If your terminal can't find `velmo`, run `export PATH="$HOME/.local/bin:$PATH"` first.
+
+To install from a local checkout instead:
 
 ```bash
 git clone https://github.com/bahaztariq/velmo && cd velmo
