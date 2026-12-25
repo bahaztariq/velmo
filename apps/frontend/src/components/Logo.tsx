@@ -1,11 +1,11 @@
-// The mark: a V whose left arm falls straight and whose right arm rises on a curve, with a third
-// colour where they overlap. Source: docs/brand/kerniq-mark.svg
+// The mark: a V of two rounded strokes that join at a node, with a third colour where they overlap.
+// Source: docs/brand/kerniq-mark.svg
 export function LogoMark({ size = 20 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="-207 -212 424 424" aria-hidden="true">
-      <path d="M-190 -165 L-72 -165 L44.1 144.1 A240 330 0 0 1 -40 165 L-66 165 Z" fill="#FF6200" />
-      <path d="M200 -165 A240 330 0 0 1 -40 165 L-66 165 L-110.3 47 L-40 47 A122 212 0 0 0 82 -165 Z" fill="#3060FF" />
-      <path d="M-110.3 47 L-40 47 A122 212 0 0 0 2.6 33.6 L44.1 144.1 A240 330 0 0 1 -40 165 L-66 165 Z" fill="#8424D6" />
+    <svg width={size} height={size} viewBox="-194 -194 388 388" aria-hidden="true">
+      <path d="M-170.1 -72.7 A66 66 0 0 1 -53.9 -135.3 L58.1 72.7 A66 66 0 0 1 -58.1 135.3 Z" fill="#FF8DF0" />
+      <path d="M170.1 -72.7 A66 66 0 0 0 53.9 -135.3 L-58.1 72.7 A66 66 0 0 0 58.1 135.3 Z" fill="#3060FF" />
+      <path d="M0 -35.2 L58.1 72.7 A66 66 0 1 1 -58.1 72.7 Z" fill="#FF6200" />
     </svg>
   )
 }
