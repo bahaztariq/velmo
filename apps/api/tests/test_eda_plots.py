@@ -2,7 +2,7 @@ import numpy as np
 import pyarrow as pa
 import pytest
 
-from kerniq_api import eda
+from velmo_api import eda
 
 rng = np.random.default_rng(1)
 N = 400

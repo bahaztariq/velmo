@@ -5,13 +5,13 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from kerniq_api import models  # noqa: F401
-from kerniq_api.config import get_settings
-from kerniq_api.db import Base, get_session
-from kerniq_api.main import app
+from velmo_api import models  # noqa: F401
+from velmo_api.config import get_settings
+from velmo_api.db import Base, get_session
+from velmo_api.main import app
 
-# Tests run against SQLite by default; set KERNIQ_TEST_DATABASE_URL to use Postgres.
-TEST_DB = os.environ.get("KERNIQ_TEST_DATABASE_URL", "sqlite+aiosqlite://")
+# Tests run against SQLite by default; set VELMO_TEST_DATABASE_URL to use Postgres.
+TEST_DB = os.environ.get("VELMO_TEST_DATABASE_URL", "sqlite+aiosqlite://")
 
 
 @pytest.fixture
@@ -33,7 +33,7 @@ async def client(tmp_path, monkeypatch):
             yield s
 
     app.dependency_overrides[get_session] = override
-    from kerniq_api import imports
+    from velmo_api import imports
     monkeypatch.setattr(imports, "session_maker", lambda: maker)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c

@@ -16,14 +16,14 @@ type Section = { id: string; label: string; icon: ReactNode; title: string; desc
 const GROUPS: { label: string; sections: Section[] }[] = [
   { label: 'Account', sections: [
     { id: 'security', label: 'Sign-in and security', icon: <ShieldCheck />, title: 'Sign-in and security', description: 'Your password and two-factor sign-in.' },
-    { id: 'tokens', label: 'API tokens', icon: <KeyRound />, title: 'API tokens', description: 'Personal tokens for scripts that call the Kerniq REST API.' },
+    { id: 'tokens', label: 'API tokens', icon: <KeyRound />, title: 'API tokens', description: 'Personal tokens for scripts that call the Velmo REST API.' },
   ] },
   { label: 'Workspace', sections: [
     { id: 'workspace', label: 'General', icon: <Building2 />, title: 'Workspace', description: 'The name everyone in this workspace sees.' },
     { id: 'members', label: 'Members', icon: <Users />, title: 'Members', description: 'Who can open this workspace, and what they can change.' },
   ] },
   { label: 'Server', sections: [
-    { id: 'accounts', label: 'Accounts', icon: <Server />, title: 'Server accounts', description: 'Everyone with an account on this Kerniq server. Only admins see this.', admin: true },
+    { id: 'accounts', label: 'Accounts', icon: <Server />, title: 'Server accounts', description: 'Everyone with an account on this Velmo server. Only admins see this.', admin: true },
     { id: 'audit', label: 'Audit log', icon: <ScrollText />, title: 'Audit log', description: 'Sign-ins and every change, newest first. Only admins see this.', admin: true },
   ] },
 ]

@@ -4,15 +4,16 @@ import { useDatasetChoice } from '@/lib/selection'
 import '@xyflow/react/dist/style.css'
 import { hashKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Background, Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react'
-import { ArrowDown, ArrowUp, Code2, Database, Eye, Plus, Save, Split, Target, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { ArrowDown, ArrowUp, Code2, Database, Download, Eye, Plus, Save, Split, Target, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { CodeDialog } from '@/components/CodeDialog'
 import { columnsOf, useTabularDatasets } from '@/components/DatasetSelect'
 import { ParamInput } from '@/components/ParamInput'
 import { Button } from '@/components/ui/button'
+import { Dialog } from '@/components/ui/dialog'
 import { Field, Input, Select } from '@/components/ui/input'
 import { Badge, Empty, ErrorText, Panel } from '@/components/ui/misc'
-import { api, type Catalog, type Frame, type Pipeline, type Project, type Step } from '@/lib/api'
+import { api, type Catalog, type Dataset, type Frame, type Pipeline, type Project, type Step } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 const STAGE_NOTE: Record<string, string> = {
@@ -73,8 +74,13 @@ function inRunOrder(steps: Step[], catalog: Catalog): Step[] {
   return steps.map((s, i) => [s, i] as const).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([s]) => s)
 }
 
-/** Outlier steps show the factor for IQR and z-score, and the percentiles for the percentile method. */
+/** Outlier steps show the factor for IQR and z-score, and the percentiles for the percentile method.
+ *  Type changes show only the settings that the chosen type uses. */
 function relevant(step: Step, name: string): boolean {
+  if (step.type === 'change_type') {
+    const to = step.params?.convert_to ?? 'number'
+    return name === 'decimal_mark' ? to === 'number' : name === 'date_order' ? to === 'date' : name === 'if_invalid' ? to !== 'text' : true
+  }
   if (step.type !== 'clip_outliers' && step.type !== 'remove_outliers') return true
   const pct = (step.params?.method ?? 'iqr') === 'percentile'
   return name.endsWith('_pct') ? pct : name === 'factor' ? !pct : true
@@ -82,9 +88,39 @@ function relevant(step: Step, name: string): boolean {
 
 function summarize(step: Step): string {
   const p = step.params ?? {}
+  if (step.type === 'change_type') {
+    const cols: string[] = p.columns ?? []
+    const to = String(p.convert_to ?? 'number').replace('_', '/')
+    return cols.length ? `${cols.length > 2 ? `${cols.length} cols` : cols.join(', ')} to ${to}` : 'Pick columns to convert'
+  }
   const bits = Object.entries(p).filter(([k, v]) => k !== 'code' && !k.startsWith('_') && k !== 'dataset' && relevant(step, k) && v !== '' && v != null && !(Array.isArray(v) && !v.length))
     .map(([k, v]) => (Array.isArray(v) ? `${v.length} col${v.length > 1 ? 's' : ''}` : k === 'query' || k === 'expression' ? String(v) : `${k} ${v}`))
   return bits.join(' · ')
+}
+
+/** The steps in the order training runs them, as one line of chips with the split marked. */
+export function StepsSummary({ catalog, steps, split }: { catalog: Catalog; steps: Step[]; split: string }) {
+  const ordered = inRunOrder(steps, catalog)
+  const nRows = ordered.filter((s) => catalog.preprocessing[s.type]?.stage === 'rows').length
+  const chips: { key: string; text: string; detail?: string; split?: boolean }[] = [
+    { key: 'in', text: 'Dataset' },
+    ...ordered.slice(0, nRows).map((s) => ({ key: s.id ?? s.type, text: catalog.preprocessing[s.type]?.label ?? s.type, detail: summarize(s) })),
+    { key: 'split', text: split, split: true },
+    ...ordered.slice(nRows).map((s) => ({ key: s.id ?? s.type, text: catalog.preprocessing[s.type]?.label ?? s.type, detail: summarize(s) })),
+  ]
+  return (
+    <ol className="flex flex-wrap items-center gap-1.5 text-[12px]" aria-label="Preprocessing steps in run order">
+      {chips.map((c, i) => (
+        <li key={c.key} className="flex items-center gap-1.5">
+          {i > 0 && <span className="text-faint" aria-hidden>›</span>}
+          <span title={c.detail} className={cn('rounded-md border px-2 py-1', c.split ? 'border-accent/60 bg-accent/10 text-accent' : 'border-line')}>
+            {c.text}{c.detail && <span className="text-faint">, {c.detail}</span>}
+          </span>
+        </li>
+      ))}
+      {!steps.length && <li className="text-faint">No preprocessing; the model gets the columns as they are.</li>}
+    </ol>
+  )
 }
 
 export function StepsEditor({ catalog, steps, setSteps, columns }: { catalog: Catalog; steps: Step[]; setSteps: (s: Step[]) => void; columns: string[] }) {
@@ -175,6 +211,7 @@ export function StepsEditor({ catalog, steps, setSteps, columns }: { catalog: Ca
               <ParamInput key={p.name} spec={p} columns={columns} value={current.params?.[p.name]}
                 onChange={(v) => setSteps(steps.map((s) => (s.id === sel ? { ...s, params: { ...s.params, [p.name]: v } } : s)))} />
             ))}
+            {current.type === 'change_type' && current.params?.convert_to === 'date' && <p className="text-[11px] text-faint">Add Date and time parts after this step, so the model gets the year, month and day as numbers.</p>}
             {current.type === 'custom_python' && <p className="text-[11px] text-faint">Runs inside the isolated worker, never in the API.</p>}
           </div>
         ) : <p className="p-4 text-xs text-dim">Add steps from the list, then select one to change its settings. Drag a step up or down to reorder it.</p>}
@@ -183,16 +220,61 @@ export function StepsEditor({ catalog, steps, setSteps, columns }: { catalog: Ca
   )
 }
 
+/** Whole numbers in full, others to 4 significant digits. */
+const formatCell = (n: number) => String(Number.isInteger(n) ? n : Number(n.toPrecision(4)))
+
 function FrameTable({ frame, highlight }: { frame: Frame; highlight?: Set<string> }) {
   return (
     <div className="max-h-72 overflow-auto">
       <table className="text-left text-[11px]">
         <thead className="sticky top-0 bg-panel text-dim"><tr>{frame.columns.map((c) => <th key={c} className={cn('whitespace-nowrap px-2 py-1.5 font-medium', highlight?.has(c) && 'text-chart-1')}>{c}</th>)}</tr></thead>
         <tbody className="divide-y divide-line">
-          {frame.rows.map((r, i) => <tr key={i}>{frame.columns.map((c) => <td key={c} className="tabular whitespace-nowrap px-2 py-1 text-dim">{r[c] == null ? <span className="text-sun">∅</span> : typeof r[c] === 'number' ? Number(r[c]).toPrecision(4).replace(/\.?0+$/, '') : String(r[c])}</td>)}</tr>)}
+          {frame.rows.map((r, i) => <tr key={i}>{frame.columns.map((c) => <td key={c} className="tabular whitespace-nowrap px-2 py-1 text-dim">{r[c] == null ? <span className="text-sun">∅</span> : typeof r[c] === 'number' ? formatCell(r[c] as number) : String(r[c])}</td>)}</tr>)}
         </tbody>
       </table>
     </div>
+  )
+}
+
+/** The pipeline's result as a file, or as a new dataset in this project. */
+function ExportDialog({ open, onOpenChange, project, source, steps, target }: { open: boolean; onOpenChange: (o: boolean) => void; project: Project; source: Dataset; steps: Step[]; target?: string }) {
+  const qc = useQueryClient()
+  const [name, setName] = useState(`${source.name} cleaned`)
+  const body = { dataset_id: source.id, steps: stripIds(steps), target }
+  const save = useMutation({
+    mutationFn: () => api.saveCleaned(project.id, { ...body, name: name.trim() }),
+    onSuccess: () => qc.invalidateQueries({ predicate: (q) => ['datasets', 'project', 'projects', 'overview'].includes(String(q.queryKey[0])) }),
+  })
+  const download = useMutation({
+    mutationFn: (format: 'csv' | 'parquet') => api.exportCleaned(project.id, { ...body, format }),
+    onSuccess: (blob, format) => {
+      const url = URL.createObjectURL(blob)
+      Object.assign(document.createElement('a'), { href: url, download: `${source.name} cleaned.${format}` }).click()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    },
+  })
+  const busy = save.isPending || download.isPending
+  const balances = steps.some((s) => s.type === 'smote')
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Export cleaned dataset" description={`Runs your steps on every row of ${source.name}. The original dataset doesn't change.`}>
+      <div className="space-y-5">
+        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (name.trim() && !busy) save.mutate() }}>
+          <Field label="New dataset name"><Input value={name} maxLength={200} onChange={(e) => { save.reset(); setName(e.target.value) }} /></Field>
+          <Button type="submit" variant="primary" disabled={busy || !name.trim() || save.isSuccess}><Database />{save.isPending ? 'Saving…' : 'Save as new dataset'}</Button>
+          {save.data && <p role="status" className="text-xs text-ok">Saved {save.data.versions[0]?.row_count?.toLocaleString()} rows. <Link className="text-accent" to={`/datasets/${save.data.id}`}>Open {save.data.name} →</Link></p>}
+          <ErrorText error={save.error} />
+        </form>
+        <div className="space-y-2 border-t border-line pt-4">
+          <p className="text-xs text-dim">Or download it as a file</p>
+          <div className="flex gap-2">
+            <Button disabled={busy} onClick={() => download.mutate('csv')}><Download />{download.isPending && download.variables === 'csv' ? 'Preparing…' : 'CSV'}</Button>
+            <Button disabled={busy} onClick={() => download.mutate('parquet')}><Download />{download.isPending && download.variables === 'parquet' ? 'Preparing…' : 'Parquet'}</Button>
+          </div>
+          <ErrorText error={download.error} />
+        </div>
+        {balances && <p className="text-[11px] text-faint">Balance classes is left out. It adds or repeats rows, which would mix training and test data later.</p>}
+      </div>
+    </Dialog>
   )
 }
 
@@ -220,11 +302,15 @@ function PipelineEditor({ project, flow, initial, pipelines }: { project: Projec
   const [current, setCurrent] = useState<Pipeline | null>(initial ?? null)
   const [name, setName] = useState(initial?.name ?? 'Pipeline')
   const [showCode, setShowCode] = useState(false)
+  const [showExport, setShowExport] = useState(false)
+  const result = useRef<HTMLDivElement>(null)
   const ds = datasets.data?.find((d) => d.id === dsId)
   const columns = columnsOf(ds)
   const dirty = current && (current.name !== name || target !== (current.graph.target ?? '') ||
     hashKey(current.steps) !== hashKey(stripIds(steps)))
-  const preview = useMutation({ mutationFn: () => api.previewPipeline(project.id, { dataset_id: dsId, steps: stripIds(steps), target: target || undefined, task: target ? 'classification' : undefined }) })
+  const preview = useMutation({ mutationFn: () => api.previewPipeline(project.id, { dataset_id: dsId, steps: stripIds(steps), target: target || undefined }) })
+  // The result sits below the step editor, often off screen.
+  useEffect(() => { if (preview.data || preview.error) result.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }, [preview.data, preview.error])
   const save = useMutation({
     mutationFn: () => {
       const body = { name, dataset_id: dsId || null, steps: stripIds(steps), graph: { ...current?.graph, target } }
@@ -282,6 +368,7 @@ function PipelineEditor({ project, flow, initial, pipelines }: { project: Projec
         <div className="flex-1" />
         <Button onClick={() => setShowCode(true)} disabled={!dsId}><Code2 />Code</Button>
         <Button onClick={() => preview.mutate()} disabled={!dsId || preview.isPending}><Eye />{preview.isPending ? 'Running…' : 'Preview'}</Button>
+        <Button onClick={() => setShowExport(true)} disabled={!ds || !steps.length}><Download />Export</Button>
         <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending || !dsId || !name.trim()}><Save />{current ? 'Save changes' : 'Save pipeline'}</Button>
       </div>
       <ErrorText error={save.error} />
@@ -294,6 +381,8 @@ function PipelineEditor({ project, flow, initial, pipelines }: { project: Projec
           preview.reset()
           setSteps(withIds(list))
         }} />
+      {ds && <ExportDialog key={`${ds.id}-${showExport}`} open={showExport} onOpenChange={setShowExport} project={project} source={ds} steps={steps} target={target || undefined} />}
+      <div ref={result} className="scroll-m-4">
       <ErrorText error={preview.error} />
       {preview.data && (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -303,9 +392,14 @@ function PipelineEditor({ project, flow, initial, pipelines }: { project: Projec
             <span className="tabular">{preview.data.after.shape[0].toLocaleString()} × {preview.data.after.shape[1]}</span></span>}>
             <FrameTable frame={preview.data.after} highlight={added} />
           </Panel>
-          {preview.data.sampled && <p className="text-[11px] text-faint lg:col-span-2">Preview fitted on the first 20,000 rows. Training fits on the training split only.</p>}
+          <p className="text-[11px] text-faint lg:col-span-2">
+            {preview.data.sampled && 'Uses the first 20,000 rows. '}
+            {preview.data.skipped.length > 0 && `${preview.data.skipped.join(', ')} runs only in training, so it isn't shown. `}
+            Training also turns any text left into numbers and fills the gaps left, because models need that.
+          </p>
         </div>
       )}
+      </div>
     </div>
   )
 }

@@ -4,8 +4,8 @@ import zipfile
 
 from test_experiments import body, dataset, queued  # noqa: F401 - fixtures
 
-from kerniq_api import jobs
-from kerniq_api.models import Artifact, ArtifactKind, Experiment, RunStatus
+from velmo_api import jobs
+from velmo_api.models import Artifact, ArtifactKind, Experiment, RunStatus
 
 
 async def _completed_run(client, project, dataset, db_session, tmp_path):  # noqa: F811
@@ -26,7 +26,7 @@ async def test_deploy_serve_with_key_and_bundle(client, project, dataset, queued
     assert r.status_code == 201, r.text
     dep = r.json()
     key = dep["api_key"]
-    assert key.startswith("kq_") and dep["key_prefix"] == key[:10] and dep["status"] == "active"
+    assert key.startswith("vl_") and dep["key_prefix"] == key[:10] and dep["status"] == "active"
     listed = (await client.get(f"/api/projects/{project['id']}/deployments")).json()
     assert "api_key" not in listed[0]
 
@@ -36,11 +36,11 @@ async def test_deploy_serve_with_key_and_bundle(client, project, dataset, queued
     client.cookies.clear()  # the endpoint takes the key, not a login
     payload = {"rows": [{"age": 30, "plan": "pro", "usage": 2}]}
     assert (await client.post(url, json=payload)).status_code == 401
-    assert (await client.post(url, json=payload, headers={"Authorization": "Bearer kq_wrong"})).status_code == 401
+    assert (await client.post(url, json=payload, headers={"Authorization": "Bearer vl_wrong"})).status_code == 401
     assert (await client.post(f"/api/serve/{uuid.uuid4()}/predict", json=payload, headers={"X-API-Key": key})).status_code == 401
     r = await client.post(url, json=payload, headers={"Authorization": f"Bearer {key}"})
     assert r.status_code == 200 and r.json() == {"predictions": ["no"]}
-    assert calls == [("kerniq.classic.predict", [str(tmp_path / "model.joblib"), payload["rows"]], "classic")]
+    assert calls == [("velmo.classic.predict", [str(tmp_path / "model.joblib"), payload["rows"]], "classic-quick")]
     assert (await client.post(url, json={}, headers={"X-API-Key": key})).status_code == 422
 
 
@@ -60,8 +60,8 @@ async def test_stop_rotate_bundle_and_snippets(client, project, dataset, queued,
 
     z = zipfile.ZipFile(io.BytesIO((await client.get(f"/api/deployments/{dep['id']}/bundle")).content))
     assert set(z.namelist()) == {"serve.py", "Dockerfile", "README.md", "example.json", "model.joblib"}
-    assert "FROM kerniq/worker-classic:" in z.read("Dockerfile").decode()
-    assert "kerniq_classic.worker" in z.read("serve.py").decode()
+    assert "FROM velmo/worker-classic:" in z.read("Dockerfile").decode()
+    assert "velmo_classic.worker" in z.read("serve.py").decode()
     compile(z.read("serve.py").decode(), "serve.py", "exec")
     assert '"age": null' in z.read("example.json").decode()
     snip = (await client.get(f"/api/deployments/{dep['id']}/snippets")).json()

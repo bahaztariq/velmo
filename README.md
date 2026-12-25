@@ -1,16 +1,16 @@
 <p align="center">
-  <img src="docs/brand/kerniq-mark.svg" alt="Kerniq" width="96">
+  <img src="docs/brand/velmo-mark.svg" alt="Velmo" width="96">
 </p>
 
-<h1 align="center">Kerniq</h1>
+<h1 align="center">Velmo</h1>
 
 <p align="center">Your self-hosted workspace for Machine Learning and Deep Learning.</p>
 
 <p align="center">
-  <img src="docs/screenshots/overview.png" alt="Kerniq overview: training runs over time, run outcomes, runs by engine, stored data, recent runs and live hardware" width="100%">
+  <img src="docs/screenshots/overview.png" alt="Velmo overview: training runs over time, run outcomes, runs by engine, stored data, recent runs and live hardware" width="100%">
 </p>
 
-Kerniq runs on your own Linux server or GPU box. The browser is the management
+Velmo runs on your own Linux server or GPU box. The browser is the management
 interface; all datasets, models and computation stay on your infrastructure.
 
 > **Status:** All five phases are built: foundation and CLI, classic ML, deep learning, LLM
@@ -71,8 +71,8 @@ device. Save pipelines and architectures before leaving their editors. Unsaved
 form edits are temporary. The project overview lets you switch workflows.
 
 Use **Manage** for experiments, trained models, deployments and training jobs.
-Under **Infrastructure**, Compute shows live hardware usage and Storage ranks
-datasets by the space their versions occupy.
+**Home** shows live hardware usage, with per-GPU and per-core details. Under
+**Infrastructure**, Storage ranks datasets by the space their versions occupy.
 
 ## Implemented
 
@@ -81,12 +81,12 @@ datasets by the space their versions occupy.
 - Alembic migrations, run automatically when the API container starts
 - Docker Compose stack: PostgreSQL, Redis, API, frontend (nginx)
   - Only the dashboard port is published, on `127.0.0.1` by default
-  - Health checks, restart policies, persistent data under `~/.kerniq/`
+  - Health checks, restart policies, persistent data under `~/.velmo/`
 
 - `install.sh`: checks distro, architecture, RAM, disk, Docker, Compose, NVIDIA
   driver and Container Toolkit; supports `--dry-run`; never overwrites config;
-  keeps the previous version in `~/.kerniq/backups/` for rollback
-- `kerniq` CLI: `launch studio [-p PORT] [--host ADDR]`, `stop studio`,
+  keeps the previous version in `~/.velmo/backups/` for rollback
+- `velmo` CLI: `launch studio [-p PORT] [--host ADDR]`, `stop studio`,
   `restart studio`, `status`, `doctor`, `logs [-f]`, `update`, `uninstall [--purge]`
 
 - Accounts: first user becomes admin; sessions in HttpOnly cookies; argon2 passwords
@@ -108,6 +108,8 @@ datasets by the space their versions occupy.
   drop/filter, imputation (mean, median, mode, KNN), one-hot/ordinal encoding,
   scaling, log transform, derived features, feature selection, IQR clipping and
   removal, SMOTE, and custom Python that runs in the worker, never in the API
+- Export the cleaned dataset a pipeline makes: download it as CSV or Parquet, or save
+  it as a new dataset in the project
 - No data leakage by construction: split first, fit preprocessing on training rows
   only, resample (SMOTE, outlier removal) training rows only
 - 28 algorithms: scikit-learn, XGBoost, LightGBM and CatBoost for classification and
@@ -116,13 +118,14 @@ datasets by the space their versions occupy.
 - Train/validation/test split, stratification, k-fold cross-validation, and grid,
   random or Bayesian (Optuna) hyperparameter search
 - Classic ML worker (Celery) in its own image; jobs survive page reloads; live
-  progress over WebSockets; cancel, rerun with the same seed, delete
+  progress over WebSockets; cancel, rerun with the same seed, delete. Previews, exports
+  and predictions have a worker of their own, so a long run never holds them up
 - Evaluation: confusion matrix, ROC and PR curves, per-class F1, residuals,
   predicted vs actual, cluster projections, explained variance, feature importance,
   boosting curves; experiment comparison
 - Model files: joblib (with preprocessing), pickle and ONNX export; a prediction
   form on each run; notifications when runs finish or fail
-- UI built on [BoardUI](https://www.boardui.com) components, re-tinted to the Kerniq palette
+- UI built on [BoardUI](https://www.boardui.com) components, re-tinted to the Velmo palette
 
 | Algorithm and target | Preprocessing builder |
 |---|---|
@@ -195,7 +198,7 @@ QLoRA, Unsloth and GGUF need an NVIDIA GPU or llama.cpp and were not run on the 
   fine-tuning worker, with time and memory limits, live output, logged metrics and saved files.
 - **Deployment:** serve a model behind `POST /serve/{id}/predict` with its own API key, see
   request counts, copy curl, Python or JavaScript snippets, or download a Docker bundle.
-- **GPU scheduling:** pick a GPU or let Kerniq choose one with enough free memory; jobs wait
+- **GPU scheduling:** pick a GPU or let Velmo choose one with enough free memory; jobs wait
   for a free card instead of crashing.
 - **Teams:** owner, admin, member and viewer roles, and notes on runs.
 
@@ -209,29 +212,42 @@ QLoRA, Unsloth and GGUF need an NVIDIA GPU or llama.cpp and were not run on the 
 ## Install
 
 ```bash
-curl -fsSL https://kerniq.ai/install.sh | bash      # or: bash install.sh --dry-run
-kerniq launch studio --port 8988
+curl -fsSL https://raw.githubusercontent.com/bahaztariq/velmo/main/install.sh | bash
+velmo launch studio --port 8988
 ```
 
 While the repository is private, install from a local checkout instead:
 
 ```bash
-git clone https://github.com/bahaztariq/kerniq && cd kerniq
-KERNIQ_SOURCE_DIR=$PWD bash install.sh
+git clone https://github.com/bahaztariq/velmo && cd velmo
+VELMO_SOURCE_DIR=$PWD bash install.sh             # add --dry-run to only look
+velmo launch studio --port 8988
 ```
+
+### Updating from Kerniq
+
+Velmo was called Kerniq. Run the installer as above, then `velmo launch studio`. It updates the
+install you have: the data stays in `~/.kerniq`, and your accounts, projects, trained models,
+sessions, API tokens and backups keep working. The settings are copied to `config/velmo.env`.
+
+- The old containers run until the new images are built, then the new ones replace them. Let
+  training finish first, or those runs start again.
+- The `kerniq` command still works and runs `velmo`. Scripts with `import kerniq` still run too.
+- To free disk space once you're happy, remove the old images:
+  `docker image ls 'kerniq/*' -q | sort -u | xargs docker image rm -f`
 
 ## Development
 
 ```bash
 # API
 cd apps/api && uv sync && uv run pytest
-uv run uvicorn kerniq_api.main:app --reload    # http://localhost:8000/api/docs
+uv run uvicorn velmo_api.main:app --reload    # http://localhost:8000/api/docs
 
 # Frontend
 cd apps/frontend && npm install && npm run dev  # http://localhost:5173
 
 # Full stack
-cp .env.example .env    # set KERNIQ_DB_PASSWORD and KERNIQ_SECRET_KEY
+cp .env.example .env    # set VELMO_DB_PASSWORD and VELMO_SECRET_KEY
 COMPOSE_PROFILES=cpu docker compose --env-file .env up -d --build --wait   # or gpu
 open http://localhost:8988
 ```
@@ -241,7 +257,7 @@ open http://localhost:8988
 ```
 apps/api/          FastAPI server (lightweight, no ML dependencies)
 apps/frontend/     React + TypeScript + Vite dashboard
-apps/cli/          kerniq command-line tool (Typer + Rich)
+apps/cli/          velmo command-line tool (Typer + Rich)
 engines/classic-ml Classic ML worker (scikit-learn, XGBoost, LightGBM, CatBoost)
 engines/torch      PyTorch worker
 engines/keras      Keras / TensorFlow worker

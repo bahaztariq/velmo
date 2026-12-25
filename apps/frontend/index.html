@@ -4,8 +4,12 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Kerniq Studio</title>
-    <script>try { if (localStorage.getItem("kerniq-theme") === "dark") document.documentElement.classList.add("dark") } catch (e) {}</script>
+    <title>Velmo Studio</title>
+    <script>
+      // Carry over what the browser remembered under the project's old name, Kerniq.
+      try { for (const [to, from] of [["velmo-theme", "kerniq-theme"], ["velmo.workspace", "kerniq.workspace"]]) { const v = localStorage.getItem(from); if (v !== null) { if (localStorage.getItem(to) === null) localStorage.setItem(to, v); localStorage.removeItem(from) } } } catch (e) {}
+    </script>
+    <script>try { if (localStorage.getItem("velmo-theme") === "dark") document.documentElement.classList.add("dark") } catch (e) {}</script>
   </head>
   <body>
     <div id="root"></div>

@@ -6,10 +6,10 @@ import pytest
 from sqlalchemy import select
 
 from conftest import load_experiment, make_dataset, make_experiment
-from kerniq_api.models import Artifact, Experiment, ExperimentMetric, RunStatus
-from kerniq_api.netspec import TEMPLATES
-from kerniq_api.runtime import session
-from kerniq_torch import train, worker
+from velmo_api.models import Artifact, Experiment, ExperimentMetric, RunStatus
+from velmo_api.netspec import TEMPLATES
+from velmo_api.runtime import session
+from velmo_torch import train, worker
 
 MLP = TEMPLATES["mlp"]["layers"]
 

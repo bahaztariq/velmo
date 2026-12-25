@@ -1,6 +1,6 @@
 import { runFlow } from '@/lib/workflows'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Code2, Copy, Download, FileDown, Pause, Play, RotateCcw, Square, Trash2, Upload } from 'lucide-react'
+import { Code2, Copy, Download, FileDown, Pause, Play, RotateCcw, Shuffle, Square, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { PageHeader } from '@/components/AppShell'
@@ -14,9 +14,9 @@ import { ChatTest, FineTuneCharts, Samples } from '@/components/FineTuneRun'
 import { duration, StatusPill } from '@/components/RunStatus'
 import { ScriptOutput } from '@/components/ScriptOutput'
 import { Button } from '@/components/ui/button'
-import { Field, Input, Select, Textarea } from '@/components/ui/input'
+import { Input, Select, Textarea } from '@/components/ui/input'
 import { Badge, Empty, ErrorText, Meter, Panel } from '@/components/ui/misc'
-import { ACTIVE, api, type Experiment, type ExportFormat, type RowExplanation } from '@/lib/api'
+import { ACTIVE, api, type ColumnSummary, type Experiment, type ExportFormat, type RowExplanation } from '@/lib/api'
 import { useLiveEvents } from '@/lib/live'
 import { formatBytes, timeAgo } from '@/lib/utils'
 
@@ -78,69 +78,109 @@ function PredictImage({ exp }: { exp: Experiment }) {
   )
 }
 
+type Field = { name: string; kind: 'numeric' | 'categorical'; options: string[] }
+
+/** One input per feature, typed from the training data, with a button to copy in a real row. */
+function PredictForm({ exp, fields, values, onChange }: { exp: Experiment; fields: Field[]; values: Record<string, string>; onChange: (v: Record<string, string>) => void }) {
+  const fill = useMutation({
+    mutationFn: async () => {
+      const ds = await api.dataset(exp.dataset_id!)
+      const total = ds.versions.find((v) => v.version === exp.dataset_version)?.row_count ?? ds.versions.at(-1)?.row_count ?? 1
+      const pv = await api.preview(ds.id, exp.dataset_version ?? undefined, Math.floor(Math.random() * Math.max(1, total)), 1)
+      const row = pv.rows[0] ?? []
+      return Object.fromEntries(fields.map((f) => { const k = pv.columns.indexOf(f.name); const v = k >= 0 ? row[k] : null; return [f.name, v == null ? '' : String(v)] }))
+    },
+    onSuccess: onChange,
+  })
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        {exp.dataset_id && <Button type="button" size="sm" onClick={() => fill.mutate()} disabled={fill.isPending}><Shuffle />{fill.isPending ? 'Loading…' : 'Fill from a real row'}</Button>}
+        <Button type="button" size="sm" variant="ghost" onClick={() => onChange({})}>Clear</Button>
+        <span className="text-[11px] text-faint">Empty fields are sent as missing; preprocessing fills them the same way as in training.</span>
+      </div>
+      <ErrorText error={fill.error} />
+      <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+        {fields.map((f) => (
+          <label key={f.name} className="block min-w-0 text-[12px] text-dim">
+            <span className="flex items-baseline justify-between gap-2"><span className="truncate">{f.name}</span><span className="text-[11px] text-faint">{f.kind === 'numeric' ? 'number' : 'category'}</span></span>
+            <Input className="mt-1" inputMode={f.kind === 'numeric' ? 'decimal' : undefined} list={f.options.length ? `opts-${f.name}` : undefined}
+              value={values[f.name] ?? ''} placeholder={f.kind === 'numeric' ? 'Missing' : f.options[0] ? `e.g. ${f.options[0]}` : 'Missing'}
+              onChange={(e) => onChange({ ...values, [f.name]: e.target.value })} />
+            {f.options.length > 0 && <datalist id={`opts-${f.name}`}>{f.options.map((o) => <option key={o} value={o} />)}</datalist>}
+          </label>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Probabilities({ p }: { p: Record<string, number> }) {
+  const rows = Object.entries(p).sort((a, b) => b[1] - a[1]).slice(0, 6)
+  return (
+    <div className="mt-2 space-y-1">
+      {rows.map(([k, v], i) => (
+        <div key={k} className="grid grid-cols-[minmax(0,8rem)_1fr_3.5rem] items-center gap-2">
+          <span className="truncate text-dim">{k}</span>
+          <div className="h-2 overflow-hidden rounded-full bg-line"><div className={i === 0 ? 'h-full rounded-full bg-accent' : 'h-full rounded-full bg-line-strong'} style={{ width: `${v * 100}%` }} /></div>
+          <span className="tabular text-right">{(v * 100).toFixed(1)}%</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function Predict({ exp, classic }: { exp: Experiment; classic: boolean }) {
   const features: string[] = (exp.results?.features_in as string[]) ?? []
+  const summary = useQuery({
+    queryKey: ['eda', exp.dataset_id, 'summary', exp.dataset_version], enabled: !!exp.dataset_id && features.length > 0, retry: false,
+    queryFn: () => api.eda<{ columns: ColumnSummary[] }>(exp.dataset_id!, 'summary', { version: exp.dataset_version ?? undefined }),
+  })
+  const byName = Object.fromEntries((summary.data?.columns ?? []).map((c) => [c.name, c]))
+  const fields: Field[] = features.map((f) => ({ name: f, kind: byName[f]?.kind ?? 'numeric', options: byName[f]?.kind === 'categorical' ? (byName[f].top ?? []).map((t) => t.value) : [] }))
+  const [mode, setMode] = useState<'form' | 'json'>(features.length ? 'form' : 'json')
+  const [values, setValues] = useState<Record<string, string>>({})
   const [text, setText] = useState(() => JSON.stringify([Object.fromEntries(features.map((f) => [f, null]))], null, 2))
   const [explain, setExplain] = useState(false)
-  const [jsonMode, setJsonMode] = useState(!features.length)
-  const [row, setRow] = useState<Record<string, unknown>>({})
-  const example = useMutation({
-    mutationFn: () => api.preview(exp.dataset_id!, exp.dataset_version ?? undefined, 0, 1),
-    onSuccess: data => {
-      const sample = Object.fromEntries(features.map(f => [f, data.rows[0]?.[data.columns.indexOf(f)] ?? null]))
-      setRow(sample)
-      setText(JSON.stringify([sample], null, 2))
-      run.reset()
-    },
-  })
-  const run = useMutation({ mutationFn: () => {
-    const rows = jsonMode ? JSON.parse(text) : [Object.fromEntries(features.map(f => [f, row[f] ?? null]))]
-    if (!Array.isArray(rows) || !rows.length || rows.some(r => !r || typeof r !== 'object' || Array.isArray(r)))
-      throw new Error('Enter a JSON array containing at least one row.')
-    return api.predict(exp.id, rows, classic && explain)
-  } })
+  const formRow = () => Object.fromEntries(fields.map((f) => {
+    const v = (values[f.name] ?? '').trim()
+    return [f.name, v === '' ? null : f.kind === 'numeric' && !Number.isNaN(Number(v)) ? Number(v) : v]
+  }))
+  const run = useMutation({ mutationFn: () => api.predict(exp.id, mode === 'form' ? [formRow()] : JSON.parse(text), classic && explain) })
   return (
     <>
-    <Panel title="Try the model">
-      <div className="grid gap-4 p-4 lg:grid-cols-2">
-        <div className="space-y-2">
-          {features.length > 0 && <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={run.isPending} onClick={() => {
-              if (!jsonMode) setText(JSON.stringify([Object.fromEntries(features.map(f => [f, row[f] ?? null]))], null, 2))
-              setJsonMode(!jsonMode)
-              run.reset()
-            }}>{jsonMode ? 'Use form' : 'Use JSON'}</Button>
-            {exp.dataset_id && <Button size="sm" disabled={run.isPending || example.isPending} onClick={() => example.mutate()}>Load example</Button>}
-          </div>}
-          <ErrorText error={example.error} />
-          {jsonMode ? <>
-            <p className="text-xs text-dim">Enter rows as JSON using the original column names. Preprocessing runs automatically.</p>
-            <Textarea aria-label="Prediction rows" spellCheck={false} className="min-h-40 font-mono text-xs" value={text} onChange={e => { setText(e.target.value); run.reset() }} />
-          </> : <>
-            <p className="text-body-2-regular text-dim">Enter values or load the first row from the training dataset. Preprocessing runs automatically.</p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {features.map(f => <Field key={f} label={f}>
-                <Input value={String(row[f] ?? '')} onChange={e => {
-                  const value = e.target.value
-                  setRow({ ...row, [f]: value === '' ? null : value })
-                  run.reset()
-                }} />
-              </Field>)}
-            </div>
-          </>}
+    <Panel title="Try the model" action={features.length > 0 && (
+      <div className="flex gap-1" role="tablist" aria-label="Input mode">
+        {(['form', 'json'] as const).map((m) => (
+          <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)}
+            className={mode === m ? 'h-6 rounded bg-hover px-2 text-[11px] text-fg' : 'h-6 rounded px-2 text-[11px] text-dim hover:text-fg'}>{m === 'form' ? 'Form' : 'JSON (many rows)'}</button>
+        ))}
+      </div>
+    )}>
+      <form className="grid gap-4 p-4 lg:grid-cols-[3fr_2fr]" onSubmit={(e) => { e.preventDefault(); run.mutate() }}>
+        <div className="min-w-0 space-y-3">
+          {mode === 'form'
+            ? <PredictForm exp={exp} fields={fields} values={values} onChange={setValues} />
+            : <>
+                <p className="text-xs text-dim">Rows as JSON. Use the original column names; preprocessing runs automatically.</p>
+                <Textarea spellCheck={false} className="min-h-40 font-mono text-xs" value={text} onChange={(e) => setText(e.target.value)} />
+              </>}
           <div className="flex flex-wrap items-center gap-4">
-            <Button variant="primary" onClick={() => run.mutate()} disabled={run.isPending || example.isPending}>{run.isPending ? 'Predicting…' : 'Predict'}</Button>
-            {classic && <label className="flex items-center gap-2 text-xs text-dim"><input type="checkbox" className="accent-[var(--color-accent)]" checked={explain} onChange={(e) => setExplain(e.target.checked)} />Explain each row (SHAP)</label>}
+            <Button variant="primary" disabled={run.isPending}>{run.isPending ? 'Predicting…' : 'Predict'}</Button>
+            {classic && <label className="flex items-center gap-2 text-xs text-dim"><input type="checkbox" className="accent-[var(--color-accent)]" checked={explain} onChange={(e) => setExplain(e.target.checked)} />Explain the prediction (SHAP)</label>}
           </div>
         </div>
-        <div className="space-y-2">
+        <div className="min-w-0 space-y-2" aria-live="polite">
+          <p className="text-[12px] font-medium">Prediction</p>
           <ErrorText error={run.error} />
+          {!run.data && !run.error && <p className="rounded-md border border-dashed border-line px-3 py-6 text-center text-[12px] text-faint">Fill in the fields and press Predict.</p>}
           {run.data && (
             <ul className="space-y-1.5 text-[12px]">
               {run.data.predictions.map((p, i) => (
                 <li key={i} className="rounded-md border border-line px-3 py-2">
-                  <span className="text-faint">Row {i + 1}: </span><span className="font-medium">{Array.isArray(p) ? p.map((v) => Number(v).toFixed(3)).join(', ') : p && typeof p === 'object' ? Object.entries(p).map(([k, v]) => `${k} ${fmt(v)}`).join(' · ') : String(p)}</span>
-                  {run.data.probabilities?.[i] && <span className="ml-2 text-dim">{Object.entries(run.data.probabilities[i]).map(([k, v]) => `${k} ${(v * 100).toFixed(1)}%`).join(' · ')}</span>}
+                  {run.data.predictions.length > 1 && <span className="text-faint">Row {i + 1}: </span>}
+                  <span className="text-[15px] font-semibold">{Array.isArray(p) ? p.map((v) => Number(v).toFixed(3)).join(', ') : p && typeof p === 'object' ? Object.entries(p).map(([k, v]) => `${k} ${fmt(v)}`).join(' · ') : typeof p === 'number' ? fmt(p) : String(p)}</span>
+                  {run.data.probabilities?.[i] && <Probabilities p={run.data.probabilities[i]} />}
                   {run.data.explanations?.[i] && <RowContrib e={run.data.explanations[i]} />}
                 </li>
               ))}
@@ -148,7 +188,7 @@ function Predict({ exp, classic }: { exp: Experiment; classic: boolean }) {
           )}
           {run.data && explain && classic && run.data.explanations == null && <p className="text-[11px] text-faint">This model has no saved background rows, so rows can't be explained. Retrain it to add them.</p>}
         </div>
-      </div>
+      </form>
     </Panel>
     {classic && <BatchPredict exp={exp} />}
     </>
@@ -269,7 +309,7 @@ export function ExperimentDetailPage() {
             <div className="space-y-2 p-4">
               <div className="flex justify-between text-[12px]"><span className="text-dim">{exp.message || 'Waiting'}</span><span className="tabular">{Math.round(exp.progress * 100)}%</span></div>
               <Meter value={exp.progress * 100} />
-              {exp.status === 'queued' && <p className="text-[11px] text-faint">Queued {exp.queued_at ? timeAgo(exp.queued_at) : ''}. If this doesn't start, check in Compute that the {ft ? 'fine-tuning' : deep ? (exp.framework === 'pytorch' ? 'PyTorch' : 'Keras') : 'classic ML'} worker is running.</p>}
+              {exp.status === 'queued' && <p className="text-[11px] text-faint">Queued {exp.queued_at ? timeAgo(exp.queued_at) : ''}. If this doesn't start, run velmo status on the server and check that the {ft ? 'fine-tuning' : deep ? (exp.framework === 'pytorch' ? 'PyTorch' : 'Keras') : 'classic ML'} worker is running.</p>}
             </div>
           </Panel>
         )}
@@ -295,7 +335,7 @@ export function ExperimentDetailPage() {
             {script && <ScriptOutput runId={exp.id} />}
             {script && series.data && Object.keys(series.data).length > 0 && (
               <div className="grid gap-4 lg:grid-cols-2">
-                {Object.entries(series.data).map(([k, v]) => <ChartFrame key={k} title={k.replace(/_/g, ' ')} note="Logged with kerniq.log_metric"><LineSeries series={{ [k]: v }} xLabel="step" /></ChartFrame>)}
+                {Object.entries(series.data).map(([k, v]) => <ChartFrame key={k} title={k.replace(/_/g, ' ')} note="Logged with velmo.log_metric"><LineSeries series={{ [k]: v }} xLabel="step" /></ChartFrame>)}
               </div>
             )}
             {script && <Panel title="Script"><pre className="max-h-[480px] overflow-auto p-4 font-mono text-[12px]">{cfg.code}</pre></Panel>}

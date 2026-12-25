@@ -1,4 +1,4 @@
-from kerniq_api import gpu
+from velmo_api import gpu
 
 SMI = ("0, NVIDIA RTX 4090, GPU-abc, 37, 2048, 24564, 51, 88.12, 450.00, 550.54.15\n"
        "1, NVIDIA A100, GPU-def, [N/A], 0, 81920, [N/A], [N/A], [N/A], 550.54.15\n")

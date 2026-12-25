@@ -1,5 +1,5 @@
 # Keras deep learning engine (TensorFlow backend): network builder runs, checkpoints, SavedModel export.
-# Built from the repository root because the engine depends on the shared kerniq-api package.
+# Built from the repository root because the engine depends on the shared velmo-api package.
 # The same image serves CPU and GPU hosts; on GPU hosts compose reserves the NVIDIA devices.
 FROM python:3.12-slim
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/* \
@@ -15,7 +15,7 @@ RUN --mount=type=cache,target=/root/.cache/uv,id=kerniq-uv uv sync --frozen --no
 COPY engines/keras/src src
 RUN --mount=type=cache,target=/root/.cache/uv,id=kerniq-uv uv sync --frozen --no-dev
 
-RUN useradd --create-home --uid 1000 kerniq && mkdir -p /var/lib/kerniq && chown kerniq /var/lib/kerniq
-USER kerniq
-ENV PATH="/src/engines/keras/.venv/bin:$PATH" KERNIQ_WORKER_CONCURRENCY=1
-CMD ["sh", "-c", "celery -A kerniq_keras.worker worker -Q tensorflow -n keras@%h --concurrency=${KERNIQ_WORKER_CONCURRENCY} --loglevel=INFO"]
+RUN useradd --create-home --uid 1000 velmo && mkdir -p /var/lib/kerniq && chown velmo /var/lib/kerniq
+USER velmo
+ENV PATH="/src/engines/keras/.venv/bin:$PATH" VELMO_WORKER_CONCURRENCY=1
+CMD ["sh", "-c", "celery -A velmo_keras.worker worker -Q tensorflow -n keras@%h --concurrency=${VELMO_WORKER_CONCURRENCY} --loglevel=INFO"]

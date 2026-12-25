@@ -1,8 +1,8 @@
 import pytest
 import torch
 
-from kerniq_api.netspec import LAYERS, TEMPLATES, SpecError, infer
-from kerniq_torch.build import build
+from velmo_api.netspec import LAYERS, TEMPLATES, SpecError, infer
+from velmo_torch.build import build
 
 
 @pytest.mark.parametrize("name", list(TEMPLATES))
@@ -65,7 +65,7 @@ NEW_LAYERS = [
 
 @pytest.mark.parametrize("shape,layers", NEW_LAYERS)
 def test_new_layers_match_spec(shape, layers):
-    from kerniq_api.netspec import infer
+    from velmo_api.netspec import infer
 
     spec = infer(layers, shape, 3)
     model = build(layers, shape, 3)
@@ -75,7 +75,7 @@ def test_new_layers_match_spec(shape, layers):
 
 @pytest.mark.parametrize("scheme", ["xavier_uniform", "kaiming_normal", "orthogonal"])
 def test_init_weights(scheme):
-    from kerniq_torch.build import init_weights
+    from velmo_torch.build import init_weights
 
     model = build([{"type": "dense", "params": {"units": 8}}, {"type": "output"}], [4], 2)
     init_weights(model, scheme)

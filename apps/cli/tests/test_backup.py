@@ -2,7 +2,7 @@ import tarfile
 
 import pytest
 
-from kerniq_cli import backup
+from velmo_cli import backup
 
 
 def _home(tmp_path):
@@ -30,7 +30,7 @@ def test_backup_skips_live_database_and_caches(tmp_path):
     assert not any("postgres" in n or "cache" in n for n in names)
     assert m["counts"] == {"data": 1, "models": 0, "artifacts": 1}
     assert oct(out.stat().st_mode)[-3:] == "600"
-    assert backup.read_manifest(out)["kerniq"] == "0.1.0"
+    assert backup.read_manifest(out)["velmo"] == "0.1.0"
 
 
 def test_restore_moves_old_files_aside_and_unpacks(tmp_path):
@@ -64,5 +64,5 @@ def test_not_a_backup(tmp_path):
     p = tmp_path / "x.tar.gz"
     with tarfile.open(p, "w:gz"):
         pass
-    with pytest.raises(ValueError, match="isn't a KERNIQ backup"):
+    with pytest.raises(ValueError, match="isn't a Velmo backup"):
         backup.read_manifest(p)

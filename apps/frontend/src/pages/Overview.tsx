@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Area, AreaChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { fmt } from '@/components/charts'
+import { HardwareDetails } from '@/components/HardwareDetails'
 import { HardwareCards } from '@/components/HardwareStrip'
 import { PageHeader } from '@/components/AppShell'
 import { ProjectDialog } from '@/components/ProjectDialog'
@@ -27,10 +28,10 @@ const OUTCOMES = [
 
 function Card({ icon, title, action, children, className }: { icon: ReactNode; title: string; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cn('rounded-3xl border border-line bg-panel p-5', className)}>
+    <section className={cn('rounded-2xl border border-line bg-panel p-5', className)}>
       <header className="mb-4 flex items-center gap-3">
-        <span className="grid size-9 place-items-center rounded-xl bg-accent/10 text-accent [&_svg]:size-4">{icon}</span>
-        <h2 className="flex-1 text-[15px] font-semibold">{title}</h2>
+        <span className="grid size-8 place-items-center rounded-lg bg-accent/10 text-accent [&_svg]:size-4">{icon}</span>
+        <h2 className="flex-1 text-[14px] font-semibold">{title}</h2>
         {action}
       </header>
       {children}
@@ -248,6 +249,7 @@ export function OverviewPage() {
         actions={<Button variant="primary" onClick={() => setNewProject(true)}><Plus />New project</Button>} />
       <div className="space-y-5 bg-canvas px-4 py-6 sm:px-8">
         <HardwareCards />
+        <HardwareDetails />
         <div className="grid gap-5 xl:grid-cols-3 [&>*]:min-w-0">
           <RunsCard runs={all} />
           <OutcomesCard runs={all} />

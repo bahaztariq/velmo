@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button'
 import { ModelFiles, ModelTest } from '@/pages/ExperimentDetail'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
-import { DeployPanel } from '@/components/Deploy'
 import { ChatTest, Samples } from '@/components/FineTuneRun'
 import { Select } from '@/components/ui/input'
 import { Empty, ErrorText, Panel } from '@/components/ui/misc'
@@ -28,8 +27,6 @@ export function Release({ stage, runs }: { stage: string; runs: Experiment[] }) 
     {stage === 'test' && exp.data && files.isSuccess && (files.data.some(a => a.kind === 'model')
       ? <ModelTest key={id} exp={exp.data} classic={files.data.some(a => a.format === 'joblib')} />
       : <Empty title="No saved model for this run" />)}
-    {stage === 'deploy' && files.isSuccess && (files.data.some(a => a.kind === 'model')
-      ? <DeployPanel key={id} exp={selected} /> : <Empty title="No model file available" />)}
     {stage === 'playground' && exp.data && <div key={id}><ChatTest exp={exp.data} /><Samples exp={exp.data} /></div>}
     {stage === 'export' && exp.data && <ExportModel key={id} exp={exp.data} />}
   </div>
@@ -43,7 +40,7 @@ function ExportModel({ exp }: { exp: Experiment }) {
       <div className="flex flex-wrap items-center gap-4 p-4">
         {['sklearn', 'pytorch', 'keras'].includes(exp.framework) &&
           <Button onClick={() => setOpen(true)}>View Python code</Button>}
-        <a className="text-accent" download={`kerniq-${exp.id}.json`}
+        <a className="text-accent" download={`velmo-${exp.id}.json`}
           href={'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(exp.config, null, 2))}>Download configuration</a>
       </div>
     </Panel>

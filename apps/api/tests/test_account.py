@@ -5,9 +5,9 @@ import time
 from conftest import register
 from httpx import ASGITransport, AsyncClient
 
-from kerniq_api import mailer
-from kerniq_api.main import app
-from kerniq_api.security import totp_code, totp_step
+from velmo_api import mailer
+from velmo_api.main import app
+from velmo_api.security import totp_code, totp_step
 
 
 async def _fresh():
@@ -18,7 +18,7 @@ async def test_api_token_acts_as_its_user_and_can_be_revoked(client, user, works
     r = await client.post("/api/auth/tokens", json={"name": "notebook", "expires_days": 30})
     assert r.status_code == 201, r.text
     raw, tid = r.json()["token"], r.json()["id"]
-    assert raw.startswith("kq_") and r.json()["prefix"] == raw[:10]
+    assert raw.startswith("vl_") and r.json()["prefix"] == raw[:10]
     listed = (await client.get("/api/auth/tokens")).json()
     assert [t["name"] for t in listed] == ["notebook"] and "token" not in listed[0]
 
@@ -28,7 +28,7 @@ async def test_api_token_acts_as_its_user_and_can_be_revoked(client, user, works
         assert (await bot.get("/api/workspaces", headers=h)).json()[0]["id"] == workspace["id"]
         # A token can't mint more tokens or change account security.
         assert (await bot.post("/api/auth/tokens", json={"name": "x"}, headers=h)).status_code == 403
-        assert (await bot.get("/api/auth/me", headers={"Authorization": "Bearer kq_wrong"})).status_code == 401
+        assert (await bot.get("/api/auth/me", headers={"Authorization": "Bearer vl_wrong"})).status_code == 401
         assert (await client.delete(f"/api/auth/tokens/{tid}")).status_code == 204
         assert (await bot.get("/api/auth/me", headers=h)).status_code == 401
 
@@ -72,7 +72,7 @@ async def test_reset_by_email_does_not_reveal_accounts(client, user, monkeypatch
 async def test_two_factor_sign_in(client, user):
     setup = (await client.post("/api/auth/2fa/setup")).json()
     secret = setup["secret"]
-    assert setup["uri"].startswith("otpauth://totp/KERNIQ:")
+    assert setup["uri"].startswith("otpauth://totp/Velmo:")
     assert (await client.post("/api/auth/2fa/enable", json={"code": "000000"})).status_code == 422
     codes = (await client.post("/api/auth/2fa/enable", json={"code": totp_code(secret, totp_step())})).json()["recovery_codes"]
     assert len(codes) == 8 and (await client.get("/api/auth/me")).json()["totp_enabled"]

@@ -4,7 +4,7 @@ import { ScrollFade, useScrollFade } from '@/components/foundations/scroll-fade/
 import * as DM from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  Boxes, Check, ChevronsUpDown, Code2, Cpu, Database, FlaskConical, FolderKanban, LayoutGrid, LogOut, Menu, Moon, Plus, Settings, Sun, Timer,
+  Boxes, Check, ChevronsUpDown, Code2, Database, FlaskConical, FolderKanban, LayoutGrid, LogOut, Menu, Moon, Plus, Settings, Sun, Timer,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
@@ -33,8 +33,7 @@ const NAV: { to: string; label: string; icon: ReactNode; group?: string }[] = [
   { to: '/models', label: 'Model Registry', icon: <Boxes /> },
   { to: '/deployments', label: 'Deployments', icon: <RiRocketLine /> },
   { to: '/jobs', label: 'Training Jobs', icon: <Timer /> },
-  { to: '/compute', group: 'Infrastructure', label: 'Compute', icon: <Cpu /> },
-  { to: '/storage', label: 'Storage', icon: <RiHardDrive2Line /> },
+  { to: '/storage', group: 'Infrastructure', label: 'Storage', icon: <RiHardDrive2Line /> },
 ]
 
 function NavItem({ to, label, icon }: (typeof NAV)[number]) {
@@ -187,7 +186,7 @@ export function AppShell() {
       <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-line bg-panel/95 px-3 backdrop-blur lg:hidden">
         <button onClick={() => setOpen(true)} className="grid size-9 place-items-center rounded-lg text-dim hover:bg-hover hover:text-fg" aria-label="Open menu"><Menu className="size-5" /></button>
         <LogoMark size={22} />
-        <span className="flex-1 font-display text-[15px] font-bold tracking-[-0.02em]">kerniq</span>
+        <span className="flex-1 font-display text-[15px] font-bold tracking-[-0.02em]">velmo</span>
         <QuickSearch />
         <NotificationBell />
       </header>

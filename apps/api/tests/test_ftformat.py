@@ -1,6 +1,6 @@
 import pytest
 
-from kerniq_api.ftformat import FormatError, convert, detect, memory_estimate_gb
+from velmo_api.ftformat import FormatError, convert, detect, memory_estimate_gb
 
 
 def test_detects_formats():

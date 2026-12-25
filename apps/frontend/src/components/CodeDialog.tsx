@@ -41,7 +41,7 @@ export function CodeDialog({ open, onOpenChange, title, load, config, onApply }:
     setTimeout(() => setCopied(false), 1500)
   }
   const download = () => {
-    const name = view === 'python' ? data?.filename ?? 'train.py' : 'kerniq-setup.json'
+    const name = view === 'python' ? data?.filename ?? 'train.py' : 'velmo-setup.json'
     const url = URL.createObjectURL(new Blob([shown], { type: view === 'python' ? 'text/x-python' : 'application/json' }))
     const a = Object.assign(document.createElement('a'), { href: url, download: name })
     a.click()

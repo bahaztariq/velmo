@@ -1,6 +1,6 @@
 import { useDatasetChoice } from '@/lib/selection'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Code2, Play, Search } from 'lucide-react'
+import { AlertTriangle, Code2, Play, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { CodeDialog } from '@/components/CodeDialog'
@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
 import { AutoMLForm } from './AutoMLForm'
 import { ForecastForm } from './ForecastForm'
 import { NetworkBuilder } from './NetworkBuilder'
-import { stripIds } from './PreprocessTab'
+import { StepsSummary, stripIds } from './PreprocessTab'
 import { usePipeline } from '@/hooks/usePipeline'
 import { PipelinePicker } from './PipelinePicker'
 
@@ -29,6 +29,21 @@ const RECOMMENDED: Step[] = [
 ]
 type Range = { min: number; max: number } | (string | number | boolean)[]
 const searchable = (p: ParamSpec) => ['int', 'float', 'choice'].includes(p.type) && !(p.type !== 'choice' && (p.min == null || p.max == null)) && !['n_jobs', 'verbose'].includes(p.name)
+
+const MANY_FITS = 1000
+
+/** How many models a search trains. Mirrors the classic engine: ranges become 5 points on a grid, and search uses 3 folds by default. */
+function searchSize(method: string, space: Record<string, Range>, specs: ParamSpec[], trials: number, folds: number, repeats: number) {
+  const grid = Object.entries(space).reduce((n, [name, r]) => {
+    if (Array.isArray(r)) return n * r.length
+    const p = specs.find((s) => s.name === name)
+    const points = [0, 1, 2, 3, 4].map((i) => (p?.log && r.min > 0 ? r.min * (r.max / r.min) ** (i / 4) : r.min + ((r.max - r.min) * i) / 4))
+    return n * (p?.type === 'int' ? new Set(points.map(Math.round)).size : points.length)
+  }, 1)
+  const combinations = method === 'grid' ? grid : trials
+  const rounds = Math.max(2, folds || 3) * repeats
+  return { combinations, rounds, fits: combinations * rounds }
+}
 
 export function ModelTab({ project, flow, transform }: { project: Project; flow: string; transform: boolean }) {
   const [forecast, setForecast] = useState(false)
@@ -143,6 +158,8 @@ function ClassicModel({ project }: { project: Project }) {
   if (datasets.isSuccess && !datasets.data?.length) return <Panel><Empty title="No tabular datasets yet">Add one under Data to train a model.</Empty></Panel>
   if (!catalog.data || !spec) return null
   const multi = task === 'regression' && moreTargets.length > 0
+  const size = method !== 'none' && supervised && !multi && Object.keys(space).length > 0
+    ? searchSize(method, space, spec.params, trials, folds, cvStrategy === 'repeated' ? repeats || 3 : 1) : null
   const featureChoices = columns.filter((c) => c !== target && !(multi && moreTargets.includes(c)))
 
   return (
@@ -168,7 +185,8 @@ function ClassicModel({ project }: { project: Project }) {
           </div>
         </Panel>
 
-        <PipelinePicker pipeline={pipeline} flow="classic" />
+        <PipelinePicker pipeline={pipeline} flow="classic"
+          summary={<StepsSummary catalog={catalog.data} steps={pipeline.steps} split={`Split ${100 - testSize - valSize} / ${valSize} / ${testSize}`} />} />
 
         <Panel title={`${spec.label} settings`}>
           <div className="grid gap-4 p-4 md:grid-cols-3">
@@ -246,6 +264,7 @@ function ClassicModel({ project }: { project: Project }) {
                       )
                     })}
                   </div>
+                  {size && <SearchSize method={method} {...size} />}
                 </>
               )}
             </div>
@@ -297,6 +316,7 @@ function ClassicModel({ project }: { project: Project }) {
         <Panel title="Run">
           <div className="space-y-3 p-4">
             <Field label="Run name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder={`${spec.label} on ${ds?.name ?? 'data'}`} /></Field>
+            {size && size.fits > MANY_FITS && <SearchSize method={method} {...size} />}
             <ErrorText error={launch.error} />
             <Button variant="primary" className="w-full" disabled={pipeline.missing || launch.isPending || !dsId}><Play />{launch.isPending ? 'Starting…' : 'Start training'}</Button>
             <Button type="button" className="w-full" disabled={!dsId || pipeline.missing} onClick={() => setShowCode(true)}><Code2 />View or edit as code</Button>
@@ -307,5 +327,17 @@ function ClassicModel({ project }: { project: Project }) {
       <CodeDialog open={showCode} onOpenChange={setShowCode} title={`${spec.label} as code`} load={() => api.setupCode(project.id, body())}
         config={{ task, algorithm, ...config() }} onApply={applySetup} />
     </form>
+  )
+}
+
+function SearchSize({ method, combinations, rounds, fits }: { method: string; combinations: number; rounds: number; fits: number }) {
+  const n = (v: number) => v.toLocaleString()
+  const sum = `${n(combinations)} ${method === 'grid' ? 'combinations' : 'trials'} × ${n(rounds)} folds = ${n(fits)} models to train.`
+  if (fits <= MANY_FITS) return <p className="text-xs text-dim">{sum}</p>
+  return (
+    <p role="status" className="flex items-start gap-2 rounded-md px-3 py-2 text-xs text-sun ring-1 ring-inset ring-sun/40">
+      <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+      <span>{sum} This can take hours. {method === 'grid' ? 'Search fewer settings, or use Random or Bayesian, which stop after a set number of trials.' : 'Lower the trials or folds to finish sooner.'}</span>
+    </p>
   )
 }

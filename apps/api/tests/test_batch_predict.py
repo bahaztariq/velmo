@@ -5,7 +5,7 @@ import pyarrow.parquet as pq
 from test_deployments import _completed_run
 from test_experiments import body, dataset, queued  # noqa: F401 - fixtures
 
-from kerniq_api import jobs
+from velmo_api import jobs
 
 
 async def test_predict_file_and_dataset(client, project, dataset, queued, db_session, tmp_path, monkeypatch):  # noqa: F811
@@ -24,7 +24,7 @@ async def test_predict_file_and_dataset(client, project, dataset, queued, db_ses
     assert out["format"] == "parquet" and out["versions"][0]["row_count"] == 2 and "new predictions" in out["name"]
     r = await client.post(f"/api/experiments/{exp['id']}/predict-batch", data={"dataset_id": dataset["id"], "name": "Scored churn"})
     assert r.status_code == 201 and r.json()["name"] == "Scored churn"
-    assert [c[0] for c in calls] == ["kerniq.classic.predict_file"] * 2 and calls[1][1] == "csv"
+    assert [c[0] for c in calls] == ["velmo.classic.predict_file"] * 2 and calls[1][1] == "csv"
     assert (await client.post(f"/api/experiments/{exp['id']}/predict-batch")).status_code == 422
 
 

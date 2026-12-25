@@ -1,5 +1,5 @@
 // Chart building blocks on BoardUI chart tokens (chart-1..5, chart-track, chart-cursor).
-// Kerniq re-steps chart-1..5 in index.css so adjacent series pass a colour-vision check.
+// Velmo re-steps chart-1..5 in index.css so adjacent series pass a colour-vision check.
 import type { ReactNode } from 'react'
 import {
   Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis,
@@ -27,9 +27,9 @@ export const fmt = (v: unknown) => {
 
 export function ChartFrame({ title, note, children, height = 220, legend }: { title: ReactNode; note?: ReactNode; children: ReactNode; height?: number; legend?: ReactNode }) {
   return (
-    <figure className="rounded-2xl border border-line bg-background-secondary-default">
+    <figure className="rounded-2xl border border-line bg-panel">
       <figcaption className="flex items-baseline justify-between gap-3 border-b border-line px-4 py-2.5">
-        <span className="text-[13px] font-medium">{title}</span>
+        <span className="text-[14px] font-semibold">{title}</span>
         {note && <span className="truncate text-[11px] text-faint">{note}</span>}
       </figcaption>
       {legend && <div className="flex flex-wrap gap-3 px-4 pt-3 text-[11px] text-dim">{legend}</div>}

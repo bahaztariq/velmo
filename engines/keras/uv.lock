@@ -1036,7 +1036,7 @@ wheels = [
 ]
 
 [[package]]
-name = "kerniq-api"
+name = "velmo-api"
 version = "0.1.0"
 source = { editable = "../../apps/api" }
 dependencies = [
@@ -1094,12 +1094,12 @@ dev = [
 ]
 
 [[package]]
-name = "kerniq-keras"
+name = "velmo-keras"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "keras" },
-    { name = "kerniq-api" },
+    { name = "velmo-api" },
     { name = "numpy" },
     { name = "pandas" },
     { name = "pillow" },
@@ -1119,7 +1119,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "keras", specifier = ">=3.16.0" },
-    { name = "kerniq-api", editable = "../../apps/api" },
+    { name = "velmo-api", editable = "../../apps/api" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "pandas", specifier = ">=3.1.2" },
     { name = "pillow", specifier = ">=13.0.0" },

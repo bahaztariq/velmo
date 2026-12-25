@@ -29,7 +29,7 @@ function StatusIcon({ m }: { m: CachedModel }) {
   return <CheckCircle2 className="size-3.5 text-ok" aria-label="Ready" />
 }
 
-/** Add base models: search Hugging Face, type a repo id, or import a folder from ~/.kerniq/models/local. */
+/** Add base models: search Hugging Face, type a repo id, or import a folder from ~/.velmo/models/local. */
 export function AddBaseModel() {
   const qc = useQueryClient()
   const [item, setItem] = useState<HubItem | null>(null)
@@ -53,7 +53,7 @@ export function AddBaseModel() {
         <ErrorText error={download.error} />
       </div>
       <div className="space-y-3">
-        <Field label="From this computer" hint={<>Copy a model folder (with config.json) into <code className="font-mono">{folders.data?.host_hint ?? '~/.kerniq/models/local'}</code>, then pick it here.</>}>
+        <Field label="From this computer" hint={<>Copy a model folder (with config.json) into <code className="font-mono">{folders.data?.host_hint ?? '~/.velmo/models/local'}</code>, then pick it here.</>}>
           <Select value={folder} onChange={(e) => setFolder(e.target.value)} className="w-full">
             <option value="">{folders.data?.folders.length ? 'Choose a folder' : 'No model folders found yet'}</option>
             {folders.data?.folders.map((f) => <option key={f} value={f}>{f}</option>)}

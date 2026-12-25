@@ -1,9 +1,11 @@
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Select } from '@/components/ui/input'
 import { ErrorText, Panel } from '@/components/ui/misc'
 import type { usePipeline } from '@/hooks/usePipeline'
 
-export function PipelinePicker({ pipeline, flow }: { pipeline: ReturnType<typeof usePipeline>; flow: 'classic' | 'automl' }) {
+/** `summary` replaces the plain list of steps, for forms that know more about the run (such as the split). */
+export function PipelinePicker({ pipeline, flow, summary }: { pipeline: ReturnType<typeof usePipeline>; flow: 'classic' | 'automl'; summary?: ReactNode }) {
   const { project, dataset, choice, choose, saved, steps, options, missing, list } = pipeline
   const editor = `/projects/${project}/preprocessing?flow=${flow}&dataset=${dataset}`
   return <Panel title="Preprocessing pipeline">
@@ -20,9 +22,9 @@ export function PipelinePicker({ pipeline, flow }: { pipeline: ReturnType<typeof
         <Link className="text-accent" to={editor}>+ New pipeline</Link>
       </div>
       <ErrorText error={list.error} />
-      <p className="text-body-2-regular text-dim">{missing ? 'Select an available pipeline before training.'
+      {summary && !missing ? summary : <p className="text-body-2-regular text-dim">{missing ? 'Select an available pipeline before training.'
         : flow === 'automl' && choice.id === 'recommended' ? 'AutoML selects transformations from your training data.'
-        : steps.length ? steps.map(s => s.type.replaceAll('_', ' ')).join(' → ') : 'Use the original values without transformations.'}</p>
+        : steps.length ? steps.map(s => s.type.replaceAll('_', ' ')).join(' → ') : 'Use the original values without transformations.'}</p>}
     </div>
   </Panel>
 }

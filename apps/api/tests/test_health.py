@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from kerniq_api.main import app
+from velmo_api.main import app
 
 
 def test_health_reports_version():

@@ -33,9 +33,9 @@ async def test_login_logout_and_session_required(client, user):
 async def test_password_is_hashed(client, user):
     from sqlalchemy import select
 
-    from kerniq_api.db import get_session
-    from kerniq_api.main import app
-    from kerniq_api.models import User
+    from velmo_api.db import get_session
+    from velmo_api.main import app
+    from velmo_api.models import User
 
     gen = app.dependency_overrides[get_session]()
     db = await anext(gen)

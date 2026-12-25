@@ -2,8 +2,8 @@ import uuid
 
 from starlette.websockets import WebSocket
 
-from kerniq_api.deps import SESSION_COOKIE
-from kerniq_api.routers import live
+from velmo_api.deps import SESSION_COOKIE
+from velmo_api.routers import live
 
 
 async def test_project_socket_requires_valid_session(client, project, db_session, monkeypatch):

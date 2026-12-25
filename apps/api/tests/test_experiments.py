@@ -2,7 +2,7 @@ import uuid
 
 import pytest
 
-from kerniq_api import jobs
+from velmo_api import jobs
 
 CSV = b"age,plan,usage,churn\n" + b"".join(
     f"{20 + i % 50},{['basic', 'pro', 'team'][i % 3]},{(i * 7) % 13 / 2},{'yes' if i % 4 == 0 else 'no'}\n".encode()
@@ -98,9 +98,9 @@ async def test_cancel_reproduce_delete(client, project, dataset, queued, monkeyp
 
 
 async def test_metrics_series_and_compare(client, project, dataset, queued):
-    from kerniq_api.db import get_session
-    from kerniq_api.main import app
-    from kerniq_api.models import ExperimentMetric
+    from velmo_api.db import get_session
+    from velmo_api.main import app
+    from velmo_api.models import ExperimentMetric
 
     exp = (await client.post(f"/api/projects/{project['id']}/experiments", json=body(dataset))).json()
     gen = app.dependency_overrides[get_session]()
@@ -118,7 +118,7 @@ async def test_metrics_series_and_compare(client, project, dataset, queued):
 async def test_other_users_cannot_see(client, project, dataset, queued, monkeypatch):
     from conftest import register
 
-    from kerniq_api.config import get_settings
+    from velmo_api.config import get_settings
 
     exp = (await client.post(f"/api/projects/{project['id']}/experiments", json=body(dataset))).json()
     monkeypatch.setattr(get_settings(), "allow_signup", True)
@@ -168,7 +168,7 @@ async def test_pipeline_preview_uses_worker(client, project, dataset, monkeypatc
     monkeypatch.setattr(jobs, "run_sync", lambda name, args, queue, timeout: calls.append((name, queue)) or {"ok": 1})
     r = await client.post(f"/api/projects/{project['id']}/pipelines/preview",
                           json={"dataset_id": dataset["id"], "steps": []})
-    assert r.json() == {"ok": 1} and calls == [("kerniq.classic.preview", "classic")]
+    assert r.json() == {"ok": 1} and calls == [("velmo.classic.preview", "classic-quick")]
 
 
 async def test_notifications(client, user):

@@ -1,4 +1,4 @@
-// Typed client for the Kerniq API. Cookies carry the session.
+// Typed client for the Velmo API. Cookies carry the session.
 
 export class ApiError extends Error {
   status: number
@@ -8,18 +8,18 @@ export class ApiError extends Error {
   }
 }
 
+async function failure(res: Response): Promise<ApiError> {
+  const detail = (await res.json().catch(() => null))?.detail
+  return new ApiError(res.status, typeof detail === 'string' ? detail : Array.isArray(detail) ? detail.map((d) => d.msg).join(', ') : res.statusText)
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
   const res = await fetch(`/api${path}`, { ...init, headers, credentials: 'same-origin' })
   if (res.status === 204) return undefined as T
-  const body = await res.json().catch(() => null)
-  if (!res.ok) {
-    const detail = body?.detail
-    const msg = typeof detail === 'string' ? detail : Array.isArray(detail) ? detail.map((d) => d.msg).join(', ') : res.statusText
-    throw new ApiError(res.status, msg)
-  }
-  return body as T
+  if (!res.ok) throw await failure(res)
+  return (await res.json().catch(() => null)) as T
 }
 
 const json = (method: string, data?: unknown): RequestInit => ({ method, body: data === undefined ? undefined : JSON.stringify(data) })
@@ -70,14 +70,14 @@ export type Experiment = {
   finished_at: string | null; created_at: string; created_by: string; results?: Record<string, any>
 }
 export type Artifact = { id: string; experiment_id: string; kind: string; format: string; size_bytes: number; meta: Record<string, any>; created_at: string }
-export type ParamSpec = { name: string; type: 'int' | 'float' | 'choice' | 'bool' | 'columns' | 'text' | 'code' | 'dataset' | 'multi'; default: any; min?: number; max?: number; log?: boolean; choices?: string[]; choice_labels?: Record<string, string>; placeholder?: string }
+export type ParamSpec = { name: string; type: 'int' | 'float' | 'choice' | 'bool' | 'columns' | 'text' | 'code' | 'dataset' | 'multi'; default: any; min?: number; max?: number; log?: boolean; choices?: string[]; choice_labels?: Record<string, string>; placeholder?: string; required?: boolean }
 export type Algorithm = { task: string; label: string; cls: string; params: ParamSpec[] }
 export type StepSpec = { label: string; group: string; stage: 'rows' | 'fit' | 'train_rows'; params: ParamSpec[] }
 export type Catalog = { tasks: string[]; supervised: string[]; algorithms: Record<string, Algorithm>; preprocessing: Record<string, StepSpec>; scoring: Record<string, string[]>; split_methods: string[]; cv_strategies: string[]; automl_candidates?: Record<string, string[]> }
 export type Step = { id?: string; type: string; params: Record<string, any> }
 export type Pipeline = { id: string; project_id: string; name: string; dataset_id: string | null; steps: Step[]; graph: Record<string, any>; updated_at: string }
 export type Frame = { columns: string[]; rows: Record<string, unknown>[]; shape: [number, number] }
-export type PipelinePreview = { before: Frame; after: Frame; sampled: boolean; missing_after: number }
+export type PipelinePreview = { before: Frame; after: Frame; sampled: boolean; missing_after: number; skipped: string[] }
 export type EdaMeta = { rows_used: number; rows_scanned: number; sampled: boolean; total_rows: number | null; version: number }
 export type ColumnSummary = {
   name: string; type: string; kind: 'numeric' | 'categorical'; missing: number; missing_pct: number; unique: number
@@ -226,6 +226,8 @@ export const api = {
   setRateLimit: (id: string, rate_limit: number | null) => request<DeploymentT>(`/deployments/${id}/rate-limit`, json('PUT', { rate_limit })),
   monitoring: (id: string, hours: number) => request<Monitoring>(`/deployments/${id}/monitoring?hours=${hours}`),
   deleteDeployment: (id: string) => request<void>(`/deployments/${id}`, { method: 'DELETE' }),
+  /** Calls a deployed endpoint the way a client would, with its API key instead of the session. */
+  serve: (id: string, key: string, body: unknown) => request<Record<string, unknown>>(`/serve/${id}/predict`, { method: 'POST', body: JSON.stringify(body), headers: { Authorization: `Bearer ${key}` } }),
   snippets: (id: string) => request<Snippets>(`/deployments/${id}/snippets`),
   bundleUrl: (id: string) => `/api/deployments/${id}/bundle`,
 
@@ -263,7 +265,14 @@ export const api = {
   createPipeline: (projectId: string, d: Omit<Pipeline, 'id' | 'project_id' | 'updated_at'>) => request<Pipeline>(`/projects/${projectId}/pipelines`, json('POST', d)),
   updatePipeline: (id: string, d: Omit<Pipeline, 'id' | 'project_id' | 'updated_at'>) => request<Pipeline>(`/pipelines/${id}`, json('PUT', d)),
   deletePipeline: (id: string) => request<void>(`/pipelines/${id}`, { method: 'DELETE' }),
-  previewPipeline: (projectId: string, d: { dataset_id: string; version?: number; steps: Step[]; task?: string; target?: string }) =>
+  exportCleaned: async (projectId: string, d: { dataset_id: string; steps: Step[]; target?: string; format: 'csv' | 'parquet' }) => {
+    const res = await fetch(`/api/projects/${projectId}/pipelines/export`, { ...json('POST', d), headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin' })
+    if (!res.ok) throw await failure(res)
+    return res.blob()
+  },
+  saveCleaned: (projectId: string, d: { dataset_id: string; steps: Step[]; target?: string; name: string }) =>
+    request<Dataset>(`/projects/${projectId}/pipelines/save-dataset`, json('POST', d)),
+  previewPipeline: (projectId: string, d: { dataset_id: string; version?: number; steps: Step[]; target?: string }) =>
     request<PipelinePreview>(`/projects/${projectId}/pipelines/preview`, json('POST', d)),
 
   eda: <T,>(datasetId: string, kind: string, params: Record<string, string | number | undefined> = {}) => {

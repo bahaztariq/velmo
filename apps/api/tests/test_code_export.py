@@ -2,7 +2,7 @@ import ast
 
 from test_experiments import body, dataset, queued  # noqa: F401
 
-from kerniq_api.netspec import TEMPLATES
+from velmo_api.netspec import TEMPLATES
 
 
 async def test_classic_setup_code(client, project, dataset):  # noqa: F811

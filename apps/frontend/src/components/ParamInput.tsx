@@ -70,7 +70,7 @@ export function ParamInput({ spec, value, onChange, columns = [] }: { spec: Para
     <div className={spec.type === 'bool' ? 'flex items-center justify-between gap-3' : 'space-y-1'}>
       <label htmlFor={id} className="text-xs text-dim">
         {label(spec.name)}
-        {spec.type === 'columns' && <span className="ml-1 text-faint">(none selected means all that apply)</span>}
+        {spec.type === 'columns' && <span className="ml-1 text-faint">({spec.required ? 'pick at least one' : 'none selected means all that apply'})</span>}
         {spec.type === 'multi' && spec.name === 'estimators' && <span className="ml-1 text-faint">(pick at least two)</span>}
       </label>
       {control}

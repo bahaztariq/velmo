@@ -5,8 +5,8 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from kerniq_api import hub, imports
-from kerniq_api.models import DatasetFormat, ImportSource
+from velmo_api import hub, imports
+from velmo_api.models import DatasetFormat, ImportSource
 
 
 @pytest.mark.parametrize("source,raw,expected", [
@@ -74,7 +74,7 @@ async def test_hf_import_creates_dataset(client, project, monkeypatch):
 
 async def test_failed_import_reports_reason(client, project, monkeypatch):
     async def fake_fetch(job_id, ref, options, work):
-        raise PermissionError("This dataset is gated. Set KERNIQ_HF_TOKEN to access it.")
+        raise PermissionError("This dataset is gated. Set VELMO_HF_TOKEN to access it.")
     monkeypatch.setattr(imports, "_fetch_hf", fake_fetch)
     r = await client.post(f"/api/projects/{project['id']}/imports",
                           json={"source": "huggingface", "ref": "meta-llama/private"})
