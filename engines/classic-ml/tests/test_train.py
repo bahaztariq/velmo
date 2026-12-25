@@ -151,3 +151,56 @@ def test_cv_strategies_and_metric(project, churn, strategy):
     assert exp.status == RunStatus.completed, exp.error
     assert 0 < exp.metrics["cv_balanced_accuracy_mean"] <= 1
     assert {"mcc", "balanced_accuracy", "cohen_kappa"} <= {k.removeprefix("test_") for k in exp.metrics}
+
+
+@pytest.mark.parametrize("method", ["grid", "random"])
+def test_search_reports_progress_for_each_combination(project, churn, method, monkeypatch):
+    from kerniq_api.runtime import Run
+
+    seen = []
+    progress = Run.progress
+    monkeypatch.setattr(train, "PROGRESS_EVERY_S", 0)
+    monkeypatch.setattr(Run, "progress", lambda self, f, m=None: (seen.append((f, m)), progress(self, f, m))[1])
+    ds = make_dataset(project, churn)
+    exp = run(make_experiment(project, ds, "classification", "decision_tree", target="churn", preprocessing=STEPS,
+                              search={"method": method, "space": {"max_depth": [2, 3, 4, 5]}, "n_trials": 4}, cv={"folds": 3}))
+    assert exp.status == RunStatus.completed, exp.error
+    steps = [(f, m) for f, m in seen if m and "combination" in m and " of 4" in m]
+    assert [m.split("combination ")[1] for _, m in steps] == ["1 of 4", "2 of 4", "3 of 4", "4 of 4"]
+    assert [f for f, _ in steps] == pytest.approx([0.325, 0.45, 0.575, 0.7])
+
+
+def test_search_matches_scikit_learn_and_skips_invalid_combinations(project, churn):
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import GridSearchCV, StratifiedKFold
+
+    class FakeRun:
+        def progress(self, *a): ...
+        def log(self, *a): ...
+
+    X, y = churn[["usage"]].fillna(0), (churn["churn"] == "yes").astype(int)
+    space = {"penalty": ["l1", "l2"], "C": [0.01, 1.0], "solver": ["lbfgs", "liblinear"]}  # lbfgs can't do l1
+    params, info = train.search_params(FakeRun(), "logistic_regression", {}, {"method": "grid", "space": space}, X, y,
+                                       "classification", 0, {"folds": 3})
+    ref = GridSearchCV(LogisticRegression(max_iter=1000), space, scoring="f1_weighted",
+                       cv=StratifiedKFold(3, shuffle=True, random_state=0)).fit(X, y)
+    assert info["trials"] == 8
+    assert info["best_score"] == pytest.approx(ref.best_score_)
+    assert info["best_params"] == ref.best_params_
+
+
+def test_search_fails_clearly_when_nothing_can_be_trained(project, churn):
+    ds = make_dataset(project, churn)
+    exp = run(make_experiment(project, ds, "classification", "decision_tree", target="churn", preprocessing=STEPS,
+                              search={"method": "grid", "space": {"max_depth": [-1, -2]}}, cv={"folds": 3}))
+    assert exp.status == RunStatus.failed
+    assert "None of the 2 combinations could be trained" in exp.error
+
+
+def test_finished_run_is_not_trained_again(project, churn):
+    ds = make_dataset(project, churn)
+    exp_id = make_experiment(project, ds, "classification", "decision_tree", target="churn", preprocessing=STEPS)
+    first = run(exp_id)
+    assert first.status == RunStatus.completed, first.error
+    again = run(exp_id)  # the queue delivers the same job once more
+    assert again.status == RunStatus.completed and again.finished_at == first.finished_at
