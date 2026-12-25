@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
 import { AutoMLForm } from './AutoMLForm'
 import { ForecastForm } from './ForecastForm'
 import { NetworkBuilder } from './NetworkBuilder'
-import { stripIds } from './PreprocessTab'
+import { StepsSummary, stripIds } from './PreprocessTab'
 import { usePipeline } from '@/hooks/usePipeline'
 import { PipelinePicker } from './PipelinePicker'
 
@@ -185,7 +185,8 @@ function ClassicModel({ project }: { project: Project }) {
           </div>
         </Panel>
 
-        <PipelinePicker pipeline={pipeline} flow="classic" />
+        <PipelinePicker pipeline={pipeline} flow="classic"
+          summary={<StepsSummary catalog={catalog.data} steps={pipeline.steps} split={`Split ${100 - testSize - valSize} / ${valSize} / ${testSize}`} />} />
 
         <Panel title={`${spec.label} settings`}>
           <div className="grid gap-4 p-4 md:grid-cols-3">

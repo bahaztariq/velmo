@@ -22,6 +22,9 @@ import { EdaTab } from './project/EdaTab'
 import { FineTuneTab } from './project/FineTuneTab'
 import { ModelTab } from './project/ModelTab'
 import { PreprocessTab } from './project/PreprocessTab'
+import { DeployTab } from './project/DeployTab'
+import { ResultsPanel } from './project/Pipeline'
+import { useProjectProgress } from './project/progress'
 import { EvaluationTab, ExperimentsTab, TrainingTab } from './project/RunsTabs'
 
 /** Links, databases and S3 files: refresh now, or change how often they refresh. */
@@ -147,6 +150,7 @@ function DataTab({ project }: { project: Project }) {
 }
 
 function OverviewTab({ project }: { project: Project }) {
+  const progress = useProjectProgress(project)
   const qc = useQueryClient()
   const saved = (project.settings.base_model as HubItem | undefined) ?? null
   const save = useMutation({
@@ -158,6 +162,7 @@ function OverviewTab({ project }: { project: Project }) {
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
       <div className="space-y-6">
+        <ResultsPanel project={project} progress={progress} />
         <Panel title="About">
           <p className={cn('px-4 py-3', project.description ? '' : 'text-faint')}>{project.description || 'No description yet. Add one in Settings.'}</p>
         </Panel>
@@ -352,7 +357,8 @@ function Workspace({ p, flow, tab }: { p: Project; flow: Flow; tab: string }) {
       {flow === 'finetune' && <div hidden={!setup}><FineTuneTab project={p} stage={tab} /></div>}
       {tab === 'training' && <TrainingTab project={p} setup={target(flow === 'finetune' ? 'finetune' : 'model')} />}
       {tab === 'evaluation' && <EvaluationTab project={p} completed={finished} />}
-      {['test','playground','export','deploy'].includes(tab) && <Release stage={tab} runs={params.has('run') ? runs.data?.filter(r => r.status === 'completed' && (runFlow(r) === flow || r.id === params.get('run'))) ?? [] : finished} />}
+      {['test','playground','export'].includes(tab) && <Release stage={tab} runs={params.has('run') ? runs.data?.filter(r => r.status === 'completed' && (runFlow(r) === flow || r.id === params.get('run'))) ?? [] : finished} />}
+      {tab === 'deploy' && <DeployTab project={p} run={params.get('run')} />}
       {tab === 'experiments' && <ExperimentsTab project={p} />}
       {tab === 'settings' && <SettingsTab project={p} />}
     </div>

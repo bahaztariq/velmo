@@ -4,7 +4,7 @@ import { ScrollFade, useScrollFade } from '@/components/foundations/scroll-fade/
 import * as DM from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  Boxes, Check, ChevronsUpDown, Code2, Cpu, Database, FlaskConical, FolderKanban, LayoutGrid, LogOut, Menu, Moon, Plus, Settings, Sun, Timer,
+  Boxes, Check, ChevronsUpDown, Code2, Database, FlaskConical, FolderKanban, LayoutGrid, LogOut, Menu, Moon, Plus, Settings, Sun, Timer,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
@@ -33,8 +33,7 @@ const NAV: { to: string; label: string; icon: ReactNode; group?: string }[] = [
   { to: '/models', label: 'Model Registry', icon: <Boxes /> },
   { to: '/deployments', label: 'Deployments', icon: <RiRocketLine /> },
   { to: '/jobs', label: 'Training Jobs', icon: <Timer /> },
-  { to: '/compute', group: 'Infrastructure', label: 'Compute', icon: <Cpu /> },
-  { to: '/storage', label: 'Storage', icon: <RiHardDrive2Line /> },
+  { to: '/storage', group: 'Infrastructure', label: 'Storage', icon: <RiHardDrive2Line /> },
 ]
 
 function NavItem({ to, label, icon }: (typeof NAV)[number]) {

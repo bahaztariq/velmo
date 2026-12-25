@@ -23,7 +23,7 @@ export function FineTuneCharts({ exp, series }: { exp: Experiment; series?: Reco
       {tiles.length > 0 && (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {tiles.map(([k, label]) => (
-            <div key={k} className="rounded-lg border border-line bg-panel px-4 py-3">
+            <div key={k} className="rounded-2xl border border-line bg-panel px-4 py-3">
               <p className="text-[11px] text-faint">{label}</p>
               <p className="tabular text-lg font-semibold">{k.includes('param') || k.endsWith('rows') || k === 'steps' ? Number(exp.metrics[k]).toLocaleString() : fmt(exp.metrics[k])}</p>
             </div>
