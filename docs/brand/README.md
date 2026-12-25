@@ -2,11 +2,10 @@
 
 ## Mark
 
-`kerniq-mark.svg`: a square split into eight wedges that turn slightly around an
-open center, like a kernel bursting outward. Each wedge takes one colour, running
-round the palette clockwise from the top: pink, violet, royal blue, sky blue,
-green, yellow, orange, red-orange. `mark-preview.png` shows it at app sizes on
-light and dark backgrounds.
+`kerniq-mark.svg`: a V made of two rounded strokes, one pink and one royal blue,
+that join at an orange node, like a connection in a neural network. The colours
+are solid, with no blend modes, so the mark looks the same on any background.
+`mark-preview.png` shows it at app sizes on light and dark backgrounds.
 
 Wordmark: **kerniq** in lowercase, Inter Display Bold, letter-spacing −3%.
 
