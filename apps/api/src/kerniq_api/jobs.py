@@ -6,8 +6,12 @@ worker image and listens on its own queue.
 """
 
 import os
+from time import time
+from typing import ClassVar
+from weakref import WeakSet
 
 from celery import Celery
+from kombu.transport import redis as redis_transport
 
 from kerniq_api.config import get_settings
 from kerniq_api.models import Framework
@@ -26,6 +30,38 @@ ENVIRONMENTS = {
     "tensorflow": ("tensorflow", "TensorFlow and Keras, plus pandas and NumPy"),
     "finetune": ("finetune", "Transformers, PEFT, TRL, datasets and PyTorch"),
 }
+
+
+class KeepAliveQoS(redis_transport.QoS):
+    """Keeps a job that is still being worked on from being handed out again.
+
+    Redis has no idea whether a worker is alive, so Celery redelivers any unfinished job after the
+    visibility timeout (an hour), even while it is running. Here each worker renews the timestamp of
+    the jobs it holds, every time it is about to look for expired ones (about every 10 seconds, in the
+    worker's main process). A job is then redelivered only when its worker stopped renewing it.
+    """
+
+    _all: ClassVar[WeakSet] = WeakSet()
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._all.add(self)
+
+    def renew(self) -> None:
+        held = [tag for tag in list(self._delivered or ()) if tag not in self._dirty]
+        if held:
+            with self.channel.conn_or_acquire() as client:  # xx: never bring back a job that was just acknowledged
+                client.zadd(self.unacked_index_key, dict.fromkeys(held, time()), xx=True)
+
+    def restore_visible(self, *args, **kwargs):
+        # The channel that looks for expired jobs isn't always the one that holds them.
+        for qos in list(self._all):
+            if qos.channel.connection is not None:  # closed channels hold nothing
+                qos.renew()
+        return super().restore_visible(*args, **kwargs)
+
+
+redis_transport.Channel.QoS = KeepAliveQoS
 
 celery_app = Celery("kerniq", broker=get_settings().redis_url, backend=get_settings().redis_url)
 celery_app.conf.update(
