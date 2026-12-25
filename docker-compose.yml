@@ -97,7 +97,7 @@ services:
 
   # Classic ML engine. Runs training jobs from the "classic" queue; user code in
   # preprocessing steps runs here, never in the API.
-  worker-classic:
+  worker-classic: &worker-classic
     <<: *restart
     image: velmo/worker-classic:${VELMO_VERSION:-dev}
     build:
@@ -118,6 +118,12 @@ services:
       api: { condition: service_healthy }
     stop_grace_period: 60s
     networks: [internal]
+
+  # Same engine for short jobs someone is waiting for: pipeline previews, cleaned datasets, predictions.
+  # Separate from training, so a long run never makes them wait.
+  worker-quick:
+    <<: *worker-classic
+    command: ["sh", "-c", "celery -A velmo_classic.worker worker -Q classic-quick -n quick@%h --concurrency=2 --loglevel=INFO"]
 
   # PyTorch engine on the "torch" queue. The CLI starts the CPU service, or the
   # GPU one when it finds an NVIDIA GPU and the Container Toolkit (COMPOSE_PROFILES).

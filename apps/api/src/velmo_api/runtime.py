@@ -7,7 +7,9 @@ API reads, so a job's progress survives page reloads and API restarts.
 import os
 import platform
 import shutil
+import signal
 import socket
+import threading
 import traceback
 import uuid
 from contextlib import contextmanager, suppress
@@ -106,9 +108,12 @@ class Run:
         events.publish(self.project_id, self.id, {"type": "status", "experiment_id": str(self.id),
                                                   **{k: v for k, v in values.items() if k != "results"}})
 
-    def check_cancelled(self) -> None:
+    def _status(self) -> RunStatus | None:
         with session() as s:
-            status = s.scalar(select(Experiment.status).where(Experiment.id == self.id))
+            return s.scalar(select(Experiment.status).where(Experiment.id == self.id))
+
+    def check_cancelled(self) -> None:
+        status = self._status()
         if status == RunStatus.cancelled:
             raise Cancelled
         if status == RunStatus.paused:
@@ -157,6 +162,8 @@ class Run:
         self._notify("completed")
 
     def fail(self, exc: BaseException) -> None:
+        if not isinstance(exc, (Cancelled, Paused)) and self._status() == RunStatus.cancelled:
+            exc = Cancelled()  # stopped by the signal that cancelling sends, not by a fault
         if isinstance(exc, Cancelled):
             self._update(message="Cancelled", finished_at=datetime.now(UTC))
             return
@@ -189,6 +196,37 @@ class Run:
             return Path(v.storage_path), ds.format.value
 
 
+CANCEL_POLL_S = 3.0
+CANCEL_GRACE_S = 10.0
+
+
+@contextmanager
+def stop_when_cancelled(run: Run):
+    """End this worker process if its run is cancelled and doesn't stop by itself.
+
+    A run notices a cancel between steps, but one step can be a single library call of many minutes, and
+    Python handles the SIGTERM that Celery sends only once that call returns. Celery also signals just one
+    process per job, so a second copy of the job would carry on. Every copy therefore watches for itself.
+    The pool replaces the process, and the job isn't queued again.
+    """
+    done = threading.Event()
+
+    def watch() -> None:
+        while not done.wait(CANCEL_POLL_S):
+            with suppress(Exception):  # the database may be briefly unreachable; look again next time
+                if run._status() == RunStatus.cancelled:
+                    if not done.wait(CANCEL_GRACE_S):
+                        os.kill(os.getpid(), signal.SIGKILL)
+                    return
+
+    if run.task_id:  # only inside a worker, where the process is ours to end
+        threading.Thread(target=watch, name="cancel-watch", daemon=True).start()
+    try:
+        yield
+    finally:
+        done.set()
+
+
 def run_training(experiment_id: str, task_id: str, train_fn) -> None:
     """Common wrapper: lifecycle, error capture. train_fn(run) does the actual work."""
     run = Run(experiment_id, task_id)
@@ -201,7 +239,8 @@ def run_training(experiment_id: str, task_id: str, train_fn) -> None:
 
         placed = scheduling.place(run)
         run._update(hardware={**hardware_info(), "placement": placed}, message="Preparing")
-        train_fn(run)
+        with stop_when_cancelled(run):
+            train_fn(run)
     except BaseException as exc:
         run.fail(exc)
         if not isinstance(exc, (Exception, Cancelled, Paused)):

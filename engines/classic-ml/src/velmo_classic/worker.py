@@ -1,6 +1,7 @@
 """Celery worker for the classic ML engine. Start with:
 
     celery -A velmo_classic.worker worker -Q classic -c 2
+    celery -A velmo_classic.worker worker -Q classic-quick -c 2   # previews, exports and predictions
 """
 
 from __future__ import annotations
@@ -9,7 +10,9 @@ import math
 import uuid
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
+import pyarrow as pa
 from sqlalchemy import select
 
 from velmo_api import fetchers, scriptrun  # noqa: F401 - SQL and S3 imports and Code Studio scripts run here too
@@ -19,18 +22,28 @@ from velmo_api.runtime import session
 from velmo_classic import export as exporters
 from velmo_classic import train as training
 from velmo_classic.data import load_frame
-from velmo_classic.preprocess import FeaturePipeline, apply_row_steps
+from velmo_classic.preprocess import clean_frame
 
 PREVIEW_ROWS = 20_000
 
 
+def _cell(v):
+    """One table cell as plain JSON."""
+    if isinstance(v, np.generic):
+        v = v.item()
+    if isinstance(v, (list, tuple, dict, set, np.ndarray)):
+        return str(v.tolist() if isinstance(v, np.ndarray) else v)[:200]
+    if v is None or v is pd.NaT or v is pd.NA or (isinstance(v, float) and not math.isfinite(v)):
+        return None
+    if isinstance(v, pd.Timestamp):
+        return str(v).removesuffix(" 00:00:00")
+    return v if isinstance(v, (str, int, float, bool)) else str(v)[:200]
+
+
 def _jsonable(df: pd.DataFrame, n: int = 20) -> dict:
-    head = df.head(n).astype(object).where(df.head(n).notna(), None)
-    rows = []
-    for rec in head.to_dict("records"):
-        rows.append({k: (None if isinstance(v, float) and not math.isfinite(v) else (v.item() if hasattr(v, "item") else v))
-                     for k, v in rec.items()})
-    return {"columns": [str(c) for c in df.columns], "rows": rows, "shape": list(df.shape)}
+    cols = [str(c) for c in df.columns]
+    rows = [{c: _cell(v) for c, v in zip(cols, rec, strict=True)} for rec in df.head(n).itertuples(index=False, name=None)]
+    return {"columns": cols, "rows": rows, "shape": list(df.shape)}
 
 
 @celery_app.task(name="velmo.train", bind=True, acks_late=True)
@@ -39,18 +52,32 @@ def train_task(self, experiment_id: str) -> None:
 
 
 @celery_app.task(name="velmo.classic.preview")
-def preview(dataset_path: str, fmt: str, steps: list[dict], task: str | None = None, target: str | None = None) -> dict:
+def preview(dataset_path: str, fmt: str, steps: list[dict], target: str | None = None) -> dict:
     """Show what a preprocessing pipeline does to a sample, without training anything."""
     df = load_frame(Path(dataset_path), fmt, max_rows=PREVIEW_ROWS)
     before = _jsonable(df)
-    out = apply_row_steps(df, steps)
-    y = out.pop(target) if target and target in out.columns else None
-    pipe = FeaturePipeline(steps, task).fit(out, y)
-    after = pipe.transform(out)
-    if y is not None:
-        after[target] = y.values
+    after, skipped = clean_frame(df, steps, target)
     return {"before": before, "after": _jsonable(after), "sampled": len(df) >= PREVIEW_ROWS,
-            "missing_after": int(after.isna().sum().sum())}
+            "missing_after": int(after.isna().sum().sum()), "skipped": skipped}
+
+
+@celery_app.task(name="velmo.classic.clean_file")
+def clean_file(dataset_path: str, fmt: str, steps: list[dict], target: str | None, out_path: str, out_fmt: str) -> dict:
+    """Run a preprocessing pipeline over a whole dataset and write the result as CSV or Parquet."""
+    out, skipped = clean_frame(load_frame(Path(dataset_path), fmt), steps, target)
+    if out.empty:
+        raise ValueError("These steps leave no rows or columns to save")
+    out.columns = [str(c) for c in out.columns]
+    if out_fmt == "csv":
+        out.to_csv(out_path, index=False)
+    else:
+        for c in [c for c in out.columns if pd.api.types.is_object_dtype(out[c])]:
+            try:
+                pa.array(out[c], from_pandas=True)
+            except (pa.ArrowInvalid, pa.ArrowTypeError):  # numbers and text mixed in one column
+                out[c] = out[c].map(str, na_action="ignore")
+        out.to_parquet(out_path, index=False)
+    return {"rows": len(out), "columns": out.shape[1], "skipped": skipped}
 
 
 @celery_app.task(name="velmo.classic.predict")
@@ -74,7 +101,6 @@ def predict(model_path: str, rows: list[dict], explain: bool = False) -> dict:
 def predict_file(model_path: str, in_path: str, fmt: str, out_path: str, chunk: int = 50_000) -> dict:
     """Predict every row of a table and write it back with prediction (and probability) columns."""
     import joblib
-    import pyarrow as pa
     import pyarrow.parquet as pq
 
     bundle = joblib.load(model_path)

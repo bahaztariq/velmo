@@ -26,7 +26,7 @@ app.add_typer(restart_app, name="restart")
 
 # Services the CLI expects, in start order, with their display names.
 SERVICES = [("postgres", "PostgreSQL"), ("redis", "Redis"), ("api", "API Server"),
-            ("worker-classic", "Classic ML Worker"), ("worker-torch", "PyTorch Worker"),
+            ("worker-classic", "Classic ML Worker"), ("worker-quick", "Preview Worker"), ("worker-torch", "PyTorch Worker"),
             ("worker-keras", "Keras Worker"), ("worker-finetune", "Fine-tuning Worker"),
             ("frontend", "Dashboard")]
 # Deep learning workers. Their images are the large ones, so on a first launch they are built in
