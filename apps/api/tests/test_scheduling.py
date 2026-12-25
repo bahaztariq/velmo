@@ -1,6 +1,6 @@
 import pytest
 
-from kerniq_api import scheduling
+from velmo_api import scheduling
 
 GPUS = [{"index": 0, "name": "A", "memory_total_mb": 24576, "memory_used_mb": 20480},
         {"index": 1, "name": "B", "memory_total_mb": 24576, "memory_used_mb": 4096}]

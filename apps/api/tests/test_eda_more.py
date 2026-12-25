@@ -7,7 +7,7 @@ import numpy as np
 import pyarrow as pa
 import pytest
 
-from kerniq_api import eda
+from velmo_api import eda
 
 
 def _ts_csv(days=120):

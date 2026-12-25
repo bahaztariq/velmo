@@ -3,8 +3,8 @@ import numpy as np
 import pandas as pd
 
 from conftest import load_experiment, make_dataset, make_experiment
-from kerniq_api.models import RunStatus
-from kerniq_classic import automl, train
+from velmo_api.models import RunStatus
+from velmo_classic import automl, train
 
 
 def messy(n=400, seed=0):
@@ -39,8 +39,8 @@ def test_automl_picks_by_cv_and_scores_test_once(project):
     assert board[0]["mean"] >= board[-1]["mean"] and len(board[0]["folds"]) == 3
     assert "test_accuracy" in exp.metrics  # only the winner is scored on the test split
     assert any(s["type"] == "drop_columns" for s in a["preprocessing"]) and a["preprocessing_reasons"]
-    from kerniq_api.models import Artifact
-    from kerniq_api.runtime import session
+    from velmo_api.models import Artifact
+    from velmo_api.runtime import session
 
     with session() as s:
         path = s.query(Artifact).filter(Artifact.experiment_id == exp.id).first().path

@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from kerniq_api import fetchers, imports, jobs
-from kerniq_api.models import DatasetImport
+from velmo_api import fetchers, imports, jobs
+from velmo_api.models import DatasetImport
 
 
 async def _wait(client, job_id, want=("completed", "failed")):
@@ -79,7 +79,7 @@ async def test_sql_import_keeps_the_password_secret(client, project, monkeypatch
     assert "s3cret-pw" not in r.text and r.json()["ref"] == "postgresql://ana@db.internal:5432/shop"
     job = await _wait(client, r.json()["id"])
     assert job["status"] == "completed", job["message"]
-    assert seen == {"name": "kerniq.fetch", "queue": "classic", "url": body["connection"]}  # only the worker sees it
+    assert seen == {"name": "velmo.fetch", "queue": "classic", "url": body["connection"]}  # only the worker sees it
     assert job["refresh_hours"] == 24 and job["next_refresh_at"] and job["has_secret"]
     listed = (await client.get(f"/api/projects/{project['id']}/imports")).text
     assert "s3cret-pw" not in listed

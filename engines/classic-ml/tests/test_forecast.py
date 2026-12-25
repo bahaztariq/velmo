@@ -7,10 +7,10 @@ import pytest
 from sqlalchemy import select
 
 from conftest import load_experiment, make_dataset, make_experiment
-from kerniq_api.models import Artifact, RunStatus
-from kerniq_api.runtime import session
-from kerniq_classic import forecast, train
-from kerniq_classic.worker import predict
+from velmo_api.models import Artifact, RunStatus
+from velmo_api.runtime import session
+from velmo_classic import forecast, train
+from velmo_classic.worker import predict
 
 
 @pytest.fixture
@@ -95,7 +95,7 @@ def test_generated_script_gives_the_same_forecast(sales, algorithm, tmp_path):
     import subprocess
     import sys
 
-    from kerniq_api.codegen import classic_script
+    from velmo_api.codegen import classic_script
 
     cfg = {"task": "forecasting", "algorithm": algorithm, "target": "amount", "seed": 42,
            "params": {"P": 1, "D": 1} if algorithm == "arima" else {},

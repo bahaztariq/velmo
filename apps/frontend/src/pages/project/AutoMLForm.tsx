@@ -11,7 +11,7 @@ import { Field, Input, Select } from '@/components/ui/input'
 import { Empty, ErrorText, Panel } from '@/components/ui/misc'
 import { api, type Project } from '@/lib/api'
 
-/** AutoML: pick the data and target; Kerniq recommends preprocessing and compares algorithms with cross-validation. */
+/** AutoML: pick the data and target; Velmo recommends preprocessing and compares algorithms with cross-validation. */
 export function AutoMLForm({ project }: { project: Project }) {
   const nav = useNavigate()
   const catalog = useQuery({ queryKey: ['catalog'], queryFn: api.catalog, staleTime: Infinity })

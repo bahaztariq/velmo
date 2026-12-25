@@ -2,70 +2,70 @@ version = 1
 revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
-    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform == 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu'",
-    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform == 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform == 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu'",
-    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'emscripten' and extra != 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform == 'emscripten' and extra != 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu'",
-    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform == 'emscripten' and extra != 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform == 'emscripten' and extra != 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu'",
-    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu'",
-    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.13.*' and sys_platform == 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu'",
-    "python_full_version < '3.13' and sys_platform == 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.13.*' and sys_platform == 'emscripten' and extra != 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu'",
-    "python_full_version < '3.13' and sys_platform == 'emscripten' and extra != 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu'",
-    "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu'",
-    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'win32' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform == 'win32' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform == 'win32' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform == 'win32' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'emscripten' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform == 'emscripten' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform == 'emscripten' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform == 'emscripten' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'darwin' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform == 'darwin' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform == 'darwin' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform == 'darwin' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.13.*' and sys_platform == 'win32' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version < '3.13' and sys_platform == 'win32' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.13.*' and sys_platform == 'emscripten' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version < '3.13' and sys_platform == 'emscripten' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.13.*' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version < '3.13' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.13.*' and sys_platform == 'darwin' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version < '3.13' and sys_platform == 'darwin' and extra == 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform == 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform == 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform == 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'emscripten' and extra != 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform == 'emscripten' and extra != 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform == 'emscripten' and extra != 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform == 'emscripten' and extra != 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.13.*' and sys_platform == 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version < '3.13' and sys_platform == 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.13.*' and sys_platform == 'emscripten' and extra != 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version < '3.13' and sys_platform == 'emscripten' and extra != 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
-    "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-12-kerniq-torch-cpu' and extra != 'extra-12-kerniq-torch-gpu'",
+    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform == 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu'",
+    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform == 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform == 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu'",
+    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'emscripten' and extra != 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform == 'emscripten' and extra != 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu'",
+    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform == 'emscripten' and extra != 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform == 'emscripten' and extra != 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu'",
+    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu'",
+    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.13.*' and sys_platform == 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu'",
+    "python_full_version < '3.13' and sys_platform == 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.13.*' and sys_platform == 'emscripten' and extra != 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten' and extra != 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu'",
+    "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu'",
+    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'win32' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform == 'win32' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform == 'win32' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform == 'win32' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'emscripten' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform == 'emscripten' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform == 'emscripten' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform == 'emscripten' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'darwin' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform == 'darwin' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform == 'darwin' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform == 'darwin' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.13.*' and sys_platform == 'win32' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version < '3.13' and sys_platform == 'win32' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.13.*' and sys_platform == 'emscripten' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.13.*' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version < '3.13' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.13.*' and sys_platform == 'darwin' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version < '3.13' and sys_platform == 'darwin' and extra == 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform == 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform == 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform == 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'emscripten' and extra != 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform == 'emscripten' and extra != 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform == 'emscripten' and extra != 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform == 'emscripten' and extra != 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.13.*' and sys_platform == 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version < '3.13' and sys_platform == 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.13.*' and sys_platform == 'emscripten' and extra != 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten' and extra != 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
+    "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-11-velmo-torch-cpu' and extra != 'extra-11-velmo-torch-gpu'",
 ]
 conflicts = [[
-    { package = "kerniq-torch", extra = "cpu" },
-    { package = "kerniq-torch", extra = "gpu" },
+    { package = "velmo-torch", extra = "cpu" },
+    { package = "velmo-torch", extra = "gpu" },
 ]]
 
 [[package]]
@@ -127,7 +127,7 @@ version = "4.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "idna" },
-    { name = "typing-extensions", marker = "python_full_version < '3.15' or (extra == 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu')" },
+    { name = "typing-extensions", marker = "python_full_version < '3.15' or (extra == 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a1/98/7e457a3b014976887a050561955c0b76e1e7e2d6e27b78ecef2ef80518f2/anyio-4.16.0.tar.gz", hash = "sha256:59bb03251907983d1603d27c3087ddb1e93299ea2163adcdba37899a4fb12ffb", size = 310971, upload-time = "2026-11-01T11:20:07.282Z" }
 wheels = [
@@ -294,7 +294,7 @@ name = "cffi"
 version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pycparser", marker = "implementation_name != 'PyPy' or (extra == 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu')" },
+    { name = "pycparser", marker = "implementation_name != 'PyPy' or (extra == 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9e/ef/008a1939e372c06329a3fce4279c02f328488f3526744906eeec3da7ad5f/cffi-2.1.1.tar.gz", hash = "sha256:dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be", size = 530807, upload-time = "2026-08-03T21:21:18.939Z" }
 wheels = [
@@ -575,7 +575,7 @@ name = "cryptography"
 version = "51.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cffi", marker = "platform_python_implementation != 'PyPy' or (extra == 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu')" },
+    { name = "cffi", marker = "platform_python_implementation != 'PyPy' or (extra == 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/e5/a7/3c9b78fd33e9c264b88fb9233dba784eb3516c892386b404f93e4cb5c68b/cryptography-51.0.1.tar.gz", hash = "sha256:1f763c5bcb70bd3edcf94ba085ea576de3e1f8ca77703b7c06838a67762d7483", size = 909613, upload-time = "2026-12-04T04:10:42.507Z" }
 wheels = [
@@ -1069,7 +1069,7 @@ wheels = [
 ]
 
 [[package]]
-name = "kerniq-api"
+name = "velmo-api"
 version = "0.1.0"
 source = { editable = "../../apps/api" }
 dependencies = [
@@ -1127,11 +1127,11 @@ dev = [
 ]
 
 [[package]]
-name = "kerniq-torch"
+name = "velmo-torch"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "kerniq-api" },
+    { name = "velmo-api" },
     { name = "numpy" },
     { name = "onnx" },
     { name = "pandas" },
@@ -1144,8 +1144,8 @@ dependencies = [
 
 [package.optional-dependencies]
 cpu = [
-    { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-12-kerniq-torch-cpu') or (extra == 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu')" },
-    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-12-kerniq-torch-cpu') or (extra == 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu')" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-11-velmo-torch-cpu') or (extra == 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu')" },
+    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-11-velmo-torch-cpu') or (extra == 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu')" },
 ]
 gpu = [
     { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" } },
@@ -1161,7 +1161,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "kerniq-api", editable = "../../apps/api" },
+    { name = "velmo-api", editable = "../../apps/api" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "onnx", specifier = ">=1.23.2" },
     { name = "pandas", specifier = ">=3.1.2" },
@@ -1170,7 +1170,7 @@ requires-dist = [
     { name = "pyarrow", specifier = ">=26.0.1" },
     { name = "safetensors", specifier = ">=0.8.0" },
     { name = "scikit-learn", specifier = ">=1.10.0" },
-    { name = "torch", marker = "extra == 'cpu'", specifier = ">=2.15.0", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "kerniq-torch", extra = "cpu" } },
+    { name = "torch", marker = "extra == 'cpu'", specifier = ">=2.15.0", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "velmo-torch", extra = "cpu" } },
     { name = "torch", marker = "extra == 'gpu'", specifier = ">=2.15.0" },
 ]
 provides-extras = ["cpu", "gpu"]
@@ -1189,7 +1189,7 @@ version = "5.7.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "amqp" },
-    { name = "tzdata", marker = "sys_platform == 'win32' or (extra == 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu')" },
+    { name = "tzdata", marker = "sys_platform == 'win32' or (extra == 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu')" },
     { name = "vine" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/57/31/3e632ebce43c684dcc6eead4660b33307e6153be87e33c14e1ed9875deff/kombu-5.7.0.tar.gz", hash = "sha256:31e62fdfd2381caa3422f8e02b84a491d9a2180ddda74507b57f4cb1e1c2c2c9", size = 627051, upload-time = "2026-11-03T05:58:33.446Z" }
@@ -1730,7 +1730,7 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "python-dateutil" },
-    { name = "tzdata", marker = "sys_platform == 'emscripten' or sys_platform == 'win32' or (extra == 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu')" },
+    { name = "tzdata", marker = "sys_platform == 'emscripten' or sys_platform == 'win32' or (extra == 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/8e/1c/c72c50f6da0283a55096f004c67ecf8f4523eae4dc97fe2b124332ba58f6/pandas-3.1.2.tar.gz", hash = "sha256:66c6613dbc2b5e47c1e716d8b74e78849e19ec8ef61b60d4752e725bf61e758b", size = 5939817, upload-time = "2026-11-30T17:15:19.293Z" }
 wheels = [
@@ -1930,8 +1930,8 @@ name = "psycopg"
 version = "3.3.10"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu')" },
-    { name = "tzdata", marker = "sys_platform == 'win32' or (extra == 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu')" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu')" },
+    { name = "tzdata", marker = "sys_platform == 'win32' or (extra == 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ec/4b/efb6c1e76188dac8eae5cf0f097eac7fc0af28691225bb673e3a19804a30/psycopg-3.3.10.tar.gz", hash = "sha256:29583a16c32c3472839df753e4297ce1b02511b3b0204d7f8e90c53de6a1d972", size = 179912, upload-time = "2026-12-08T10:27:06.183Z" }
 wheels = [
@@ -1940,7 +1940,7 @@ wheels = [
 
 [package.optional-dependencies]
 binary = [
-    { name = "psycopg-binary", marker = "implementation_name != 'pypy' or (extra == 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu')" },
+    { name = "psycopg-binary", marker = "implementation_name != 'pypy' or (extra == 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu')" },
 ]
 
 [[package]]
@@ -2211,7 +2211,7 @@ name = "pytest"
 version = "9.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu')" },
+    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu')" },
     { name = "iniconfig" },
     { name = "packaging" },
     { name = "pluggy" },
@@ -2612,7 +2612,7 @@ version = "1.10.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu')" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/48/bb/3d8757f21e9a53d9035c9eb039a777047139a16bfdbedfc7a58241c3d914/starlette-1.10.0.tar.gz", hash = "sha256:b8399098d4c1e3522734f7235dc79b1fc967f96cf139c81e0fa30479e0685f9b", size = 2734356, upload-time = "2026-10-24T15:04:12.342Z" }
 wheels = [
@@ -2696,7 +2696,7 @@ resolution-markers = [
 ]
 dependencies = [
     { name = "cuda-bindings", marker = "python_full_version < '3.15' and sys_platform == 'linux'" },
-    { name = "cuda-toolkit", extra = ["cublas", "cudart", "cufft", "cufile", "cupti", "cusolver", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "(sys_platform == 'linux' and extra == 'extra-12-kerniq-torch-gpu') or (extra == 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu')" },
+    { name = "cuda-toolkit", extra = ["cublas", "cudart", "cufft", "cufile", "cupti", "cusolver", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "(sys_platform == 'linux' and extra == 'extra-11-velmo-torch-gpu') or (extra == 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu')" },
     { name = "filelock" },
     { name = "fsspec" },
     { name = "jinja2" },
@@ -2802,7 +2802,7 @@ name = "tqdm"
 version = "4.70.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu')" },
+    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0d/ea/b2a5bd54b28a324dae8211928b2d730b6547500342c7e6c6dea08bd0a485/tqdm-4.70.1.tar.gz", hash = "sha256:cefd0eca11b2a37a3aee776544d4f4ae913f02688135b5556b8788dfa474afc4", size = 171846, upload-time = "2026-09-11T07:25:16.601Z" }
 wheels = [
@@ -2857,7 +2857,7 @@ name = "tzlocal"
 version = "5.4.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "tzdata", marker = "sys_platform == 'win32' or (extra == 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu')" },
+    { name = "tzdata", marker = "sys_platform == 'win32' or (extra == 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d8/89/2bd035df331499589fc92e59375c17c6cea6a500453b2c5f6a6ec9572825/tzlocal-5.4.5.tar.gz", hash = "sha256:ba976898bad27945178c9ca25c222c19e322b30c10342b9f40b46714f70d2d5f", size = 31483, upload-time = "2026-10-22T09:09:26.38Z" }
 wheels = [
@@ -2891,7 +2891,7 @@ standard = [
     { name = "httptools" },
     { name = "python-dotenv" },
     { name = "pyyaml" },
-    { name = "uvloop", marker = "(platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32') or (platform_python_implementation == 'PyPy' and extra == 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu') or (sys_platform == 'cygwin' and extra == 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu') or (sys_platform == 'win32' and extra == 'extra-12-kerniq-torch-cpu' and extra == 'extra-12-kerniq-torch-gpu')" },
+    { name = "uvloop", marker = "(platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32') or (platform_python_implementation == 'PyPy' and extra == 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu') or (sys_platform == 'cygwin' and extra == 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu') or (sys_platform == 'win32' and extra == 'extra-11-velmo-torch-cpu' and extra == 'extra-11-velmo-torch-gpu')" },
     { name = "watchfiles" },
     { name = "websockets" },
 ]

@@ -1,4 +1,4 @@
-from kerniq_cli.docker import parse_ps
+from velmo_cli.docker import parse_ps
 
 
 def test_parse_ps_json_lines():
@@ -15,9 +15,9 @@ def test_parse_ps_json_array_and_empty():
 
 
 def test_background_script_builds_one_at_a_time_then_starts(tmp_path):
-    from kerniq_cli.docker import Compose
+    from velmo_cli.docker import Compose
 
-    c = Compose(tmp_path / "docker-compose.yml", tmp_path / "kerniq.env")
+    c = Compose(tmp_path / "docker-compose.yml", tmp_path / "velmo.env")
     lines = c.background_script(["worker-torch", "worker-keras"], ["worker-torch", "worker-keras"]).splitlines()
     assert lines[0] == "set -e"
     assert lines[1].endswith(" build worker-torch") and lines[2].endswith(" build worker-keras")
@@ -27,7 +27,7 @@ def test_background_script_builds_one_at_a_time_then_starts(tmp_path):
 def test_background_build_running_checks_the_process(tmp_path):
     import os
 
-    from kerniq_cli.docker import background_build_running
+    from velmo_cli.docker import background_build_running
 
     pid = tmp_path / "b.pid"
     assert background_build_running(pid) is False  # no pid file

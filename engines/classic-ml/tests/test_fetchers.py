@@ -5,7 +5,7 @@ import sqlite3
 import pandas as pd
 import pytest
 
-from kerniq_api import fetchers
+from velmo_api import fetchers
 
 
 @pytest.fixture

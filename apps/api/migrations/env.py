@@ -20,9 +20,9 @@ if config.config_file_name is not None:
 # for 'autogenerate' support
 # from myapp import mymodel
 # target_metadata = mymodel.Base.metadata
-from kerniq_api import models  # noqa: F401,E402 - register models
-from kerniq_api.config import get_settings  # noqa: E402
-from kerniq_api.db import Base  # noqa: E402
+from velmo_api import models  # noqa: F401,E402 - register models
+from velmo_api.config import get_settings  # noqa: E402
+from velmo_api.db import Base  # noqa: E402
 
 config.set_main_option("sqlalchemy.url", get_settings().database_url)
 target_metadata = Base.metadata

@@ -1,4 +1,4 @@
-// Kerniq's Button is BoardUI's Button. This adapter keeps the call sites we already
+// Velmo's Button is BoardUI's Button. This adapter keeps the call sites we already
 // have (children-first icons, `sm`/`md`/`icon` sizes, native form submit) working.
 import type { ButtonHTMLAttributes } from 'react'
 import { Button as BoardButton } from '@/components/base/buttons/button'

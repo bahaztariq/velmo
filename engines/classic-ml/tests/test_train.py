@@ -3,8 +3,8 @@ import pandas as pd
 import pytest
 
 from conftest import load_experiment, make_dataset, make_experiment
-from kerniq_api.models import RunStatus
-from kerniq_classic import train
+from velmo_api.models import RunStatus
+from velmo_classic import train
 
 
 def run(exp_id):
@@ -34,8 +34,8 @@ def test_classification_algorithms(project, churn, algorithm):
 def test_classification_saves_usable_model(project, churn):
     from sqlalchemy import select
 
-    from kerniq_api.models import Artifact
-    from kerniq_api.runtime import session
+    from velmo_api.models import Artifact
+    from velmo_api.runtime import session
 
     ds = make_dataset(project, churn)
     exp = run(make_experiment(project, ds, "classification", "random_forest", target="churn", preprocessing=STEPS,
@@ -60,8 +60,8 @@ def test_no_leakage_scaler_fit_on_train_only(project, houses):
     assert exp.status == RunStatus.completed, exp.error
     from sqlalchemy import select
 
-    from kerniq_api.models import Artifact
-    from kerniq_api.runtime import session
+    from velmo_api.models import Artifact
+    from velmo_api.runtime import session
 
     with session() as s:
         art = s.scalar(select(Artifact).where(Artifact.experiment_id == exp.id))
@@ -118,8 +118,8 @@ def test_failure_is_recorded_not_faked(project, churn):
 
 
 def test_cancelled_before_start(project, churn):
-    from kerniq_api.models import Experiment
-    from kerniq_api.runtime import session
+    from velmo_api.models import Experiment
+    from velmo_api.runtime import session
 
     ds = make_dataset(project, churn)
     exp_id = make_experiment(project, ds, "classification", "random_forest", target="churn")
@@ -155,7 +155,7 @@ def test_cv_strategies_and_metric(project, churn, strategy):
 
 @pytest.mark.parametrize("method", ["grid", "random"])
 def test_search_reports_progress_for_each_combination(project, churn, method, monkeypatch):
-    from kerniq_api.runtime import Run
+    from velmo_api.runtime import Run
 
     seen = []
     progress = Run.progress

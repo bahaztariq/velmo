@@ -1,4 +1,4 @@
-// Kerniq's Dialog is BoardUI's Modal (React Aria: focus trap, Escape, scroll lock).
+// Velmo's Dialog is BoardUI's Modal (React Aria: focus trap, Escape, scroll lock).
 import type { ReactNode } from 'react'
 import { Modal, ModalBody, ModalHeader } from '@/components/base/modal/modal'
 

@@ -1,5 +1,5 @@
 // Chart building blocks on BoardUI chart tokens (chart-1..5, chart-track, chart-cursor).
-// Kerniq re-steps chart-1..5 in index.css so adjacent series pass a colour-vision check.
+// Velmo re-steps chart-1..5 in index.css so adjacent series pass a colour-vision check.
 import type { ReactNode } from 'react'
 import {
   Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis,

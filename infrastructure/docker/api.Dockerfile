@@ -11,8 +11,8 @@ COPY alembic.ini ./
 COPY migrations ./migrations
 RUN --mount=type=cache,target=/root/.cache/uv,id=kerniq-uv uv sync --frozen --no-dev
 
-RUN useradd --create-home --uid 1000 kerniq && mkdir -p /var/lib/kerniq && chown kerniq /var/lib/kerniq
-USER kerniq
+RUN useradd --create-home --uid 1000 velmo && mkdir -p /var/lib/kerniq && chown velmo /var/lib/kerniq
+USER velmo
 ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8000
-CMD ["sh", "-c", "alembic upgrade head && uvicorn kerniq_api.main:app --host 0.0.0.0 --port 8000 --proxy-headers"]
+CMD ["sh", "-c", "alembic upgrade head && uvicorn velmo_api.main:app --host 0.0.0.0 --port 8000 --proxy-headers"]

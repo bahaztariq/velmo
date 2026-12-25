@@ -32,7 +32,7 @@ function Snippet({ dep }: { dep: DeploymentT }) {
         <span className="ml-auto"><CopyButton text={code} /></span>
       </div>
       <pre className="overflow-auto rounded-md border border-line p-3 font-mono text-[11px] leading-4">{code}</pre>
-      <p className="text-[11px] text-faint">Set KERNIQ_URL to this server's address ({window.location.origin}) and KERNIQ_KEY to the deployment's key.</p>
+      <p className="text-[11px] text-faint">Set VELMO_URL to this server's address ({window.location.origin}) and VELMO_KEY to the deployment's key.</p>
     </div>
   )
 }

@@ -1,7 +1,7 @@
 [project]
-name = "kerniq-keras"
+name = "velmo-keras"
 version = "0.1.0"
-description = "Kerniq deep learning engine (Keras on TensorFlow)"
+description = "Velmo deep learning engine (Keras on TensorFlow)"
 readme = "README.md"
 authors = [
     { name = "TARIQ BAHAZ", email = "174254437+bahaztariq@users.noreply.github.com" }
@@ -9,7 +9,7 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "keras>=3.16.0",
-    "kerniq-api>=0.1.0",
+    "velmo-api>=0.1.0",
     "numpy>=2.5.5",
     "pandas>=3.1.2",
     "pillow>=13.0.0",
@@ -23,8 +23,11 @@ dependencies = [
 requires = ["uv_build>=0.11.32,<0.12.0"]
 build-backend = "uv_build"
 
+[tool.uv.build-backend]
+module-name = ["velmo_keras", "kerniq_keras"]  # kerniq_keras: the old name, for saved models
+
 [tool.uv.sources]
-kerniq-api = { path = "../../apps/api", editable = true }
+velmo-api = { path = "../../apps/api", editable = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -37,7 +40,7 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["kerniq_keras", "kerniq_api", "conftest"]
+known-first-party = ["velmo_keras", "velmo_api", "conftest"]
 
 [dependency-groups]
 dev = [

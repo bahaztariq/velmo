@@ -4,9 +4,9 @@ import pytest
 from sqlalchemy import select
 
 from conftest import QA, load_experiment, make_dataset, make_experiment
-from kerniq_api.models import Artifact, ExperimentMetric, RunStatus
-from kerniq_api.runtime import session
-from kerniq_finetune import train, worker
+from velmo_api.models import Artifact, ExperimentMetric, RunStatus
+from velmo_api.runtime import session
+from velmo_finetune import train, worker
 
 CHAT = [{"messages": [{"role": "user", "content": q}, {"role": "assistant", "content": a}]} for q, a in QA]
 FAST = {"epochs": 3, "lr": 5e-3, "batch_size": 4, "grad_accum": 1, "max_length": 64, "logging_steps": 1, "save_steps": 4, "warmup_ratio": 0.0}
@@ -78,7 +78,7 @@ def test_missing_model_and_bad_data_fail_clearly(project, tiny_model):
 
 
 def test_pause_and_resume(project, tiny_model, monkeypatch):
-    from kerniq_api.models import Experiment
+    from velmo_api.models import Experiment
 
     exp_id = make_experiment(project, make_dataset(project, CHAT), base_model={"path": str(tiny_model)}, data={"eval_size": 0},
                              training={**FAST, "epochs": 4, "save_steps": 100})

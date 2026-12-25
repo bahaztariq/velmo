@@ -1,14 +1,14 @@
 [project]
-name = "kerniq-finetune"
+name = "velmo-finetune"
 version = "0.1.0"
-description = "Kerniq fine-tuning engine (Transformers, PEFT, TRL; Unsloth on NVIDIA GPUs)"
+description = "Velmo fine-tuning engine (Transformers, PEFT, TRL; Unsloth on NVIDIA GPUs)"
 readme = "README.md"
 authors = [
     { name = "TARIQ BAHAZ", email = "174254437+bahaztariq@users.noreply.github.com" }
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "kerniq-api>=0.1.0",
+    "velmo-api>=0.1.0",
     "accelerate>=1.0",
     "datasets>=3.0",
     "huggingface-hub>=0.30",
@@ -36,7 +36,7 @@ build-backend = "uv_build"
 conflicts = [[{ extra = "cpu" }, { extra = "gpu" }]]
 
 [tool.uv.sources]
-kerniq-api = { path = "../../apps/api", editable = true }
+velmo-api = { path = "../../apps/api", editable = true }
 torch = [{ index = "pytorch-cpu", extra = "cpu" }]
 
 [[tool.uv.index]]
@@ -55,7 +55,7 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["kerniq_finetune", "kerniq_api", "conftest"]
+known-first-party = ["velmo_finetune", "velmo_api", "conftest"]
 
 [dependency-groups]
 dev = [

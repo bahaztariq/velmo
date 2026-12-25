@@ -10,7 +10,7 @@ type Ctx = {
 }
 
 const SessionCtx = createContext<Ctx | null>(null)
-const KEY = 'kerniq.workspace'
+const KEY = 'velmo.workspace'
 
 export function SessionProvider({ user, children }: { user: User; children: ReactNode }) {
   const { data: workspaces = [] } = useQuery({ queryKey: ['workspaces'], queryFn: api.workspaces })

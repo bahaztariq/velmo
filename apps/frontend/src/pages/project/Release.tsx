@@ -40,7 +40,7 @@ function ExportModel({ exp }: { exp: Experiment }) {
       <div className="flex flex-wrap items-center gap-4 p-4">
         {['sklearn', 'pytorch', 'keras'].includes(exp.framework) &&
           <Button onClick={() => setOpen(true)}>View Python code</Button>}
-        <a className="text-accent" download={`kerniq-${exp.id}.json`}
+        <a className="text-accent" download={`velmo-${exp.id}.json`}
           href={'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(exp.config, null, 2))}>Download configuration</a>
       </div>
     </Panel>

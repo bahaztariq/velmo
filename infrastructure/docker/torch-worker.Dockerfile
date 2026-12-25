@@ -1,5 +1,5 @@
 # PyTorch deep learning engine: network builder runs, checkpoints, TorchScript/ONNX/safetensors export.
-# Built from the repository root because the engine depends on the shared kerniq-api package.
+# Built from the repository root because the engine depends on the shared velmo-api package.
 # TORCH_VARIANT=cpu (default) installs the small CPU build of torch; gpu installs the CUDA build
 # (compose builds that one as worker-torch-gpu only on hosts with an NVIDIA GPU).
 FROM python:3.12-slim
@@ -17,7 +17,7 @@ RUN --mount=type=cache,target=/root/.cache/uv,id=kerniq-uv uv sync --frozen --no
 COPY engines/torch/src src
 RUN --mount=type=cache,target=/root/.cache/uv,id=kerniq-uv uv sync --frozen --no-dev --extra "${TORCH_VARIANT}"
 
-RUN useradd --create-home --uid 1000 kerniq && mkdir -p /var/lib/kerniq && chown kerniq /var/lib/kerniq
-USER kerniq
-ENV PATH="/src/engines/torch/.venv/bin:$PATH" KERNIQ_WORKER_CONCURRENCY=1
-CMD ["sh", "-c", "celery -A kerniq_torch.worker worker -Q torch -n torch@%h --concurrency=${KERNIQ_WORKER_CONCURRENCY} --loglevel=INFO"]
+RUN useradd --create-home --uid 1000 velmo && mkdir -p /var/lib/kerniq && chown velmo /var/lib/kerniq
+USER velmo
+ENV PATH="/src/engines/torch/.venv/bin:$PATH" VELMO_WORKER_CONCURRENCY=1
+CMD ["sh", "-c", "celery -A velmo_torch.worker worker -Q torch -n torch@%h --concurrency=${VELMO_WORKER_CONCURRENCY} --loglevel=INFO"]
