@@ -11,7 +11,11 @@ class KerniqModel:
         self.features = features
         # Steps that work row by row are replayed on new input. Joined tables are kept inside the model,
         # so predictions look up the same values the model was trained with.
-        self.row_steps = [s for s in row_steps if s["type"] in ("create_feature", "drop_columns", "text_clean", "join")]
+        replayed = ("create_feature", "drop_columns", "text_clean", "join", "change_type", "datetime_features")
+        self.row_steps = [s for s in row_steps if s["type"] in replayed]
+        # Every input row needs a prediction, so unreadable values become missing here instead of dropping the row.
+        self.row_steps = [{**s, "params": {**s["params"], "if_invalid": "missing"}}
+                          if s["type"] == "change_type" and s.get("params", {}).get("if_invalid") == "drop_rows" else s for s in self.row_steps]
         from kerniq_classic.preprocess import load_tables
 
         self.tables = load_tables(self.row_steps)

@@ -45,6 +45,7 @@ from sklearn.preprocessing import (
 )
 
 from kerniq_api.catalog import AGGREGATIONS, PREPROCESSING_STEPS
+from kerniq_api.column_types import change_type
 
 
 def _cols(df: pd.DataFrame, step: dict, numeric_only: bool = False, categorical_only: bool = False) -> list[str]:
@@ -195,6 +196,9 @@ def apply_row_steps(df: pd.DataFrame, steps: list[dict], tables: dict | None = N
             df = df.drop(columns=[c for c in p.get("columns", []) if c in df.columns])
         elif kind == "filter_rows" and p.get("query"):
             df = df.query(p["query"], engine="python").reset_index(drop=True)
+        elif kind == "change_type":
+            df = change_type(df, p.get("columns") or [], to=p.get("convert_to", "number"), decimal_mark=p.get("decimal_mark", "dot"),
+                             date_order=p.get("date_order", "month_first"), if_invalid=p.get("if_invalid", "stop"))
         elif kind == "drop_missing":
             cols = [c for c in (p.get("columns") or []) if c in df.columns] or df.columns.tolist()
             limit = float(p.get("max_missing_pct", 0.0)) / 100
