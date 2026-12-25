@@ -11,6 +11,7 @@ from typing import ClassVar
 from weakref import WeakSet
 
 from celery import Celery
+from celery.exceptions import TimeoutError as CeleryTimeout
 from celery.signals import worker_init
 from kombu.transport import redis as redis_transport
 
@@ -24,6 +25,9 @@ QUEUE = {
     Framework.finetune: "finetune",
     Framework.python: "classic",
 }
+# Short classic ML jobs that someone is waiting for (previews, exports, predictions). They have their own
+# worker: on the training queue they would wait until a training run, which can take hours, is done.
+QUICK = "classic-quick"
 # Code Studio environments: each is an engine image, so a script gets that engine's libraries.
 ENVIRONMENTS = {
     "classic": ("classic", "Classic ML: pandas, NumPy, scikit-learn, XGBoost, LightGBM, CatBoost, matplotlib, seaborn"),
@@ -102,14 +106,19 @@ def cancel(task_id: str) -> None:
 
 def run_sync(name: str, args: list, queue: str, timeout: float = 90):
     """Run a short task on a worker and wait for its result (pipeline previews, prediction tests)."""
-    return celery_app.send_task(name, args=args, queue=queue).get(timeout=timeout)
+    # expires: once nobody is waiting any more, a worker that gets to the task late skips it
+    result = celery_app.send_task(name, args=args, queue=queue, expires=timeout)
+    try:
+        return result.get(timeout=timeout)
+    except CeleryTimeout:  # not a subclass of the built-in TimeoutError, which callers catch
+        raise TimeoutError(f"No {queue} worker finished this in {timeout:.0f} seconds") from None
 
 
 def queue_lengths() -> dict[str, int]:
     from redis import Redis
 
     r = Redis.from_url(get_settings().redis_url)
-    return {q: r.llen(q) for q in set(QUEUE.values())}
+    return {q: r.llen(q) for q in {*QUEUE.values(), QUICK}}
 
 
 def active_workers() -> dict[str, list[str]]:
